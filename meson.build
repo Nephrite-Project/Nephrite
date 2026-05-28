@@ -4715,6 +4715,9 @@ endif
 subdir('scripts')
 subdir('tools')
 subdir('pc-bios')
+if 'ia64-softmmu' in target_dirs
+  subdir('roms/ia64-firmware')
+endif
 subdir('docs')
 subdir('pyvenv')
 # Tests are disabled on emscripten because they rely on host features that aren't
