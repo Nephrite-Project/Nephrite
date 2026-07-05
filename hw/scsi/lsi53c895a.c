@@ -16,6 +16,7 @@
 #include "qemu/osdep.h"
 
 #include "hw/core/irq.h"
+#include "hw/core/qdev-properties.h"
 #include "hw/pci/pci_device.h"
 #include "hw/scsi/scsi.h"
 #include "migration/vmstate.h"
@@ -305,6 +306,7 @@ struct LSIState {
     uint32_t scratch[18]; /* SCRATCHA-SCRATCHR */
     uint8_t sbr;
     uint32_t adder;
+    bool disconnect_on_data_wait;
 
     uint8_t script_ram[2048 * sizeof(uint32_t)];
 };
@@ -902,13 +904,25 @@ static void lsi_do_command(LSIState *s)
     }
     if (!s->command_complete) {
         if (n) {
-            /* Command did not complete immediately so disconnect.  */
-            lsi_add_msg_byte(s, 2); /* SAVE DATA POINTER */
-            lsi_add_msg_byte(s, 4); /* DISCONNECT */
-            /* wait data */
-            lsi_set_phase(s, PHASE_MI);
-            s->msg_action = LSI_MSG_ACTION_DISCONNECT;
-            lsi_queue_command(s);
+            /*
+             * When disconnect-on-data-wait is false, keep the target
+             * connected and let lsi_do_dma() wait for the SCSI layer
+             * callback.  Disconnect/reselect is legal, but doing it for
+             * every CD-ROM READ makes old guests spin in their
+             * scripts/interrupt polling path for each 2 KiB block.  An
+             * emulated disk has no mechanical seek latency to hide here, and
+             * SCSI targets are not required to disconnect while preparing
+             * data.
+             */
+            if (s->disconnect_on_data_wait) {
+                /* Command did not complete immediately so disconnect.  */
+                lsi_add_msg_byte(s, 2); /* SAVE DATA POINTER */
+                lsi_add_msg_byte(s, 4); /* DISCONNECT */
+                /* wait data */
+                lsi_set_phase(s, PHASE_MI);
+                s->msg_action = LSI_MSG_ACTION_DISCONNECT;
+                lsi_queue_command(s);
+            }
         } else {
             /* wait command complete */
             lsi_set_phase(s, PHASE_DI);
@@ -984,19 +998,13 @@ static uint8_t lsi_get_msgbyte(LSIState *s)
     return data;
 }
 
-/* Skip the next n bytes during a MSGOUT phase. */
-static void lsi_skip_msgbytes(LSIState *s, unsigned int n)
-{
-    s->dnad += n;
-    s->dbc  -= n;
-}
-
 static void lsi_do_msgout(LSIState *s)
 {
     uint8_t msg;
     int len;
     uint32_t current_tag;
     lsi_request *current_req, *p, *p_next;
+    bool negotiation_reply = false;
 
     if (s->current) {
         current_tag = s->current->tag;
@@ -1021,21 +1029,88 @@ static void lsi_do_msgout(LSIState *s)
         case 0x01:
             len = lsi_get_msgbyte(s);
             msg = lsi_get_msgbyte(s);
-            (void)len; /* avoid a warning about unused variable*/
             trace_lsi_do_msgout_extended(msg, len);
             switch (msg) {
-            case 1:
-                trace_lsi_do_msgout_ignored("SDTR");
-                lsi_skip_msgbytes(s, 2);
+            case 1: /* SDTR */
+            {
+                uint8_t period, offset;
+
+                if (len != 3 || s->dbc < 2) {
+                    goto bad;
+                }
+
+                period = lsi_get_msgbyte(s);
+                offset = lsi_get_msgbyte(s);
+                if (offset > 31) {
+                    offset = 31;
+                }
+                if (!period) {
+                    offset = 0;
+                }
+
+                lsi_add_msg_byte(s, 0x01);
+                lsi_add_msg_byte(s, 0x03);
+                lsi_add_msg_byte(s, 0x01);
+                lsi_add_msg_byte(s, period);
+                lsi_add_msg_byte(s, offset);
+                negotiation_reply = true;
                 break;
-            case 3:
-                trace_lsi_do_msgout_ignored("WDTR");
-                lsi_skip_msgbytes(s, 1);
+            }
+            case 3: /* WDTR */
+            {
+                uint8_t width;
+
+                if (len != 2 || s->dbc < 1) {
+                    goto bad;
+                }
+
+                width = lsi_get_msgbyte(s);
+                if (width > 1) {
+                    width = 1;
+                }
+
+                lsi_add_msg_byte(s, 0x01);
+                lsi_add_msg_byte(s, 0x02);
+                lsi_add_msg_byte(s, 0x03);
+                lsi_add_msg_byte(s, width);
+                negotiation_reply = true;
                 break;
-            case 4:
-                trace_lsi_do_msgout_ignored("PPR");
-                lsi_skip_msgbytes(s, 5);
+            }
+            case 4: /* PPR */
+            {
+                uint8_t period, offset, width;
+
+                if (len != 6 || s->dbc < 5) {
+                    goto bad;
+                }
+
+                period = lsi_get_msgbyte(s);
+                lsi_get_msgbyte(s); /* flags */
+                offset = lsi_get_msgbyte(s);
+                width = lsi_get_msgbyte(s);
+                lsi_get_msgbyte(s); /* options */
+
+                if (offset > 31) {
+                    offset = 31;
+                }
+                if (width > 1) {
+                    width = 1;
+                }
+                if (!period) {
+                    offset = 0;
+                }
+
+                lsi_add_msg_byte(s, 0x01);
+                lsi_add_msg_byte(s, 0x06);
+                lsi_add_msg_byte(s, 0x04);
+                lsi_add_msg_byte(s, period);
+                lsi_add_msg_byte(s, 0x00); /* flags */
+                lsi_add_msg_byte(s, offset);
+                lsi_add_msg_byte(s, width);
+                lsi_add_msg_byte(s, 0x00); /* options */
+                negotiation_reply = true;
                 break;
+            }
             default:
                 goto bad;
             }
@@ -1117,6 +1192,10 @@ static void lsi_do_msgout(LSIState *s)
             lsi_set_phase(s, PHASE_CMD);
             break;
         }
+    }
+    if (negotiation_reply) {
+        lsi_set_phase(s, PHASE_MI);
+        s->msg_action = LSI_MSG_ACTION_COMMAND;
     }
     return;
 bad:
@@ -2398,6 +2477,11 @@ static void lsi_scsi_exit(PCIDevice *dev)
     timer_free(s->scripts_timer);
 }
 
+static const Property lsi_properties[] = {
+    DEFINE_PROP_BOOL("disconnect-on-data-wait", LSIState,
+                     disconnect_on_data_wait, true),
+};
+
 static void lsi_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
@@ -2410,6 +2494,7 @@ static void lsi_class_init(ObjectClass *klass, const void *data)
     k->class_id = PCI_CLASS_STORAGE_SCSI;
     k->subsystem_id = 0x1000;
     device_class_set_legacy_reset(dc, lsi_scsi_reset);
+    device_class_set_props(dc, lsi_properties);
     dc->vmsd = &vmstate_lsi_scsi;
     set_bit(DEVICE_CATEGORY_STORAGE, dc->categories);
 }
