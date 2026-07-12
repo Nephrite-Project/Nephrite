@@ -291,6 +291,9 @@ struct CPUTLBEntryFull {
             bool mtrr;
             bool ipat;
         } x86;
+        struct {
+            uint8_t speculation;
+        } ia64;
     } extra;
 };
 
