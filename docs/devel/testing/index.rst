@@ -9,7 +9,7 @@ Details about how to test Nephrite.
    main
    qtest
    functional
-   ia64-standard-tests
+   ia64
    acpi-bits
    fuzzing
    blkdebug
