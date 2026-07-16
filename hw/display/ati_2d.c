@@ -70,19 +70,26 @@ static void ati_set_dirty(const ATI2DCtx *ctx)
     VGACommonState *vga = ctx->vga;
     DisplaySurface *ds = qemu_console_surface(vga->con);
     unsigned int bypp = ctx->bpp / 8;
-    hwaddr dirty_start = ctx->dst_offset + ctx->dst.x * bypp +
-                         ctx->dst.y * ctx->dst_stride;
-    hwaddr dirty_end = dirty_start + ctx->dst.width * bypp +
-                       (ctx->dst.height - 1) * ctx->dst_stride;
-    /*
-     * The blit may be outside of the visible screen (e.g. virtual desktops.)
-     * Dirty only the intersection of the visible screen and the blit.
-     */
-    hwaddr vis_start = vga->vbe_start_addr * 4;
-    hwaddr vis_end = vis_start + vga->vbe_regs[VBE_DISPI_INDEX_YRES] *
-                       vga->vbe_line_offset;
-    hwaddr start = MAX(vis_start, dirty_start);
-    hwaddr end = MIN(vis_end, dirty_end);
+    QemuRect dirty;
+    hwaddr dirty_start;
+    hwaddr dirty_end;
+    hwaddr visible_start = vga->vbe_start_addr * 4;
+    hwaddr visible_end = visible_start +
+                         vga->vbe_regs[VBE_DISPI_INDEX_YRES] *
+                         vga->vbe_line_offset;
+    hwaddr start;
+    hwaddr end;
+
+    qemu_rect_intersect(&ctx->dst, &ctx->scissor, &dirty);
+    if (!dirty.width || !dirty.height) {
+        return;
+    }
+    dirty_start = ctx->dst_offset + dirty.x * bypp +
+                  dirty.y * ctx->dst_stride;
+    dirty_end = dirty_start + dirty.width * bypp +
+                (dirty.height - 1) * ctx->dst_stride;
+    start = MAX(visible_start, dirty_start);
+    end = MIN(visible_end, dirty_end);
 
     (void)ds;
     DPRINTF("%p %u ds: %p %d %d rop: %x\n", vga->vram_ptr, vga->vbe_start_addr,
@@ -228,24 +235,6 @@ static bool ati_2d_do_blt(const ATI2DCtx *ctx, uint8_t use_pixman)
                                    dst_stride_words, ctx->bpp, ctx->bpp,
                                    vis_src.x, vis_src.y, vis_dst.x, vis_dst.y,
                                    vis_dst.width, vis_dst.height);
-        } else if (use_pixman & BIT(1)) {
-            /* FIXME: We only really need a temporary if src and dst overlap */
-            int llb = vis_dst.width * (ctx->bpp / 8);
-            int tmp_stride_words = DIV_ROUND_UP(llb, sizeof(uint32_t));
-            uint32_t *tmp = g_malloc(tmp_stride_words * sizeof(uint32_t) *
-                                     vis_dst.height);
-            fallback = !pixman_blt((uint32_t *)ctx->src_bits, tmp,
-                                   src_stride_words, tmp_stride_words, ctx->bpp,
-                                   ctx->bpp, vis_src.x, vis_src.y, 0, 0,
-                                   vis_dst.width, vis_dst.height);
-            if (!fallback) {
-                fallback = !pixman_blt(tmp, (uint32_t *)ctx->dst_bits,
-                                       tmp_stride_words, dst_stride_words,
-                                       ctx->bpp, ctx->bpp, 0, 0,
-                                       vis_dst.x, vis_dst.y,
-                                       vis_dst.width, vis_dst.height);
-            }
-            g_free(tmp);
         } else
 #endif
         {
