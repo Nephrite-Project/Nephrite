@@ -1,21 +1,23 @@
 # qemu-system-ia64
 
-Experimental QEMU system-emulation target for IA-64/Itanium guests.
-This codebase is written using LLMs. Therefore, do not send any pull requests related to this project to the QEMU upstream.
+Experimental QEMU full-system emulation target for IA-64/Itanium guests.
+This codebase is written using LLMs. Therefore, do not send any pull requests
+related to this project to the QEMU upstream.
 
 ## Emulated Platform
 
-The default machine is `ia64-vpc`.  It models a small Itanium 2-class virtual
+The default machine is `ia64-vpc`. It models an Itanium 2-class virtual
 PC profile intended for firmware, boot loader, and operating-system bring-up:
 
-- IA-64 CPU state, TCG translation, PAL/SAL helpers, register stack engine, TLB
-  and VHPT paths
+- Itanium 2 CPU model with TCG translation, PAL/SAL helpers, register stack engine, TLB/VHPT paths, and architectural floating-point state
+- 1 vCPU by default, configurable from 1 to 4 vCPUs; MTTCG is supported with `-accel tcg,thread=multi`
+- 2 GiB default RAM
 - project-owned IA-64 EFI firmware built from source under `roms/ia64-firmware/`
-- 1 vCPU, 2 GiB default RAM
-- Local SAPIC and I/O SAPIC interrupt model
-- ACPI 2.0-style platform tables
-- PCI root bus, CMD646 IDE/ATAPI (disabled by default), LSI53C895A SCSI boot storage, ICH9 AHCI, OHCI/UHCI USB,
-  standard VGA, PS/2 input, and MMIO serial console
+- EFI boot/runtime services, PE/COFF and EBC image loading, decompression, filesystems, graphics, storage, USB/input, and debug-support protocols
+- local SAPIC, I/O SAPIC, ACPI platform tables, RTC, watchdog, persistent NVRAM, and serial/debug ports
+- PCI root bus with LSI53C895A SCSI boot storage, ICH9 AHCI, OHCI/UHCI USB, and optional CMD646 IDE/ATAPI
+- ATI-compatible PCI graphics by default, with standard VGA available as an alternative
+- PS/2 input by default, or an automatically attached USB keyboard and absolute USB tablet when `i8042=off` is selected
 
 ## Build
 
@@ -26,14 +28,13 @@ Configure and build the IA-64 target with GTK:
 ninja -C build qemu-system-ia64 roms/ia64-firmware/ia64-firmware.bin
 ```
 
-For guest-performance measurements, use an IA-64-only build without the
-compiler hardening passes that add substantial overhead to TCG helper calls:
+For guest-performance measurements, use an IA-64-only build without the compiler hardening passes that add substantial overhead to TCG helper calls:
 
 ```sh
 ./configure --target-list=ia64-softmmu \
   --disable-qom-cast-debug \
   --disable-stack-protector \
-  --extra-cflags='-O2 -fno-stack-protector -fzero-call-used-regs=skip -ftrivial-auto-var-init=uninitialized'\
+  --extra-cflags='-O2 -fno-stack-protector -fzero-call-used-regs=skip -ftrivial-auto-var-init=uninitialized' \
   --enable-gtk
 ninja -C build qemu-system-ia64 roms/ia64-firmware/ia64-firmware.bin
 ```
@@ -49,18 +50,43 @@ The firmware build requires an IA-64 ELF cross toolchain named
 ./build/qemu-system-ia64 \
   -machine ia64-vpc \
   -bios ./build/roms/ia64-firmware/ia64-firmware.bin \
-  -drive file=<guest-media.iso>,media=cdrom,format=raw,readonly=on \
+  -drive file=/path/to/guest-media.iso,media=cdrom,format=raw,readonly=on \
   -display gtk
 ```
 
-Use `-serial stdio` to see the serial output. `-debug-port ...` can publish a debug port that Microsoft Windows kernels may use, as standardized in ACPI standard as `DBGP`.
-To disable i8042, append `i8042=off` to the `-machine ia64-vpc` option, like `-machine ia64-vpc,i8042=off`. You can use `firmware-console=serial`, which might route the kernel's standard output to the serial.
+For four vCPUs, MTTCG, 8 GiB of RAM, and USB input without the PS/2
+controller:
 
-EFI variables are persistent. By default, `ia64-vpc` loads and saves a 64 KiB file named `nvram` in the directory containing the firmware selected by `-bios`. 
-Use a separate file for each virtual machine by specifying `-machine ia64-vpc,nvram=<path>`. Specify `nvram=none` to use volatile EFI variables without a backing file.
-Relative paths are resolved from QEMU's current working directory.
+```sh
+./build/qemu-system-ia64 \
+  -machine ia64-vpc,i8042=off,nvram=/path/to/guest.nvram \
+  -bios ./build/roms/ia64-firmware/ia64-firmware.bin \
+  -drive file=/path/to/guest-media.iso,media=cdrom,format=raw,readonly=on \
+  -accel tcg,thread=multi \
+  -smp 4 \
+  -m 8G \
+  -display gtk
+```
 
-<img width="640" height="543" alt="Microsoft Windows Server 2008 R2 with Service Pack 1's preinstall environment is working on qemu-system-ia64, showing it's architecture is IA-64 in a command prompt." src="https://github.com/user-attachments/assets/155e4435-f07e-4860-b26c-7ee057f63e34" />
+The machine automatically attaches a USB keyboard and absolute USB tablet when `i8042=off` is used, so `-usb` is not required.
+Omitting `-vga` selects the default ATI-compatible display. This is recommended for graphical guests; use `-vga std` only when standard VGA compatibility is specifically needed.
+
+Use `-serial stdio` to view serial output. 
+The `-debug-port` option publishes the guest debug transport described by the ACPI DBGP table; for example, `-debug-port tcp::4444,server=on,wait=on,nodelay=on`.
+
+EFI variables are persistent. By default, `ia64-vpc` loads and saves a 64 KiB file named `nvram` in the directory containing  the firmware selected by `-bios`. Use a separate file for each virtual machine with
+`-machine ia64-vpc,nvram=<path>`, or specify `nvram=none` for volatile EFI variables. Relative paths are resolved from QEMU's current working directory.
+
+An installed EFI system can be attached with an ordinary disk drive:
+
+```sh
+-drive file=/path/to/guest-disk.qcow2,format=qcow2
+```
+
+The firmware supports persistent EFI boot entries, including short-form hard
+drive device paths, and can boot supported loaders from FAT partitions.
+
+<img width="692" height="595" alt="Windows Server 2008 R2 graphical setup running on qemu-system-ia64 with four vCPUs and 8 GiB of memory." src="https://github.com/user-attachments/assets/14d48987-664a-47cb-8c41-e065d8d67a9d" />
 
 ## Tests
 
@@ -73,20 +99,24 @@ build/pyvenv/bin/meson test -C build --suite func-ia64 --print-errorlogs
 build/pyvenv/bin/meson test -C build --suite func-ia64-thorough --print-errorlogs
 ```
 
-Use the build-local Meson shown above.  It is the same version selected by
-QEMU's configure process; a host `meson` of another version may be unable to
-read `build/meson-private/build.dat`.  Plain `meson test` from the source
-directory is not valid because the Meson build data lives under `build`.
+Use the build-local Meson shown above. 
 
-The functional suite builds project-owned EFI applications and boots them from
-synthetic media.  See
-[`docs/devel/testing/ia64.rst`](docs/devel/testing/ia64.rst) for focused runs
-and test-authoring rules.
+It is the same version selected by QEMU's configure process; a host `meson` of another version may be unable to read `build/meson-private/build.dat`.
+ 
+Plain `meson test` from the source directory is not valid because the Meson build data lives under `build`.
+
+The TCG registry currently contains 875 architectural microprograms divided between core, memory/NaT, floating-point, 
+RSE, MMU, interruption, and PAL groups. Machine tests cover platform wiring and display behavior.
+
+The functional suite builds project-owned EFI applications and boots them from deterministic FAT, GPT, MBR, El Torito, and UDF media.
+
+See [`docs/devel/testing/ia64.rst`](docs/devel/testing/ia64.rst) for focused runs and test-authoring rules.
 
 ## Status
 
-The target is still incomplete.  It is suitable for IA-64 firmware and OS boot experiments, but instruction coverage, privileged architecture behavior,
-floating-point corner cases, and device compatibility still need validation against the IA-64, EFI, SAL, and ACPI specifications.
+The current implementation boots several IA-64 operating-system installers and supports up to four guest processors. .
+Instruction coverage, privileged behavior, floating-point corner cases, and device compatibility still 
+require validation against the IA-64, EFI, SAL, and ACPI specifications.
 
 ## Legal disclaimer
 
