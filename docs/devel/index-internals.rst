@@ -13,6 +13,7 @@ Details about Nephrite's various subsystems including how to add features to the
    rcu
    block-coroutine-wrapper
    clocks
+   ia64-internals
    ebpf_rss
    hexagon-sys
    hexagon-l2vic
