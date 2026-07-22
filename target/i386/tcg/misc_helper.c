@@ -27,6 +27,10 @@
 #include "helper-tcg.h"
 #include "access.h"
 
+#ifndef X86_CPU_ARCH_ENV
+#define X86_CPU_ARCH_ENV(env) (env)
+#endif
+
 /*
  * NOTE: the translator must set DisasContext.cc_op to CC_OP_EFLAGS
  * after generating a call to a helper that uses this.
@@ -155,7 +159,7 @@ void HELPER(rdpmc)(CPUX86State *env)
 
 G_NORETURN void HELPER(pause)(CPUX86State *env)
 {
-    CPUState *cs = env_cpu(env);
+    CPUState *cs = env_cpu(X86_CPU_ARCH_ENV(env));
 
     /* Do gen_eob() tasks before going back to the main loop.  */
     do_end_instruction(env);
@@ -180,7 +184,7 @@ uint64_t HELPER(rdpkru)(CPUX86State *env, uint32_t ecx)
 
 void HELPER(wrpkru)(CPUX86State *env, uint32_t ecx, uint64_t val)
 {
-    CPUState *cs = env_cpu(env);
+    CPUState *cs = env_cpu(X86_CPU_ARCH_ENV(env));
 
     if ((env->cr[4] & CR4_PKE_MASK) == 0) {
         raise_exception_err_ra(env, EXCP06_ILLOP, 0, GETPC());

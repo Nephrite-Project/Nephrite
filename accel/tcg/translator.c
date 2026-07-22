@@ -11,6 +11,7 @@
 #include "qemu/bswap.h"
 #include "qemu/log.h"
 #include "qemu/error-report.h"
+#include "accel/tcg/cpu-ops.h"
 #include "accel/tcg/cpu-ldst-common.h"
 #include "accel/tcg/cpu-mmu-index.h"
 #include "exec/target_page.h"
@@ -345,8 +346,18 @@ static bool translator_ld(CPUArchState *env, DisasContextBase *db,
 
     if (host == NULL) {
         tb_page_addr_t page0, old_page1, new_page1;
+        vaddr lookup_base = base;
 
-        new_page1 = get_page_addr_code_hostp(env, base, &db->host_addr[1]);
+#ifndef CONFIG_USER_ONLY
+        CPUState *cpu = env_cpu(env);
+
+        /* The architectural address may wrap at the end of its width. */
+        lookup_base = cpu->cc->tcg_ops->pointer_wrap(
+            cpu, db->code_mmuidx, lookup_base, db->pc_first);
+#endif
+
+        new_page1 = get_page_addr_code_hostp(env, lookup_base,
+                                             &db->host_addr[1]);
 
         /*
          * If the second page is MMIO, treat as if the first page
