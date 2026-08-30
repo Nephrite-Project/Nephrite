@@ -1,5 +1,5 @@
 _bql_cfg = []
-if get_option('debug_mutex')
+if debug_mutex
   _bql_cfg += ['--cfg', 'feature="debug_cell"']
 endif
 
