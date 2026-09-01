@@ -73,6 +73,7 @@ typedef struct VFIOUserProxy {
     QEMUBH *req_bh;
     bool async_ops;
     VFIOUserFDs *region_fds[VFIO_USER_MAX_REGIONS];
+    bool external_writer;
 
     /*
      * above only changed when BQL is held

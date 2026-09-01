@@ -42,6 +42,7 @@ struct OHCIPCIState {
     char *masterbus;
     uint32_t num_ports;
     uint32_t firstport;
+    uint8_t interrupt_pin;
 };
 
 /**
@@ -64,7 +65,12 @@ static void usb_ohci_realize_pci(PCIDevice *dev, Error **errp)
     OHCIPCIState *ohci = PCI_OHCI(dev);
 
     dev->config[PCI_CLASS_PROG] = 0x10; /* OHCI */
-    dev->config[PCI_INTERRUPT_PIN] = 0x01; /* interrupt pin A */
+    if (ohci->interrupt_pin < 1 || ohci->interrupt_pin > PCI_NUM_PINS) {
+        error_setg(errp, "interrupt-pin must be between 1 and %d",
+                   PCI_NUM_PINS);
+        return;
+    }
+    dev->config[PCI_INTERRUPT_PIN] = ohci->interrupt_pin;
 
     usb_ohci_init(&ohci->state, DEVICE(dev), ohci->num_ports, 0,
                   ohci->masterbus, ohci->firstport,
@@ -96,7 +102,7 @@ static void usb_ohci_exit(PCIDevice *dev)
         usb_bus_release(&s->bus);
     }
 
-    timer_free(s->eof_timer);
+    ohci_timers_cleanup(s);
 }
 
 static void usb_ohci_reset_pci(DeviceState *d)
@@ -112,6 +118,7 @@ static const Property ohci_pci_properties[] = {
     DEFINE_PROP_STRING("masterbus", OHCIPCIState, masterbus),
     DEFINE_PROP_UINT32("num-ports", OHCIPCIState, num_ports, 3),
     DEFINE_PROP_UINT32("firstport", OHCIPCIState, firstport, 0),
+    DEFINE_PROP_UINT8("interrupt-pin", OHCIPCIState, interrupt_pin, 1),
 };
 
 static const VMStateDescription vmstate_ohci = {
