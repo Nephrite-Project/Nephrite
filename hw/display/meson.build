@@ -65,7 +65,8 @@ system_ss.add(when: 'CONFIG_XLNX_DISPLAYPORT', if_true: files('xlnx_dp.c'))
 system_ss.add(when: 'CONFIG_ARTIST', if_true: files('artist.c'))
 
 system_ss.add(when: 'CONFIG_ATI_VGA', if_true: [files('ati.c', 'ati_2d.c',
-                                                     'ati_3d.c', 'ati_dbg.c'),
+                                                     'ati_3d.c', 'ati_cce.c',
+                                                     'ati_dbg.c'),
                                                pixman])
 system_ss.add(when: 'CONFIG_NVIDIA_QUADRO2', if_true: files('nvidia_quadro2.c'))
 
