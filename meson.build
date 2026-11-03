@@ -3667,6 +3667,14 @@ qemu_version = custom_target('qemu-version.h',
                              capture: true,
                              build_by_default: true,
                              build_always_stale: true)
+# The IA-64 firmware compatibility check compares the firmware's source
+# commit with QEMU_BUILD_COMMIT.  Leave it empty outside a git checkout.
+qemu_build_commit = vcs_tag(input: 'scripts/qemu-build-commit.h.in',
+                            output: 'qemu-build-commit.h',
+                            command: ['sh', meson.current_source_dir() / 'scripts/git-source-commit.sh',
+                                      meson.current_source_dir()],
+                            fallback: '')
+genh += qemu_build_commit
 genh += qemu_version
 
 hxdep = []
