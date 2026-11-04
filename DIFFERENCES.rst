@@ -24,6 +24,10 @@ Bug fixes
 
 Processor emulation (TCG):
 
+* Reserved-bit page faults set the P bit of their error codes, as do the
+  nested page faults of reserved bits in nested page tables (SDM Vol. 3A,
+  5.7), and AMD's processors reserve bit 8 of PML5Es and PML4Es, which
+  Intel's ignore (APM Figures 5-19 and 5-20).
 * IGNNE# changes hflags2 only from the first CPU's thread ("Change
   hflags2 for IGNNE# only from the first CPU's thread").
 
