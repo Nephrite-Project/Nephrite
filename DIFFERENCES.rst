@@ -40,3 +40,9 @@ AMD SVM (TCG):
   SMEP.
 * SVM guest mode has MMU indexes of its own.
 * VMSAVE and VMLOAD virtualization is checked as the APM checks it.
+
+
+Known deviations and limits
+===========================
+
+* Unknown MSRs read as 0, as in QEMU.
