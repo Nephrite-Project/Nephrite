@@ -2266,6 +2266,12 @@ typedef struct X86VMXState {
      * with RIP past the instruction already.
      */
     bool int1_delivery;
+    /*
+     * A hardware exception VM entry injects, until its delivery begins,
+     * and whether it pushes an error code.
+     */
+    bool inject_exception;
+    bool inject_error;
     /* The exit under way is due to an NMI. */
     bool exit_nmi;
     /* The HLT state ended for an event not taken yet. */
