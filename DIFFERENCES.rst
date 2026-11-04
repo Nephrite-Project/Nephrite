@@ -29,6 +29,8 @@ Bug fixes
 
 Processor emulation (TCG):
 
+* Far transfers set the accessed bit of the descriptors they load, and
+  TR's cache stays busy, as LTR and task switches make it.
 * Reserved-bit page faults set the P bit of their error codes, as do the
   nested page faults of reserved bits in nested page tables (SDM Vol. 3A,
   5.7), and AMD's processors reserve bit 8 of PML5Es and PML4Es, which
