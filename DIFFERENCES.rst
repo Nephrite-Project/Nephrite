@@ -9,3 +9,12 @@ which the entries quote where a change is not plain from its description.
 The processor's documentation is cited as Intel's Software Developer's
 Manual (SDM) 325462-093 and AMD's Architecture Programmer's Manual (APM)
 24593 rev. 3.46.
+
+
+Bug fixes
+=========
+
+Processor emulation (TCG):
+
+* IGNNE# changes hflags2 only from the first CPU's thread ("Change
+  hflags2 for IGNNE# only from the first CPU's thread").
