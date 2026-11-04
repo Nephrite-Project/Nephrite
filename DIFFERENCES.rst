@@ -42,6 +42,13 @@ AMD SVM (TCG):
 * VMSAVE and VMLOAD virtualization is checked as the APM checks it.
 
 
+Behaviour changes
+=================
+
+* ``EPYC-Genoa`` needs ``+sbpb,+ibpb-brtype`` for Linux's SRSO mitigation
+  to come up without warnings, as under KVM.
+
+
 Known deviations and limits
 ===========================
 
