@@ -243,16 +243,20 @@ typedef struct DisasContext {
 
 #ifdef CONFIG_USER_ONLY
 STUB_HELPER(clgi, TCGv_env env)
+STUB_HELPER(desc_intercept, TCGv_env env, TCGv_i32 type, TCGv_i32 info,
+            TCGv disp)
 STUB_HELPER(flush_page, TCGv_env env, TCGv addr)
 STUB_HELPER(invlpga, TCGv_env env, TCGv addr, TCGv_i32 asid)
 STUB_HELPER(inb, TCGv ret, TCGv_env env, TCGv_i32 port)
 STUB_HELPER(inw, TCGv ret, TCGv_env env, TCGv_i32 port)
 STUB_HELPER(inl, TCGv ret, TCGv_env env, TCGv_i32 port)
+STUB_HELPER(lmsw, TCGv_env env, TCGv val, TCGv_i32 mem)
 STUB_HELPER(monitor, TCGv_env env, TCGv addr)
 STUB_HELPER(mwait, TCGv_env env, TCGv_i32 pc_ofs)
 STUB_HELPER(outb, TCGv_env env, TCGv_i32 port, TCGv_i32 val)
 STUB_HELPER(outw, TCGv_env env, TCGv_i32 port, TCGv_i32 val)
 STUB_HELPER(outl, TCGv_env env, TCGv_i32 port, TCGv_i32 val)
+STUB_HELPER(read_crN, TCGv ret, TCGv_env env, TCGv_i32 reg)
 STUB_HELPER(stgi, TCGv_env env)
 STUB_HELPER(svm_check_intercept, TCGv_env env, TCGv_i32 type,
             TCGv_i64 param)
@@ -908,6 +912,13 @@ static bool gen_check_io(DisasContext *s, MemOp ot, TCGv_i32 port,
         gen_update_eip_cur(s);
         if (s->prefix & (PREFIX_REPZ | PREFIX_REPNZ)) {
             svm_flags |= SVM_IOIO_REP_MASK;
+        }
+        if (svm_flags & SVM_IOIO_STR_MASK) {
+            int seg = svm_flags & SVM_IOIO_TYPE_MASK ? R_ES :
+                      s->override >= 0 ? s->override : R_DS;
+
+            svm_flags |= 1 << (SVM_IOIO_ASIZE_SHIFT + s->aflag - MO_16) |
+                         seg << SVM_IOIO_SEG_SHIFT;
         }
         svm_flags |= 1 << (SVM_IOIO_SIZE_SHIFT + ot);
         gen_helper_svm_check_io(tcg_env, port,
@@ -1977,6 +1988,8 @@ static void gen_movl_seg(DisasContext *s, X86Seg seg_reg, TCGv src, bool inhibit
     if (inhibit_irq) {
         s->base.is_jmp = DISAS_EOB_INHIBIT_IRQ;
         s->flags &= ~HF_TF_MASK;
+        tcg_gen_st8_i32(tcg_constant_i32(1), tcg_env,
+                        offsetof(CPUX86State, shadow_movss));
     }
 }
 
@@ -2359,6 +2372,39 @@ static void gen_sty_env_A0(DisasContext *s, int offset, bool align)
 }
 
 #include "emit.c.inc"
+
+/*
+ * The intercept of a descriptor-table instruction, of IDENTITY in the
+ * instruction information of VMX's descriptor-table exits, which have the
+ * operand, and for one in memory the displacement as the exit
+ * qualification (Intel SDM 325462-093 Vol. 3C, 30.2.1 and Tables 30-10
+ * and 30-11).
+ */
+static void gen_desc_intercept(DisasContext *s, X86DecodedInsn *decode,
+                               int modrm, uint32_t type, int identity)
+{
+#ifndef CONFIG_USER_ONLY
+    bool mem = (modrm >> 6) != 3;
+    uint32_t info = identity << 28;
+
+    if (likely(!GUEST(s))) {
+        return;
+    }
+    if (mem) {
+        info |= vmx_mem_insn_info(s, decode);
+    } else {
+        info |= 1 << 10 | (s->aflag - MO_16) << 7 |
+                (((modrm & 7) | REX_B(s)) & 0xf) << 3;
+    }
+    if (type == SVM_EXIT_IDTR_READ || type == SVM_EXIT_GDTR_READ ||
+        type == SVM_EXIT_IDTR_WRITE || type == SVM_EXIT_GDTR_WRITE) {
+        info |= (s->dflag == MO_32) << 11;
+    }
+    gen_helper_desc_intercept(tcg_env, tcg_constant_i32(type),
+                              tcg_constant_i32(info),
+                              tcg_constant_tl(mem ? decode->mem.disp : 0));
+#endif
+}
 
 static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
 {
@@ -2968,7 +3014,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             if (s->flags & HF_UMIP_MASK && !check_cpl0(s)) {
                 break;
             }
-            gen_svm_check_intercept(s, SVM_EXIT_LDTR_READ);
+            gen_desc_intercept(s, decode, modrm, SVM_EXIT_LDTR_READ, 0);
             tcg_gen_ld32u_tl(s->T0, tcg_env,
                              offsetof(CPUX86State, ldt.selector));
             ot = mod == 3 ? dflag : MO_16;
@@ -2979,7 +3025,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
                 goto illegal_op;
             if (check_cpl0(s)) {
                 t32 = tcg_temp_new_i32();
-                gen_svm_check_intercept(s, SVM_EXIT_LDTR_WRITE);
+                gen_desc_intercept(s, decode, modrm, SVM_EXIT_LDTR_WRITE, 2);
                 gen_ld_modrm(s, decode, MO_16);
                 tcg_gen_trunc_tl_i32(t32, s->T0);
                 gen_helper_lldt(tcg_env, t32);
@@ -2991,7 +3037,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             if (s->flags & HF_UMIP_MASK && !check_cpl0(s)) {
                 break;
             }
-            gen_svm_check_intercept(s, SVM_EXIT_TR_READ);
+            gen_desc_intercept(s, decode, modrm, SVM_EXIT_TR_READ, 1);
             tcg_gen_ld32u_tl(s->T0, tcg_env,
                              offsetof(CPUX86State, tr.selector));
             ot = mod == 3 ? dflag : MO_16;
@@ -3002,7 +3048,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
                 goto illegal_op;
             if (check_cpl0(s)) {
                 t32 = tcg_temp_new_i32();
-                gen_svm_check_intercept(s, SVM_EXIT_TR_WRITE);
+                gen_desc_intercept(s, decode, modrm, SVM_EXIT_TR_WRITE, 3);
                 gen_ld_modrm(s, decode, MO_16);
                 tcg_gen_trunc_tl_i32(t32, s->T0);
                 gen_helper_ltr(tcg_env, t32);
@@ -3032,7 +3078,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             if (s->flags & HF_UMIP_MASK && !check_cpl0(s)) {
                 break;
             }
-            gen_svm_check_intercept(s, SVM_EXIT_GDTR_READ);
+            gen_desc_intercept(s, decode, modrm, SVM_EXIT_GDTR_READ, 0);
             gen_lea_modrm(s, decode);
             tcg_gen_ld32u_tl(s->T0,
                              tcg_env, offsetof(CPUX86State, gdt.limit));
@@ -3047,12 +3093,46 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             break;
 
 #ifndef CONFIG_USER_ONLY
+        case 0xc1: /* vmcall */
+            gen_update_cc_op(s);
+            gen_update_eip_cur(s);
+            gen_helper_vmcall(tcg_env);
+            set_cc_op(s, CC_OP_EFLAGS);
+            break;
+
+        case 0xc2: /* vmlaunch */
+        case 0xc3: /* vmresume */
+            if (!PE(s) || VM86(s) || (LMA(s) && !CODE64(s))) {
+                goto illegal_op;
+            }
+            gen_update_cc_op(s);
+            gen_update_eip_cur(s);
+            if (GUEST(s)) {
+                gen_helper_vmx_insn_exit(tcg_env,
+                                         tcg_constant_i32(modrm == 0xc2 ?
+                                                          VMX_EXIT_VMLAUNCH :
+                                                          VMX_EXIT_VMRESUME),
+                                         tcg_constant_i32(0),
+                                         tcg_constant_tl(0));
+            }
+            gen_helper_vmlaunch(tcg_env, tcg_constant_i32(modrm == 0xc3),
+                                cur_insn_len_i32(s));
+            tcg_gen_exit_tb(NULL, 0);
+            s->base.is_jmp = DISAS_NORETURN;
+            break;
+
         case 0xc4: /* vmxoff */
             if (!PE(s) || VM86(s) || (LMA(s) && !CODE64(s))) {
                 goto illegal_op;
             }
             gen_update_cc_op(s);
             gen_update_eip_cur(s);
+            if (GUEST(s)) {
+                gen_helper_vmx_insn_exit(tcg_env,
+                                         tcg_constant_i32(VMX_EXIT_VMXOFF),
+                                         tcg_constant_i32(0),
+                                         tcg_constant_tl(0));
+            }
             gen_helper_vmxoff(tcg_env);
             set_cc_op(s, CC_OP_EFLAGS);
             s->base.is_jmp = DISAS_EOB_NEXT;
@@ -3116,7 +3196,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             if (s->flags & HF_UMIP_MASK && !check_cpl0(s)) {
                 break;
             }
-            gen_svm_check_intercept(s, SVM_EXIT_IDTR_READ);
+            gen_desc_intercept(s, decode, modrm, SVM_EXIT_IDTR_READ, 1);
             gen_lea_modrm(s, decode);
             tcg_gen_ld32u_tl(s->T0, tcg_env, offsetof(CPUX86State, idt.limit));
             gen_op_st_v(s, MO_16, s->T0, s->A0);
@@ -3273,7 +3353,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             if (!check_cpl0(s)) {
                 break;
             }
-            gen_svm_check_intercept(s, SVM_EXIT_GDTR_WRITE);
+            gen_desc_intercept(s, decode, modrm, SVM_EXIT_GDTR_WRITE, 2);
             gen_lea_modrm(s, decode);
             gen_op_ld_v(s, MO_16, s->T1, s->A0);
             gen_add_A0_im(s, 2);
@@ -3292,7 +3372,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             if (!check_cpl0(s)) {
                 break;
             }
-            gen_svm_check_intercept(s, SVM_EXIT_IDTR_WRITE);
+            gen_desc_intercept(s, decode, modrm, SVM_EXIT_IDTR_WRITE, 3);
             gen_lea_modrm(s, decode);
             gen_op_ld_v(s, MO_16, s->T1, s->A0);
             gen_add_A0_im(s, 2);
@@ -3312,7 +3392,11 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
                 break;
             }
             gen_svm_check_intercept(s, SVM_EXIT_READ_CR0);
-            tcg_gen_ld_tl(s->T0, tcg_env, offsetof(CPUX86State, cr[0]));
+            if (GUEST(s)) {
+                gen_helper_read_crN(s->T0, tcg_env, tcg_constant_i32(0));
+            } else {
+                tcg_gen_ld_tl(s->T0, tcg_env, offsetof(CPUX86State, cr[0]));
+            }
             /*
              * In 32-bit mode, the higher 16 bits of the destination
              * register are undefined.  In practice CR0[31:0] is stored
@@ -3352,6 +3436,14 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             /* LMSW takes the selective CR0 intercept whatever it writes. */
             gen_svm_check_intercept(s, SVM_EXIT_CR0_SEL_WRITE);
             gen_ld_modrm(s, decode, MO_16);
+            if (GUEST(s)) {
+                gen_update_cc_op(s);
+                gen_update_eip_cur(s);
+                gen_helper_lmsw(tcg_env, s->T0,
+                                tcg_constant_i32((modrm >> 6) != 3));
+                s->base.is_jmp = DISAS_EOB_NEXT;
+                break;
+            }
             /*
              * Only the 4 lower bits of CR0 are modified.
              * PE cannot be set to zero if already set to one.

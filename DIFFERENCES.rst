@@ -14,6 +14,11 @@ Manual (SDM) 325462-093 and AMD's Architecture Programmer's Manual (APM)
 New x86 features (TCG)
 ======================
 
+Intel VMX, which QEMU's TCG does not have:
+
+* VMX operation and VMCS access, VMX non-root operation with the full
+  VM-entry checks, VM exits, and VMX aborts.
+
 Devices:
 
 * A ``vga-pci`` property for a 64-bit framebuffer BAR.
@@ -46,6 +51,9 @@ Behaviour changes
 =================
 
 * MWAIT without an armed monitor continues at once.
+* The STI and MOV SS shadows hold external-interrupt and NMI VM exits.
+* VMX MSR lists of more than 512 entries fail VM entry, as with Linux's
+  KVM.
 * ``EPYC-Genoa`` needs ``+sbpb,+ibpb-brtype`` for Linux's SRSO mitigation
   to come up without warnings, as under KVM.
 
