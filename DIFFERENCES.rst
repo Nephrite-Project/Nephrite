@@ -11,6 +11,14 @@ Manual (SDM) 325462-093 and AMD's Architecture Programmer's Manual (APM)
 24593 rev. 3.46.
 
 
+New x86 features (TCG)
+======================
+
+Devices:
+
+* A ``vga-pci`` property for a 64-bit framebuffer BAR.
+
+
 Bug fixes
 =========
 
