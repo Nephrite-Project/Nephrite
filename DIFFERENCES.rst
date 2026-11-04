@@ -26,3 +26,7 @@ Processor emulation (TCG):
 
 * IGNNE# changes hflags2 only from the first CPU's thread ("Change
   hflags2 for IGNNE# only from the first CPU's thread").
+
+AMD SVM (TCG):
+
+* A failing VMRUN leaves the guest's state in the VMCB alone.
