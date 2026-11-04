@@ -31,6 +31,11 @@ Bug fixes
 
 Processor emulation (TCG):
 
+* Task switches raise their exceptions in the new task, keep the old
+  descriptors under the new selectors when loading them fails, check the
+  stack limit of a task gate's error code, allow conforming code of a
+  lower privilege level as the new task's CS, and faults while delivering
+  external events set EXT.
 * Far transfers set the accessed bit of the descriptors they load, and
   TR's cache stays busy, as LTR and task switches make it.
 * Reserved-bit page faults set the P bit of their error codes, as do the
