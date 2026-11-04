@@ -30,3 +30,5 @@ Processor emulation (TCG):
 AMD SVM (TCG):
 
 * A failing VMRUN leaves the guest's state in the VMCB alone.
+* Nested page faults' error codes set I/D for fetches under the host's
+  SMEP.
