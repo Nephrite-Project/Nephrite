@@ -39,3 +39,4 @@ AMD SVM (TCG):
 * Nested page faults' error codes set I/D for fetches under the host's
   SMEP.
 * SVM guest mode has MMU indexes of its own.
+* VMSAVE and VMLOAD virtualization is checked as the APM checks it.
