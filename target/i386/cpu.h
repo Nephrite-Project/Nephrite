@@ -2298,6 +2298,8 @@ typedef struct CPUArchState {
     uint8_t svm_insn_bytes[15];
     uint8_t svm_insn_fetched;
     bool svm_insn_bytes_valid;
+    /* VMRUN injected the event whose delivery begins next. */
+    bool svm_event_injected;
 
     /* KVM states, automatically cleared on reset */
     uint8_t nmi_injected;
