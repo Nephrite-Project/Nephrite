@@ -26,6 +26,8 @@ Names and packaging
   does the import library that Windows plugins link against,
   ``libnephrite_plugin_api.a``, whose delay-loaded imports name
   ``nephrite.exe``.
+* Nephrite has its own logo, a green chip, in its icons, windows,
+  documentation, and installers.
 * QEMU's CI is gone: its GitLab pipelines and the Cirrus CI and
   custom-runner jobs that they started, its Travis and Coverity Scan
   configurations, and the GitHub workflow that closed every pull request.
