@@ -126,6 +126,9 @@ Intel VMX, which QEMU's TCG does not have:
   VM-entry checks, VM exits, and VMX aborts.
 * The monitor trap flag, the preemption timer, and the HLT, shutdown, and
   wait-for-SIPI activity states.
+* User interrupts: the guest UINV field, the "load UINV" and "clear UINV"
+  controls, injected and virtual user-interrupt notifications, and
+  SENDUIPI with APIC virtualization.
 
 Processor features:
 
