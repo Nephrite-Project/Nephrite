@@ -202,6 +202,8 @@ AMD SVM (TCG):
 
 Devices:
 
+* The Intel IOMMU posts interrupts: those through posted-format IRTEs go
+  to their posted-interrupt descriptors, with notifications.
 * The AMD IOMMU reads every DTE again at INVALIDATE_IOMMU_ALL.
 * HPET FSB interrupts go through the IOMMU, with the DMAR and IVRS entries
   that let guests remap them.
