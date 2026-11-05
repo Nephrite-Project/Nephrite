@@ -80,6 +80,10 @@ AMD SVM (TCG):
 * SVM guest mode has MMU indexes of its own.
 * VMSAVE and VMLOAD virtualization is checked as the APM checks it.
 
+Devices:
+
+* The AMD IOMMU reads every DTE again at INVALIDATE_IOMMU_ALL.
+
 
 Behaviour changes
 =================
