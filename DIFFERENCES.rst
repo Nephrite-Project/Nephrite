@@ -120,6 +120,14 @@ Devices:
   AHCI they never completed, stalling each read of a swapped CD for 32
   seconds.
 
+Memory and KVM:
+
+* Device writes to RAM that a section maps read-only, as write-protected
+  PAM segments map the shadowed BIOS and option ROMs, fail as writes to a
+  ROM do, as the memory controller does not store them either (Intel 3
+  Series Express Chipset Family Datasheet 316966-002, 5.1.18), also those
+  through a MemoryRegionCache, as virtio's rings are written.
+
 
 Behaviour changes
 =================
