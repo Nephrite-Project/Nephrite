@@ -83,6 +83,8 @@ AMD SVM (TCG):
 Devices:
 
 * The AMD IOMMU reads every DTE again at INVALIDATE_IOMMU_ALL.
+* HPET FSB interrupts go through the IOMMU, with the DMAR and IVRS entries
+  that let guests remap them.
 
 
 Behaviour changes
