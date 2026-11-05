@@ -83,6 +83,8 @@ Processor emulation (TCG):
   instructions raise #NM while CR0.TS is set, MXCSR is saved and loaded
   with the AVX state and refuses reserved bits, and unaligned accesses
   raise #AC with alignment checking.
+* INIT ends HLT and MWAIT, except where VMX root operation blocks it or a
+  clear GIF holds it (SDM Vol. 2A, HLT; APM 15.17, Table 15-10).
 * TCG's processors can move their local APIC's registers to another base
   address, after which their accesses to the default base no longer reach
   them. It can be anywhere in the physical address space (SDM Vol. 3A,
