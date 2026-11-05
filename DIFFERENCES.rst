@@ -31,6 +31,10 @@ Bug fixes
 
 Processor emulation (TCG):
 
+* Segment limits and types are checked, as are the stack's room in far
+  transfers and interrupts, far CALLs past their segment's limit, and
+  interrupt handlers against their segment's limit; QEMU's TCG ignores
+  segment limits.
 * Task switches raise their exceptions in the new task, keep the old
   descriptors under the new selectors when loading them fails, check the
   stack limit of a task gate's error code, allow conforming code of a
