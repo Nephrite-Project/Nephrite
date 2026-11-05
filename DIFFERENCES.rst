@@ -71,6 +71,8 @@ Names and packaging
   the tools are welcome. It checks ``Fixes:`` tags against the branch that it
   runs on instead of QEMU's master, and no longer asks about
   ``MAINTAINERS``.
+* ``AGENTS.md`` and the skill in ``.agents`` give agents Nephrite's
+  guidelines instead of QEMU's.
 
 
 Firmware
