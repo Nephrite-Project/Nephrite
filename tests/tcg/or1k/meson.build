@@ -56,14 +56,14 @@ tests += {
   'test_sub.c': {},
 }
 
-if 'qemu-or1k' in emulators
+if 'nephrite-or1k' in emulators
   tcg_tests += {
     'or1k-linux-user': {
       'cc': 'or1k-none-linux-musl-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'or1k',
       'gdb_arch': 'or1k',
-      'qemu': emulators['qemu-or1k'],
+      'qemu': emulators['nephrite-or1k'],
       'tests': tests,
     }
   }

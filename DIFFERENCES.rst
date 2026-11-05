@@ -14,6 +14,18 @@ Manual (SDM) 325462-093 and AMD's Architecture Programmer's Manual (APM)
 Names and packaging
 ===================
 
+* The programs are ``nephrite-system-*``, ``nephrite-*`` (user mode),
+  ``nephrite-img``, ``nephrite-io``, ``nephrite-nbd``,
+  ``nephrite-storage-daemon``, ``nephrite-ga``, ``nephrite-edid``,
+  ``nephrite-keymap``, ``nephrite-vnc``, ``nephrite-trace-stap``,
+  ``nephrite-elf2dmp``, ``nephrite-pr-helper``, ``nephrite-vmsr-helper``,
+  and, in libexec, ``nephrite-bridge-helper`` and
+  ``nephrite-vhost-user-gpu``.
+* The build's static libraries take Nephrite's name
+  (``libnephriteutil.a``, ``libnephrite-<target>.a``, and the like), as
+  does the import library that Windows plugins link against,
+  ``libnephrite_plugin_api.a``, whose delay-loaded imports name
+  ``nephrite.exe``.
 * QEMU's CI is gone: its GitLab pipelines and the Cirrus CI and
   custom-runner jobs that they started, its Travis and Coverity Scan
   configurations, and the GitHub workflow that closed every pull request.

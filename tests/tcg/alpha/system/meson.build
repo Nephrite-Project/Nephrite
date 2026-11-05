@@ -32,14 +32,14 @@ foreach t: tcg_tests['multiarch-softmmu']['tests']
   endforeach
 endforeach
 
-if 'qemu-system-alpha' in emulators
+if 'nephrite-system-alpha' in emulators
   tcg_tests += {
     'alpha-softmmu': {
       'cc': 'alpha-linux-gnu-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'alpha/system',
       'gdb_arch': 'alpha',
-      'qemu': emulators['qemu-system-alpha'],
+      'qemu': emulators['nephrite-system-alpha'],
       'tests': tests,
     }
   }

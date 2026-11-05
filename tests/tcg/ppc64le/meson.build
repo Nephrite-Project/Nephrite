@@ -1,4 +1,4 @@
-if 'qemu-ppc64le' in emulators
+if 'nephrite-ppc64le' in emulators
   tcg_tests += {
     'ppc64le-linux-user': {
       'cc': 'powerpc64le-linux-gnu-gcc',
@@ -10,7 +10,7 @@ if 'qemu-ppc64le' in emulators
       },
       'folder': 'ppc64le',
       'gdb_arch': 'ppc64le',
-      'qemu': emulators['qemu-ppc64le'],
+      'qemu': emulators['nephrite-ppc64le'],
       'tests': tcg_tests_ppc64,
     }
   }

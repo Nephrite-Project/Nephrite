@@ -69,7 +69,7 @@ tests += {
   'vsyscall.c': {},
 }
 
-if 'qemu-x86_64' in emulators
+if 'nephrite-x86_64' in emulators
   tcg_tests += {
     'x86_64-linux-user': {
       'cc': 'x86_64-linux-gnu-gcc',
@@ -77,7 +77,7 @@ if 'qemu-x86_64' in emulators
       'cc_dockerfile': 'debian-amd64-cross',
       'folder': 'x86_64',
       'gdb_arch': 'x86_64',
-      'qemu': emulators['qemu-x86_64'],
+      'qemu': emulators['nephrite-x86_64'],
       'tests': tests,
     }
   }

@@ -52,7 +52,7 @@ tests += {
   }
 }
 
-if 'qemu-system-x86_64' in emulators
+if 'nephrite-system-x86_64' in emulators
   tcg_tests += {
     'x86_64-softmmu': {
       'cc': 'x86_64-linux-gnu-gcc',
@@ -60,7 +60,7 @@ if 'qemu-system-x86_64' in emulators
       'cc_dockerfile': 'debian-amd64-cross',
       'folder': 'x86_64/system',
       'gdb_arch': 'x86_64',
-      'qemu': emulators['qemu-system-x86_64'],
+      'qemu': emulators['nephrite-system-x86_64'],
       'tests': tests,
     }
   }

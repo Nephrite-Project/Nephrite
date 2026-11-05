@@ -20,7 +20,7 @@ tests += {
   'test_pcadd.c': {},
 }
 
-if 'qemu-loongarch64' in emulators
+if 'nephrite-loongarch64' in emulators
   tcg_tests += {
     'loongarch64-linux-user': {
       'cc': 'loongarch64-unknown-linux-gnu-gcc',
@@ -32,7 +32,7 @@ if 'qemu-loongarch64' in emulators
         # description", exposing a mismatch between our gdbstub and gdb.
         'loongarch64': '16.1',
       },
-      'qemu': emulators['qemu-loongarch64'],
+      'qemu': emulators['nephrite-loongarch64'],
       'tests': tests,
     }
   }

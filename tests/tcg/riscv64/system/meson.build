@@ -88,7 +88,7 @@ tests += {
   }
 }
 
-if 'qemu-system-riscv64' in emulators
+if 'nephrite-system-riscv64' in emulators
   tcg_tests += {
     'riscv64-softmmu': {
       'cc': 'riscv64-linux-gnu-gcc',
@@ -96,7 +96,7 @@ if 'qemu-system-riscv64' in emulators
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'riscv64',
       'gdb_arch': 'riscv64',
-      'qemu': emulators['qemu-system-riscv64'],
+      'qemu': emulators['nephrite-system-riscv64'],
       'tests': tests,
     }
   }

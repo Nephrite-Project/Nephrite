@@ -36,14 +36,14 @@ tests += {
   },
 }
 
-if 'qemu-alpha' in emulators
+if 'nephrite-alpha' in emulators
   tcg_tests += {
     'alpha-linux-user': {
       'cc': 'alpha-linux-gnu-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'alpha',
       'gdb_arch': 'alpha',
-      'qemu': emulators['qemu-alpha'],
+      'qemu': emulators['nephrite-alpha'],
       'tests': tests,
     }
   }

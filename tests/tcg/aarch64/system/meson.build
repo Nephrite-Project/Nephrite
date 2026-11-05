@@ -105,7 +105,7 @@ tests += {
   }
 }
 
-if 'qemu-system-aarch64' in emulators
+if 'nephrite-system-aarch64' in emulators
   tcg_tests += {
     'aarch64-softmmu': {
       'cc': 'aarch64-linux-gnu-gcc',
@@ -121,7 +121,7 @@ if 'qemu-system-aarch64' in emulators
       'gdb_feat_version': {
         'mte-baremetal': '16.0',
       },
-      'qemu': emulators['qemu-system-aarch64'],
+      'qemu': emulators['nephrite-system-aarch64'],
       'tests': tests,
     }
   }

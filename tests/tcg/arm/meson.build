@@ -63,14 +63,14 @@ tests += {
   '../multiarch/arm-compat-semi/semihosting.c': {'cflags': semihosting_cflags},
 }
 
-if 'qemu-arm' in emulators
+if 'nephrite-arm' in emulators
   tcg_tests += {
     'arm-linux-user': {
       'cc': 'arm-linux-gnueabihf-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'arm',
       'gdb_arch': 'arm',
-      'qemu': emulators['qemu-arm'],
+      'qemu': emulators['nephrite-arm'],
       'tests': tests,
     }
   }

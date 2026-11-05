@@ -12,14 +12,14 @@ tests += {
 # export tests for mips64el
 tcg_tests_mips64 = tests
 
-if 'qemu-mips64' in emulators
+if 'nephrite-mips64' in emulators
   tcg_tests += {
     'mips64-linux-user': {
       'cc': 'mips64-linux-gnuabi64-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'mips64',
       'gdb_arch': 'mips64',
-      'qemu': emulators['qemu-mips64'],
+      'qemu': emulators['nephrite-mips64'],
       'tests': tcg_tests_mips64,
     }
   }
@@ -52,14 +52,14 @@ endforeach
 # export tests for mips64el
 tcg_tests_mips64r6 = tests
 
-if 'qemu-mips64' in emulators
+if 'nephrite-mips64' in emulators
   tcg_tests += {
     'mips64r6-linux-user': {
       'cc': 'mipsisa64r6-linux-gnuabi64-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'mips64',
       'gdb_arch': 'mips64',
-      'qemu': emulators['qemu-mips64'],
+      'qemu': emulators['nephrite-mips64'],
       'tests': tcg_tests_mips64r6,
     }
   }

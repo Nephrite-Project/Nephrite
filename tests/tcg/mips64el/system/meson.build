@@ -39,14 +39,14 @@ foreach t: [
   }
 endforeach
 
-if 'qemu-system-mips64el' in emulators
+if 'nephrite-system-mips64el' in emulators
   tcg_tests += {
     'mips64el-softmmu': {
       'cc': 'mips64el-linux-gnuabi64-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'mips64el/system',
       'gdb_arch': 'mips64el',
-      'qemu': emulators['qemu-system-mips64el'],
+      'qemu': emulators['nephrite-system-mips64el'],
       'tests': tests,
     }
   }

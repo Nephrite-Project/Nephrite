@@ -66,7 +66,7 @@ tests += {
   },
 }
 
-if 'qemu-system-arm' in emulators
+if 'nephrite-system-arm' in emulators
   tcg_tests += {
     'arm-softmmu': {
       'cc': 'arm-linux-gnueabihf-gcc',
@@ -74,7 +74,7 @@ if 'qemu-system-arm' in emulators
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'arm/system',
       'gdb_arch': 'arm',
-      'qemu': emulators['qemu-system-arm'],
+      'qemu': emulators['nephrite-system-arm'],
       'tests': tests,
     }
   }
