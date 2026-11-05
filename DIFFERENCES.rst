@@ -42,6 +42,10 @@ Processor emulation (TCG):
   external events set EXT.
 * Far transfers set the accessed bit of the descriptors they load, and
   TR's cache stays busy, as LTR and task switches make it.
+* MOV to CR0, CR3, CR4, and CR8 are checked as the processor checks them,
+  system registers refuse non-canonical addresses, near branches to
+  non-canonical addresses fault, and non-canonical or LASS-violating
+  stack accesses raise #SS(0).
 * Reserved-bit page faults set the P bit of their error codes, as do the
   nested page faults of reserved bits in nested page tables (SDM Vol. 3A,
   5.7), and AMD's processors reserve bit 8 of PML5Es and PML4Es, which
