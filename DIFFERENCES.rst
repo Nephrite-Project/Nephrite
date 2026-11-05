@@ -87,6 +87,9 @@ Devices:
   that let guests remap them.
 * The AMD IOMMU names the southbridge by the root bus's ISA bridge, so
   that Linux enables interrupt remapping on q35.
+* ATAPI completes the commands that a pending unit attention refuses; on
+  AHCI they never completed, stalling each read of a swapped CD for 32
+  seconds.
 
 
 Behaviour changes
