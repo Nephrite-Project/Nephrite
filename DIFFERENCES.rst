@@ -204,6 +204,9 @@ Devices:
 
 * The Intel IOMMU posts interrupts: those through posted-format IRTEs go
   to their posted-interrupt descriptors, with notifications.
+* The AMD IOMMU has the guest virtual APIC mode: interrupts through
+  GuestMode IRTEs go to vAPIC backing pages, with doorbells or GA log
+  entries.
 * The AMD IOMMU has one MSI capability. It had a second, unused one, which
   drivers that take the last MSI capability they find programmed instead.
 * The AMD IOMMU reads every DTE again at INVALIDATE_IOMMU_ALL.
