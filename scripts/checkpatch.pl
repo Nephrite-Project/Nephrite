@@ -543,7 +543,7 @@ sub top_of_kernel_tree {
 	my ($root) = @_;
 
 	my @tree_check = (
-		"COPYING", "MAINTAINERS", "Makefile",
+		"COPYING", "NEPHRITE_VERSION", "Makefile",
 		"README.rst", "docs", "VERSION",
 		"linux-user", "system"
 	);
@@ -584,37 +584,6 @@ sub git_commit_info {
 	}
 
 	return ($id, $desc);
-}
-
-my $git_upstream_branch_checked = 0;
-my $git_upstream_branch_cached = undef;
-
-sub git_upstream_branch {
-	return $git_upstream_branch_cached if ($git_upstream_branch_checked);
-	$git_upstream_branch_checked = 1;
-
-	return undef if ((which("git") eq "") || !(-e "$gitroot"));
-
-	my $url_regex =
-		qr{(?:gitlab\.com[/: ]qemu-project|github\.com[/: ]qemu)/qemu(?:\.git)?$}i;
-
-	# Scan configured remotes for the upstream repository
-	my $output = `git remote -v 2>/dev/null`;
-	for my $line (split(/\n/, $output)) {
-		if ($line =~ /^\s*(\S+)\s+(\S+)\s+\(fetch\)/) {
-			my ($remote, $url) = ($1, $2);
-			if ($url =~ $url_regex) {
-				my $ref = "$remote/master";
-				`git rev-parse --verify --quiet $ref 2>/dev/null`;
-				if ($? == 0) {
-					$git_upstream_branch_cached = $ref;
-					return $git_upstream_branch_cached;
-				}
-			}
-		}
-	}
-
-	return undef;
 }
 
 sub expand_tabs {
@@ -1516,25 +1485,6 @@ sub process_file_list {
 		      join("\n  ", @acpi_nontestexpected) .
 		      "\n\nfound in the same patch\n");
 	}
-
-	my $sawmaintainers = 0;
-	my @maybemaintainers;
-	foreach my $fileinfo (@fileinfos) {
-		if ($fileinfo->{action} ne "modified" &&
-		    $fileinfo->{filenew} !~ m#^tests/data/acpi/#) {
-			push @maybemaintainers, $fileinfo->{filenew};
-		}
-		if ($fileinfo->{filenew} eq "MAINTAINERS") {
-			$sawmaintainers = 1;
-		}
-	}
-
-	# If we don't see a MAINTAINERS update, prod the user to check
-	if (int(@maybemaintainers) > 0 && !$sawmaintainers) {
-                WARN("added, moved or deleted file(s),"
-		     . " does MAINTAINERS need updating?\n  "
-		     . join("\n  ", @maybemaintainers));
-	}
 }
 
 # Called at the start of processing a diff hunk for a file
@@ -1849,10 +1799,6 @@ sub process {
 			$is_patch = 1;
 		}
 
-		if ($line =~ /^(Author|From): .* via .*<qemu-\w+\@nongnu\.org>/) {
-		    ERROR("Author email address is mangled by the mailing list\n" . $herecurr);
-		}
-
 # Extract author email for trailer checks
 		if ($in_header_lines && $line =~ /^(?:Author|From):\s*(.*)/) {
 			my $author_info = $1;
@@ -1877,17 +1823,18 @@ sub process {
 			}
 		}
 
-# Reject trailers that credit an AI agent.
+# Reject trailers that credit an AI agent, as scripts/check-patchset.py does.
 		if ($realfile =~ /^$/ &&
 		    ($line =~ /🤖/ ||
-		     $line =~ /^\s*(?:Assisted|Generated)-by:/i ||
+		     $line =~ /^\s*(?:Assisted-by|Generated-by|AI-[\w-]+|Claude-[\w-]+):/i ||
+		     $line =~ /^\s*Generated (?:with|by) .*(?:\bAI\b|claude|chatgpt|codex|copilot|cursor|gemini)/i ||
 		     ($line =~ /^\s*Co-authored-by:\s*(.*?)\s*$/i &&
-		      $1 =~ /\bcopilot\b | \bchatgpt\b | \bcodex\b | \bcursor\b |
-			     \bgemini\b | \bllama\b | \bnoreply\b | \[bot\] |
-			     \bclaude\b.*(?:opus|sonnet|fable|haiku|anthropic\.com)/xi))) {
-			ERROR("do not use \"$line\" to credit an AI agent, " .
-				"use the \"AI-used-for\" trailer instead; " .
-				"see docs/devel/llm-usage.rst\n" . $herecurr);
+		      $1 =~ /\b(?:chatgpt|codex|copilot|cursor|gemini|llama)\b |
+			     \bclaude\b.*(?:opus|sonnet|fable|haiku|anthropic\.com) |
+			     \bnoreply@ | \[bot\]/xi))) {
+			ERROR("do not use \"$line\": AI tools are welcome, but " .
+				"trailers that credit them are not used in " .
+				"Nephrite\n" . $herecurr);
 		}
 
 # Check for duplicate trailers and self-review
@@ -1945,12 +1892,9 @@ sub process {
 				}
 				if (which("git") ne "" && -e "$gitroot") {
 					my $hash = defined($cid) ? $cid : $orig_commit;
-					my $upstream = git_upstream_branch();
-					if (defined($upstream)) {
-						`git merge-base --is-ancestor $hash $upstream 2>/dev/null`;
-						if ($? != 0) {
-							WARN("Fixes: commit $hash is not an ancestor of $upstream\n" . $herecurr);
-						}
+					`git merge-base --is-ancestor $hash HEAD 2>/dev/null`;
+					if ($? != 0) {
+						WARN("Fixes: commit $hash is not on this branch\n" . $herecurr);
 					}
 				}
 			}
@@ -2140,7 +2084,7 @@ sub process {
 # tabs are only allowed in assembly source code, and in
 # some scripts we imported from other projects.
 		next if ($realfile =~ /\.(s|S)$/);
-		next if ($realfile =~ /(checkpatch|get_maintainer)\.pl$/);
+		next if ($realfile =~ /checkpatch\.pl$/);
 		next if ($realfile =~ /^target\/hexagon\/imported\/*/);
 
 		if ($rawline =~ /^\+.*\t/) {
@@ -3584,8 +3528,8 @@ sub process {
 	}
 	if ($clean == 0 && $quiet == 0) {
 		print "$vname has style problems, please review.  If any of these errors\n";
-		print "are false positives report them to the maintainer, see\n";
-		print "CHECKPATCH in MAINTAINERS.\n";
+		print "are false positives report them at\n";
+		print "https://github.com/Nephrite-Project/Nephrite/issues.\n";
 	}
 
 	return ($no_warnings ? $clean : $cnt_error == 0);
