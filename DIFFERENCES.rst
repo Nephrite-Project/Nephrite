@@ -11,6 +11,17 @@ Manual (SDM) 325462-093 and AMD's Architecture Programmer's Manual (APM)
 24593 rev. 3.46.
 
 
+Names and packaging
+===================
+
+* QEMU's CI is gone: its GitLab pipelines and the Cirrus CI and
+  custom-runner jobs that they started, its Travis and Coverity Scan
+  configurations, and the GitHub workflow that closed every pull request.
+* QEMU's Read the Docs configuration is gone, as is the release container
+  (``scripts/build_release_container.sh``), which built QEMU's releases
+  from QEMU's repository.
+
+
 Firmware
 ========
 
