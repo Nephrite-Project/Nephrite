@@ -129,6 +129,10 @@ Intel VMX, which QEMU's TCG does not have:
 
 Processor features:
 
+* AMD's extended APIC space: the extended LVT entries, four or as many as
+  the ``extapic-lvts`` CPU property asks for, up to eight (``max`` has
+  eight), specific EOIs, and the interrupt enable registers, in xAPIC and
+  x2APIC modes, which ``info lapic`` shows.
 * The ``x2apic-locked`` CPU property emulates firmware that locked the
   local APIC in x2APIC mode, as recent Intel platforms do: the APIC comes
   out of reset in x2APIC mode and cannot leave it, as
