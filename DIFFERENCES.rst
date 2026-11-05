@@ -26,8 +26,18 @@ Names and packaging
   does the import library that Windows plugins link against,
   ``libnephrite_plugin_api.a``, whose delay-loaded imports name
   ``nephrite.exe``.
+* Nephrite has version numbers of its own, starting at 0.1.0, in
+  ``NEPHRITE_VERSION``; ``VERSION`` keeps the version of QEMU that
+  Nephrite is based on. Its programs, and QMP's ``package`` member, show
+  both ("Nephrite emulator version 0.8.0, based on QEMU 11.2.0"), and
+  QMP's version member is ``nephrite``, with Nephrite's version, where
+  QEMU's is ``qemu``. The machine types keep QEMU's versions.
 * Nephrite has its own logo, a green chip, in its icons, windows,
   documentation, and installers.
+* The ``wav`` audio backend writes ``nephrite.wav`` unless it is told
+  otherwise, user mode's core dumps are ``nephrite_*.core``, and Nephrite
+  enters itself as the creator of the VHDX images that it makes, where
+  QEMU's are ``qemu.wav``, ``qemu_*.core``, and QEMU.
 * QEMU's CI is gone: its GitLab pipelines and the Cirrus CI and
   custom-runner jobs that they started, its Travis and Coverity Scan
   configurations, and the GitHub workflow that closed every pull request.

@@ -5,18 +5,19 @@ set -eu
 dir="$1"
 pkgversion="$2"
 version="$3"
+nephrite_version="$4"
 
 if [ -z "$pkgversion" ]; then
     cd "$dir"
     if [ -e .git ]; then
-        pkgversion=$(git describe --match 'v*' --dirty) || :
+        pkgversion=$(git describe --match 'v*' --dirty --always) || :
     fi
 fi
 
 if [ -n "$pkgversion" ]; then
-    fullversion="$version ($pkgversion)"
+    fullversion="$nephrite_version ($pkgversion), based on QEMU $version"
 else
-    fullversion="$version"
+    fullversion="$nephrite_version, based on QEMU $version"
 fi
 
 cat <<EOF
