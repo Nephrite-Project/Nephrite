@@ -138,6 +138,10 @@ Processor features:
   out of reset in x2APIC mode and cannot leave it, as
   IA32_ARCH_CAPABILITIES[21], IA32_XAPIC_DISABLE_STATUS, and ``info
   lapic`` report (TCG and Intel CPU models only).
+* User interrupts: their MSRs, delivery at CPL 3, user-interrupt
+  notifications, UIRET with UIRET_UIF, CLUI, STUI, TESTUI, SENDUIPI, and
+  the UINTR state component of XSAVES and XRSTORS; register dumps show
+  their state.
 
 Devices:
 
