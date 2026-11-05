@@ -1,13 +1,13 @@
-=======================
-QEMU PCI serial devices
-=======================
+===========================
+Nephrite PCI serial devices
+===========================
 
-QEMU implements some PCI serial devices which are simple PCI
+Nephrite implements some PCI serial devices which are simple PCI
 wrappers around one or more 16550 UARTs.
 
 There is one single-port variant and two multiport-variants.  Linux
 guests work out-of-the box with all cards.  There is a Windows inf file
-(``docs/qemupciserial.inf``) to set up the cards in Windows guests.
+(``docs/nephritepciserial.inf``) to set up the cards in Windows guests.
 
 
 Single-port card

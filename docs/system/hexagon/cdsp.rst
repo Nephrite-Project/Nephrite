@@ -5,7 +5,7 @@ Board-specific boot firmware
 
 The CDSP/NSP machines can use the host firmware shipped in ``pc-bios``,
 selected with ``-bios``. These images contain H2 and either the ``booter``
-or ``loadlinux`` loader. Use ``-L`` to specify QEMU's firmware directory
+or ``loadlinux`` loader. Use ``-L`` to specify Nephrite's firmware directory
 when running an uninstalled build.
 
 .. list-table::
@@ -39,7 +39,7 @@ when running an uninstalled build.
 ``hexagon_loadlinux_<suffix>``
   Boots a guest operating system written for the Hexagon VM interface.
   Despite the name, it is not specific to Linux. H2 starts the guest from
-  an image that QEMU has placed at the ``-kernel`` address in the table
+  an image that Nephrite has placed at the ``-kernel`` address in the table
   above.
 
 ``hexagon_booter_<suffix>``
@@ -47,7 +47,7 @@ when running an uninstalled build.
   that it reads from the host through semihosting, and waits for the
   program to exit::
 
-    qemu-system-hexagon -M qcs6490-cdsp -serial stdio -display none \
+    nephrite-system-hexagon -M qcs6490-cdsp -serial stdio -display none \
         -bios hexagon_booter_qcs6490_cdsp \
         -semihosting-config enable=on,target=native,arg=booter,arg=prog.elf
 

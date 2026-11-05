@@ -122,9 +122,21 @@ Names and packaging
   ``NEPHRITE_CPU``, ``NEPHRITE_MODULE_DIR``, the smartcard devices' debug
   variables, SDL's logging hint, and the state that CPR passes across an
   exec.
+* ``docs/nephritepciserial.inf`` names the PCI serial cards after Nephrite in
+  Windows's Device Manager, such as ``1x Nephrite PCI Serial Card``.
 * VNC's and SPICE's SASL authentication take the application name
   ``nephrite``, so that their configuration is
   ``/etc/sasl2/nephrite.conf``, of which ``nephrite.sasl`` is a sample.
+* ``README.rst`` describes Nephrite, and the documentation names Nephrite
+  where it names the program: its examples run Nephrite's programs with
+  Nephrite's paths, its man pages refer to each other by Nephrite's names,
+  and its pages link to their sources in Nephrite's repository. The
+  versions that it names, such as those of machine types and of
+  deprecated and removed features, are QEMU's.
+* The files that users meet by their names have Nephrite's too, such as
+  ``docs/tools/nephrite-img.rst``, ``scripts/nephrite-trace-stap``, and
+  ``nephrite.nsi``. ``scripts/nephrite-names.py`` looks for QEMU's name
+  where users would read it, and renames what QEMU's releases bring.
 * QEMU's CI is gone: its GitLab pipelines and the Cirrus CI and
   custom-runner jobs that they started, its Travis and Coverity Scan
   configurations, and the GitHub workflow that closed every pull request.

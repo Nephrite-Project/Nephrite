@@ -1,4 +1,4 @@
-.. _qemu-ga:
+.. _nephrite-ga:
 
 Nephrite Guest Agent
 ====================
@@ -158,4 +158,4 @@ allow-rpcs     string list
 See also
 --------
 
-:manpage:`qemu(1)`
+:manpage:`nephrite(1)`

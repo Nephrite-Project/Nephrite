@@ -1,15 +1,15 @@
-# QEMU documentation build configuration file, created by
+# Nephrite documentation build configuration file, created by
 # sphinx-quickstart on Thu Jan 31 16:40:14 2019.
 #
 # This config file can be used in one of two ways:
 # (1) as a common config file which is included by the conf.py
-# for each of QEMU's manuals: in this case sphinx-build is run multiple
+# for each of Nephrite's manuals: in this case sphinx-build is run multiple
 # times, once per subdirectory.
 # (2) as a top level conf file which will result in building all
 # the manuals into a single document: in this case sphinx-build is
 # run once, on the top-level docs directory.
 #
-# QEMU's makefiles take option (1), which allows us to install
+# Nephrite's makefiles take option (1), which allows us to install
 # only the ones the user cares about (in particular we don't want
 # to ship the 'devel' manual to end-users).
 # Third-party sites such as readthedocs.org will take option (2).
@@ -86,8 +86,8 @@ master_doc = 'index'
 default_role = 'any'
 
 # General information about the project.
-project = u'QEMU'
-copyright = u'2026, The QEMU Project Developers'
+project = u'Nephrite'
+copyright = u'2026, The QEMU Project Developers and the Nephrite Project Developers'
 author = u'The QEMU Project Developers'
 
 # The version info for the project you're documenting, acts as replacement for
@@ -162,7 +162,7 @@ suppress_warnings = ["ref.option"]
 # can then be used in the documentation. The fallback if the
 # environment variable is not set is for the benefit of readthedocs
 # style document building; our Makefile always sets the variable.
-confdir = os.getenv('CONFDIR', "/etc/qemu")
+confdir = os.getenv('CONFDIR', "/etc/nephrite")
 
 vars = {
     "CONFDIR": confdir,
@@ -238,10 +238,8 @@ html_js_files = [
 ]
 
 html_context = {
-    "source_url_prefix": "https://gitlab.com/qemu-project/qemu/-/blob/master/docs/",
-    "gitlab_user": "qemu-project",
-    "gitlab_repo": "qemu",
-    "gitlab_version": "master",
+    "source_url_prefix":
+        "https://github.com/Nephrite-Project/Nephrite/blob/qemu-11.2.0/docs/",
     "conf_py_path": "/docs/", # Path in the checkout to the docs root
 }
 
@@ -256,7 +254,7 @@ html_copy_source = False
 # -- Options for HTMLHelp output ------------------------------------------
 
 # Output file base name for HTML help builder.
-htmlhelp_basename = 'QEMUdoc'
+htmlhelp_basename = 'Nephritedoc'
 
 
 # -- Options for LaTeX output ---------------------------------------------
@@ -283,52 +281,53 @@ latex_elements = {
 # (source start file, target name, title,
 #  author, documentclass [howto, manual, or own class]).
 latex_documents = [
-    (master_doc, 'QEMU.tex', u'QEMU Documentation',
-     u'The QEMU Project Developers', 'manual'),
+    (master_doc, 'Nephrite.tex', u'Nephrite Documentation',
+     u'The QEMU Project Developers and the Nephrite Project Developers',
+     'manual'),
 ]
 
 
 # -- Options for manual page output ---------------------------------------
 # Individual manual/conf.py can override this to create man pages
 man_pages = [
-    ('interop/qemu-ga', 'nephrite-ga',
-     'QEMU Guest Agent',
+    ('interop/nephrite-ga', 'nephrite-ga',
+     'Nephrite Guest Agent',
      ['Michael Roth <mdroth@linux.vnet.ibm.com>'], 8),
-    ('interop/qemu-ga-ref', 'nephrite-ga-ref',
-     'QEMU Guest Agent Protocol Reference',
+    ('interop/nephrite-ga-ref', 'nephrite-ga-ref',
+     'Nephrite Guest Agent Protocol Reference',
      [], 7),
-    ('interop/qemu-qmp-ref', 'nephrite-qmp-ref',
-     'QEMU QMP Reference Manual',
+    ('interop/nephrite-qmp-ref', 'nephrite-qmp-ref',
+     'Nephrite QMP Reference Manual',
      [], 7),
-    ('interop/qemu-storage-daemon-qmp-ref', 'nephrite-storage-daemon-qmp-ref',
-     'QEMU Storage Daemon QMP Reference Manual',
+    ('interop/nephrite-storage-daemon-qmp-ref', 'nephrite-storage-daemon-qmp-ref',
+     'Nephrite Storage Daemon QMP Reference Manual',
      [], 7),
-    ('system/qemu-manpage', 'nephrite',
-     'QEMU User Documentation',
+    ('system/nephrite-manpage', 'nephrite',
+     'Nephrite User Documentation',
      ['Fabrice Bellard'], 1),
-    ('system/qemu-block-drivers', 'nephrite-block-drivers',
-     'QEMU block drivers reference',
+    ('system/nephrite-block-drivers', 'nephrite-block-drivers',
+     'Nephrite block drivers reference',
      ['Fabrice Bellard and the QEMU Project developers'], 7),
-    ('system/qemu-cpu-models', 'nephrite-cpu-models',
-     'QEMU CPU Models',
+    ('system/nephrite-cpu-models', 'nephrite-cpu-models',
+     'Nephrite CPU Models',
      ['The QEMU Project developers'], 7),
-    ('tools/qemu-img', 'nephrite-img',
-     'QEMU disk image utility',
+    ('tools/nephrite-img', 'nephrite-img',
+     'Nephrite disk image utility',
      ['Fabrice Bellard'], 1),
-    ('tools/qemu-nbd', 'nephrite-nbd',
-     'QEMU Disk Network Block Device Server',
+    ('tools/nephrite-nbd', 'nephrite-nbd',
+     'Nephrite Disk Network Block Device Server',
      ['Anthony Liguori <anthony@codemonkey.ws>'], 8),
-    ('tools/qemu-pr-helper', 'nephrite-pr-helper',
-     'QEMU persistent reservation helper',
+    ('tools/nephrite-pr-helper', 'nephrite-pr-helper',
+     'Nephrite persistent reservation helper',
      [], 8),
-    ('tools/qemu-storage-daemon', 'nephrite-storage-daemon',
-     'QEMU storage daemon',
+    ('tools/nephrite-storage-daemon', 'nephrite-storage-daemon',
+     'Nephrite storage daemon',
      [], 1),
-    ('tools/qemu-trace-stap', 'nephrite-trace-stap',
-     'QEMU SystemTap trace tool',
+    ('tools/nephrite-trace-stap', 'nephrite-trace-stap',
+     'Nephrite SystemTap trace tool',
      [], 1),
-    ('tools/qemu-vnc', 'nephrite-vnc',
-     'QEMU standalone VNC server',
+    ('tools/nephrite-vnc', 'nephrite-vnc',
+     'Nephrite standalone VNC server',
      [], 1),
 ]
 man_make_section_directory = False

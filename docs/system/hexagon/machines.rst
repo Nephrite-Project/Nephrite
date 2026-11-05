@@ -24,7 +24,7 @@ The virtual machine (``virt``)
 ------------------------------
 
 ``virt`` is a synthetic simulator-compatible board for operating systems and
-bare-metal programs. QEMU supplies a device tree that describes the virtual
+bare-metal programs. Nephrite supplies a device tree that describes the virtual
 hardware available to the guest, including CPUs, interrupt controller,
 console, virtio devices, and accelerator capabilities. See :doc:`boot` for
 its boot protocol.

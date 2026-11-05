@@ -4,7 +4,7 @@
 Setup build environment
 =======================
 
-QEMU uses a lot of dependencies on the host system a large number of
+Nephrite uses a lot of dependencies on the host system a large number of
 which are optional. At a minimum we expect to have a system C library
 (usually glibc but others can work), the glib2 library (used heavily
 in the code base) and a few other core libraries for interfacing with
@@ -75,7 +75,7 @@ Using you system package manager
 .. note::
 
    Installing dependencies using your package manager build dependencies may
-   miss out on deps that have been newly introduced in qemu.git. It
+   miss out on deps that have been newly introduced in nephrite.git. It
    also misses deps the distribution has decided to exclude.
 
 Systems with Package Managers
@@ -141,7 +141,7 @@ environment.
         ${MINGW_PACKAGE_PREFIX}-zstd
 
 If you want to install all dependencies, it's possible to use recipe used to
-build QEMU in MSYS2 itself.
+build Nephrite in MSYS2 itself.
 
 ::
 

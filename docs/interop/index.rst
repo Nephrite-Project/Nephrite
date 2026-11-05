@@ -3,7 +3,7 @@ System Emulation Management and Interoperability
 ------------------------------------------------
 
 This section of the manual contains documents and specifications that
-are useful for making QEMU interoperate with other software.
+are useful for making Nephrite interoperate with other software.
 
 .. toctree::
    :maxdepth: 2
@@ -22,10 +22,10 @@ are useful for making QEMU interoperate with other software.
    qed_spec
    pr-helper
    qmp-spec
-   qemu-ga
-   qemu-ga-ref
-   qemu-qmp-ref
-   qemu-storage-daemon-qmp-ref
+   nephrite-ga
+   nephrite-ga-ref
+   nephrite-qmp-ref
+   nephrite-storage-daemon-qmp-ref
    vfio-user
    vhost-user
    vhost-user-gpu

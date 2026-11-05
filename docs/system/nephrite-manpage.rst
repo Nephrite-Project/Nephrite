@@ -1,14 +1,14 @@
 :orphan:
 
 ..
-   This file is the skeleton for the qemu.1 manpage. It mostly
+   This file is the skeleton for the nephrite.1 manpage. It mostly
    should simply include the .rst.inc files corresponding to the
    parts of the documentation that go in the manpage as well as the
    HTML manual.
 
-=======================
-QEMU User Documentation
-=======================
+===========================
+Nephrite User Documentation
+===========================
 
 --------
 Synopsis
@@ -52,5 +52,5 @@ Notes
 See also
 --------
 
-The HTML documentation of QEMU for more precise information and Linux
+The HTML documentation of Nephrite for more precise information and Linux
 user mode emulator invocation.

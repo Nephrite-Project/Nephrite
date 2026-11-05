@@ -1,8 +1,8 @@
-; qemupciserial.inf for QEMU, based on MSPORTS.INF
+; nephritepciserial.inf for Nephrite, based on MSPORTS.INF
 
 ; The driver itself is shipped with Windows (serial.sys).  This is
 ; just an inf file to tell windows which pci id the serial pci card
-; emulated by qemu has, and to apply a name tag to it which windows
+; emulated by Nephrite has, and to apply a name tag to it which windows
 ; will show in the device manager.
 
 ; Installing the driver: Go to device manager.  You should find a "pci
@@ -18,22 +18,22 @@
 Signature="$Windows NT$"
 Class=MultiFunction
 ClassGUID={4d36e971-e325-11ce-bfc1-08002be10318}
-Provider=%QEMU%
+Provider=%Nephrite%
 DriverVer=12/29/2013,1.3.0
 [ControlFlags]
 ExcludeFromSelect=*
 [Manufacturer]
-%QEMU%=QEMU,NTx86,NTAMD64
+%Nephrite%=Nephrite,NTx86,NTAMD64
 
-[QEMU.NTx86]
-%QEMU-PCI_SERIAL_1_PORT%=ComPort_inst1, PCI\VEN_1B36&DEV_0002
-%QEMU-PCI_SERIAL_2_PORT%=ComPort_inst2, PCI\VEN_1B36&DEV_0003
-%QEMU-PCI_SERIAL_4_PORT%=ComPort_inst4, PCI\VEN_1B36&DEV_0004
+[Nephrite.NTx86]
+%Nephrite-PCI_SERIAL_1_PORT%=ComPort_inst1, PCI\VEN_1B36&DEV_0002
+%Nephrite-PCI_SERIAL_2_PORT%=ComPort_inst2, PCI\VEN_1B36&DEV_0003
+%Nephrite-PCI_SERIAL_4_PORT%=ComPort_inst4, PCI\VEN_1B36&DEV_0004
 
-[QEMU.NTAMD64]
-%QEMU-PCI_SERIAL_1_PORT%=ComPort_inst1, PCI\VEN_1B36&DEV_0002
-%QEMU-PCI_SERIAL_2_PORT%=ComPort_inst2, PCI\VEN_1B36&DEV_0003
-%QEMU-PCI_SERIAL_4_PORT%=ComPort_inst4, PCI\VEN_1B36&DEV_0004
+[Nephrite.NTAMD64]
+%Nephrite-PCI_SERIAL_1_PORT%=ComPort_inst1, PCI\VEN_1B36&DEV_0002
+%Nephrite-PCI_SERIAL_2_PORT%=ComPort_inst2, PCI\VEN_1B36&DEV_0003
+%Nephrite-PCI_SERIAL_4_PORT%=ComPort_inst4, PCI\VEN_1B36&DEV_0004
 
 [ComPort_inst1]
 Include=mf.inf
@@ -96,7 +96,7 @@ HKR,Child0003,VaryingResourceMap,1,00, 18,00,00,00, 08,00,00,00
 HKR,Child0003,ResourceMap,1,02
 
 [Strings]
-QEMU="QEMU"
-QEMU-PCI_SERIAL_1_PORT="1x QEMU PCI Serial Card"
-QEMU-PCI_SERIAL_2_PORT="2x QEMU PCI Serial Card"
-QEMU-PCI_SERIAL_4_PORT="4x QEMU PCI Serial Card"
+Nephrite="Nephrite"
+Nephrite-PCI_SERIAL_1_PORT="1x Nephrite PCI Serial Card"
+Nephrite-PCI_SERIAL_2_PORT="2x Nephrite PCI Serial Card"
+Nephrite-PCI_SERIAL_4_PORT="4x Nephrite PCI Serial Card"

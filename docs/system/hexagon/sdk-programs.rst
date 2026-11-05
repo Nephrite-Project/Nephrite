@@ -3,7 +3,7 @@
 Running SDK programs
 ====================
 
-``qemu-system-hexagon`` can run SDK programs that normally run under
+``nephrite-system-hexagon`` can run SDK programs that normally run under
 ``hexagon-sim``. The boot image depends on the runtime the program expects:
 
 .. list-table::
@@ -58,7 +58,7 @@ With the SDK tools on ``PATH``, build and run it with:
 .. code-block:: sh
 
     hexagon-clang -mv68 prog.c -o prog.elf
-    qemu-system-hexagon -M V68N_1024 -display none \
+    nephrite-system-hexagon -M V68N_1024 -display none \
         -kernel ./prog.elf -append "foo bar"
 
 The program prints:
@@ -72,28 +72,28 @@ The program prints:
 Guest command-line arguments
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The example above passes the arguments with ``-append``. QEMU uses the
+The example above passes the arguments with ``-append``. Nephrite uses the
 ``-kernel`` filename as the first semihosting argument and splits
 ``-append`` on spaces to supply the remaining arguments. The host shell
-quotes keep ``foo bar`` together as the value of the QEMU option; the
+quotes keep ``foo bar`` together as the value of the Nephrite option; the
 guest runtime subsequently parses the semihosting command line.
 
 You can instead specify the semihosting command line with ``arg=`` options:
 
 .. code-block:: sh
 
-    qemu-system-hexagon -M V68N_1024 -display none -kernel ./prog.elf \
+    nephrite-system-hexagon -M V68N_1024 -display none -kernel ./prog.elf \
         -semihosting-config 'enable=on,target=native,arg=./prog.elf,arg=foo,arg=bar'
 
 Include the program name as the first ``arg=`` value.
 
-``target=native`` selects QEMU's implementation of semihosting even when
+``target=native`` selects Nephrite's implementation of semihosting even when
 a debugger is connected. To connect the semihosting console explicitly to
 the terminal, add a character device and select it with ``chardev=``:
 
 .. code-block:: sh
 
-    qemu-system-hexagon -M V68N_1024 -display none \
+    nephrite-system-hexagon -M V68N_1024 -display none \
         -chardev stdio,id=semi \
         -semihosting-config enable=on,target=native,chardev=semi \
         -kernel ./prog.elf -append "foo bar"
@@ -109,7 +109,7 @@ An SDK QuRT dynamic test consists of three guest images:
 3. ``userprog.so`` exports ``main(int argc, char **argv)``, which the
    runner invokes.
 
-QEMU initially loads only ``runelf.pbn``. The subsequent stages read the
+Nephrite initially loads only ``runelf.pbn``. The subsequent stages read the
 other images through semihosting. Use matching SDK architecture variants
 for the boot image, runner, and application. For example, with Hexagon
 SDK 6.4 and its toolv19 v68 artifacts:
@@ -118,7 +118,7 @@ SDK 6.4 and its toolv19 v68 artifacts:
 
     runelf="$HEXAGON_SDK_ROOT/rtos/qurt/computev68/sdksim_bin/runelf.pbn"
     runner="$HEXAGON_SDK_ROOT/libs/run_main_on_hexagon/ship/hexagon_toolv19_v68/run_main_on_hexagon_sim"
-    qemu-system-hexagon -M V68N_1024 -display none \
+    nephrite-system-hexagon -M V68N_1024 -display none \
         -kernel "$runelf" -append "$runner -- ./userprog.so foo bar"
 
 Build ``userprog.so`` with the SDK's QuRT shared-library build rules,
@@ -144,12 +144,12 @@ The fields have the following roles:
 
 The application's ``argv[0]`` is ``./userprog.so``. When translating an
 SDK simulator command ``runelf.pbn -- runner -- userprog.so``, omit the
-separator immediately after ``runelf.pbn`` from QEMU's ``-append`` value.
+separator immediately after ``runelf.pbn`` from Nephrite's ``-append`` value.
 The separator after the runner remains part of the guest command line.
 
 The equivalent explicit semihosting configuration is:
 
 .. code-block:: sh
 
-    qemu-system-hexagon -M V68N_1024 -display none -kernel "$runelf" \
+    nephrite-system-hexagon -M V68N_1024 -display none -kernel "$runelf" \
         -semihosting-config "enable=on,target=native,arg=$runelf,arg=$runner,arg=--,arg=./userprog.so,arg=foo,arg=bar"

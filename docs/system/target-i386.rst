@@ -1,4 +1,4 @@
-.. _QEMU-PC-System-emulator:
+.. _Nephrite-PC-System-emulator:
 
 x86 System emulator
 -------------------

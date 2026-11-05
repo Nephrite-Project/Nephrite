@@ -53,13 +53,13 @@ See SEV API Spec ([SEVAPI]_) section 3 and 6.2 for more details.
 
 The guest policy can be provided via the ``policy`` property::
 
-  # ${QEMU} \
+  # ${NEPHRITE} \
      sev-guest,id=sev0,policy=0x1...\
 
 Setting the "SEV-ES required" policy bit (bit 2) will launch the guest as a
 SEV-ES guest::
 
-  # ${QEMU} \
+  # ${NEPHRITE} \
      sev-guest,id=sev0,policy=0x5...\
 
 The guest owner provided DH certificate and session parameters will be used to
@@ -69,7 +69,7 @@ for the attestation.
 The DH certificate and session blob can be provided via the ``dh-cert-file`` and
 ``session-file`` properties::
 
-  # ${QEMU} \
+  # ${NEPHRITE} \
        sev-guest,id=sev0,dh-cert-file=<file1>,session-file=<file2>
 
 ``LAUNCH_UPDATE_DATA`` encrypts the memory region using the cryptographic context
@@ -99,13 +99,13 @@ complete flow chart.
 
 To launch a SEV guest::
 
-  # ${QEMU} \
+  # ${NEPHRITE} \
       -machine ...,confidential-guest-support=sev0 \
       -object sev-guest,id=sev0,cbitpos=47,reduced-phys-bits=1
 
 To launch a SEV-ES guest::
 
-  # ${QEMU} \
+  # ${NEPHRITE} \
       -machine ...,confidential-guest-support=sev0 \
       -object sev-guest,id=sev0,cbitpos=47,reduced-phys-bits=1,policy=0x5
 
@@ -224,7 +224,7 @@ by the corresponding parameters documented in the QAPI schema for the
 To launch a SEV-SNP guest (additional parameters are documented in the QAPI
 schema for the 'sev-snp-guest' object)::
 
-  # ${QEMU} \
+  # ${NEPHRITE} \
     -machine ...,confidential-guest-support=sev0 \
     -object sev-snp-guest,id=sev0,cbitpos=51,reduced-phys-bits=1
 
@@ -235,7 +235,7 @@ Debugging
 Since the memory contents of a SEV guest are encrypted, hypervisor access to
 the guest memory will return cipher text. If the guest policy allows debugging,
 then a hypervisor can use the DEBUG_DECRYPT and DEBUG_ENCRYPT commands to access
-the guest memory region for debug purposes.  This is not supported in QEMU yet.
+the guest memory region for debug purposes.  This is not supported in Nephrite yet.
 
 Snapshot/Restore
 ----------------

@@ -1,12 +1,13 @@
-QEMU Python Tooling
-===================
+Nephrite Python Tooling
+=======================
 
-This directory houses Python tooling used by the QEMU project to build,
-configure, and test QEMU. It is organized by namespace (``qemu``), and
+This directory houses Python tooling used by the Nephrite project to build,
+configure, and test Nephrite. It comes from QEMU, whose name its packages
+keep. It is organized by namespace (``qemu``), and
 then by package (e.g. ``qemu/machine``, ``qemu/utils``, etc).
 
-These tools and libraries are installed to the QEMU configure-time
-Python virtual environment by default (see qemu.git/pythondeps.toml
+These tools and libraries are installed to the Nephrite configure-time
+Python virtual environment by default (see pythondeps.toml
 "tooling" group), and are available for use by any Python script
 executed by the build system. To have these libraries available for
 manual invocations of scripts, use of the "run" script in your build
@@ -39,7 +40,7 @@ packages for testing this package. They are not runtime requirements,
 and are not needed to simply use these libraries.
 
 Running ``make develop`` will pull in all testing dependencies and
-install QEMU in editable mode to the current environment.
+install Nephrite in editable mode to the current environment.
 (It is a shortcut for ``pip3 install -e .[devel]``.)
 
 See `Installing packages using pip and virtual environments
@@ -64,7 +65,7 @@ installation phase may introduce breakages to your script in the future.
 That said, you can use these packages without installing them by either:
 
 1. Set your PYTHONPATH environment variable to include this source
-   directory, e.g. ``~/src/qemu/python``. See
+   directory, e.g. ``~/src/nephrite/python``. See
    https://docs.python.org/3/using/cmdline.html#envvar-PYTHONPATH
 
 2. Inside a Python script, use ``sys.path`` to forcibly include a search
@@ -79,10 +80,10 @@ Package installation also normally provides executable console scripts,
 so that tools like ``qmp-shell`` are always available via $PATH. To
 invoke them without installation, you can invoke e.g.:
 
-``> PYTHONPATH=~/src/qemu/python python3 -m qemu.qmp.qmp_shell``
+``> PYTHONPATH=~/src/nephrite/python python3 -m qemu.qmp.qmp_shell``
 
 **It is strongly advised to just use the configure-time venv instead.**
-After running configure, simply use the run script available in the QEMU
+After running configure, simply use the run script available in the Nephrite
 build directory:
 
 ``> $builddir/run qmp-shell``
@@ -91,7 +92,7 @@ The mappings between console script name and python module path can be
 found in ``setup.cfg``, but the console scripts available are listed
 here for reference:
 
-* ``qemu-ga-client``
+* ``nephrite-ga-client``
 * ``qmp-shell``
 * ``qmp-shell-wrap``
 * ``qmp-tui`` (prototype urwid interface for async QMP)

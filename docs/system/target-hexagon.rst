@@ -5,7 +5,7 @@
 Hexagon System emulator
 -----------------------
 
-Use the ``qemu-system-hexagon`` executable to simulate a 32-bit Hexagon
+Use the ``nephrite-system-hexagon`` executable to simulate a 32-bit Hexagon
 machine.
 
 DSP subsystem
@@ -17,11 +17,11 @@ Hexagon DSPs are suited to various functions and generally appear in a
 Hexagon DSPs are often included in a subsystem that looks like the diagram
 below.  Instructions are loaded into DDR before the DSP is brought out of
 reset and the first instructions are fetched from DDR via the reset vector.
-QEMU's ELF boot path instead starts at the ELF entry point; the guest sets
+Nephrite's ELF boot path instead starts at the ELF entry point; the guest sets
 up its own ``EVB``.
 
 In a real system, a TBU/SMMU would normally arbitrate AXI accesses but
-we don't have a need to model that for QEMU.
+we don't have a need to model that for Nephrite.
 
 Hexagon DSP cores use simultaneous multithreading (SMT). The number of
 hardware threads depends on the machine.
@@ -62,7 +62,7 @@ hardware threads depends on the machine.
 
 Components
 ----------
-The devices instantiated depend on the machine. QEMU implements the
+The devices instantiated depend on the machine. Nephrite implements the
 interrupt controller, timer, configuration table, and accelerator contexts;
 local RAM regions are provided where the machine configuration calls for
 them.
@@ -91,7 +91,7 @@ Bootstrapping
 Use ``-kernel`` to load an ELF file into memory and start execution at
 its entry point::
 
-    $ qemu-system-hexagon -M V68N_1024 -kernel ./prog.elf -append 'arg1 arg2'
+    $ nephrite-system-hexagon -M V68N_1024 -kernel ./prog.elf -append 'arg1 arg2'
 
 .. _hexagon-semihosting:
 
@@ -113,7 +113,7 @@ virtual processor, memory management, interrupt, and timer services.
 The `Hexagon Virtual Machine Specification
 <https://docs.qualcomm.com/doc/80-NB419-3/80-NB419-3_REV_A_Hexagin_Virtual_Machine_Specification.pdf>`__
 describes the guest interface. The OS boot examples in
-:doc:`hexagon/operating-systems` use H2 as the Hexagon VM host; QEMU
+:doc:`hexagon/operating-systems` use H2 as the Hexagon VM host; Nephrite
 emulates the underlying DSP hardware.
 
 .. toctree::
