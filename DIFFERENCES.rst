@@ -11,6 +11,35 @@ Manual (SDM) 325462-093 and AMD's Architecture Programmer's Manual (APM)
 24593 rev. 3.46.
 
 
+Firmware
+========
+
+The SeaBIOS images (``bios.bin``, ``bios-256k.bin``, ``bios-microvm.bin``,
+and the ``vgabios-*.bin`` VGA BIOSes) are built, with QEMU's
+configurations, from `ReBIOS's SeaBIOS
+<https://github.com/ReBIOS-Project/seabios>`_, which is upstream SeaBIOS
+with fixes, among them:
+
+* Disk transfers that V86-mode code asks for go through a buffer that the
+  V86 monitor maps one to one; AHCI used to take the caller's linear
+  address as physical, so that Windows 9x installs on q35 corrupted their
+  disks.
+* Packet devices' unit attentions are read and the command retried, on
+  AHCI and IDE; every read of a swapped CD used to fail.
+* Misaligned ATAPI buffers are bounced on AHCI, and AHCI's link, error
+  recovery, and transfer sizes are handled more robustly, as are NVMe's and
+  SD cards'.
+* A Phoenix-compatible A20 interface that HIMEM.SYS takes, which answers
+  its queries correctly.
+* The MP tables list the first logical CPU of each core rather than of
+  each package; Windows NT 4.0 used to run on one processor of a
+  multi-core package.
+
+The images say ``-nephrite`` in their version, which SeaBIOS's banner
+shows. What ReBIOS's SeaBIOS adds for ReBIOS itself is built only into its
+CSM images, not into these.
+
+
 New x86 features (TCG)
 ======================
 
