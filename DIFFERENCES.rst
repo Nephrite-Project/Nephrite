@@ -46,6 +46,11 @@ Names and packaging
   ``qemu-11.2.0``, with Nephrite's commits on top of QEMU's, and the newest
   is the default one (``docs/devel/branches.rst``).
   ``scripts/check-patchset.py`` checks that a branch is like this.
+* Nephrite's release tags are ``v0.1.0`` and on. QEMU has tags of the
+  same names for its old releases, so Nephrite's repository holds none
+  of QEMU's tags; a clone that fetches QEMU's history must leave them
+  out, with ``git fetch --no-tags`` or ``git config
+  remote.<name>.tagOpt --no-tags``.
 * Nephrite has its own logo, a green chip, in its icons, windows,
   documentation, and installers.
 * Version and help texts, window titles and menus, the names that VNC,
