@@ -58,7 +58,7 @@
 #define HAVE_NBD_DEVICE 0
 #endif
 
-#define SOCKET_PATH                  "/var/lock/qemu-nbd-%s"
+#define SOCKET_PATH                  "/var/lock/nephrite-nbd-%s"
 #define QEMU_NBD_OPT_CACHE           256
 #define QEMU_NBD_OPT_AIO             257
 #define QEMU_NBD_OPT_DISCARD         258

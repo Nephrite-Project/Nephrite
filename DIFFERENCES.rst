@@ -21,6 +21,16 @@ Names and packaging
   ``nephrite-elf2dmp``, ``nephrite-pr-helper``, ``nephrite-vmsr-helper``,
   and, in libexec, ``nephrite-bridge-helper`` and
   ``nephrite-vhost-user-gpu``.
+* The system emulators read ``/etc/nephrite/nephrite.conf`` as they start,
+  where QEMU's read ``/etc/qemu/qemu.conf``.
+* User mode looks for the guest's libraries under
+  ``/usr/gnemul/nephrite-<cpu>`` unless configure's ``--interp-prefix``
+  says otherwise, where QEMU's look under ``/usr/gnemul/qemu-<cpu>``.
+* The system emulators search ``share/nephrite-firmware`` for firmware
+  unless configure's ``--firmwarepath`` says otherwise, where QEMU's
+  search ``share/qemu-firmware``.
+* Taps run ``<sysconfdir>/nephrite-ifup`` and ``nephrite-ifdown`` by
+  default, where QEMU's run ``qemu-ifup`` and ``qemu-ifdown``.
 * The build's static libraries take Nephrite's name
   (``libnephriteutil.a``, ``libnephrite-<target>.a``, and the like), as
   does the import library that Windows plugins link against,

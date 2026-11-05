@@ -2345,7 +2345,7 @@ static void qemu_read_default_config_file(Error **errp)
 {
     ERRP_GUARD();
     int ret;
-    g_autofree char *file = get_relocated_path(CONFIG_QEMU_CONFDIR "/qemu.conf");
+    g_autofree char *file = get_relocated_path(CONFIG_QEMU_CONFDIR "/nephrite.conf");
 
     ret = qemu_read_config_file(file, qemu_parse_config_group, errp);
     if (ret < 0) {
