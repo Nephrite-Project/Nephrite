@@ -208,6 +208,10 @@ Memory and KVM:
   through a MemoryRegionCache, as virtio's rings are written.
 * Under KVM, such RAM is in read-only slots, so that the vCPUs' writes to
   write-protected PAM segments are dropped as on TCG.
+* Once a store has made a page of RAM dirty, only the TLB entries that map
+  that page stop checking stores for translated code, not other MMU
+  indexes' entries for the same virtual address, which may map other RAM,
+  as SVM guest mode's do; guests ran stale copies of code they had changed.
 
 
 Behaviour changes
