@@ -61,6 +61,10 @@ Processor emulation (TCG):
 
 AMD SVM (TCG):
 
+* INT3 and INTO check the exception intercepts, LMSW always takes the
+  selective CR0 write intercept, CR read intercepts give their register's
+  code, intercepts save the next RIP, RDTSCP has its own intercept, and
+  MOV to CR's and MOV DR's operands are checked before the intercepts.
 * A failing VMRUN leaves the guest's state in the VMCB alone.
 * Nested page faults' error codes set I/D for fetches under the host's
   SMEP.
