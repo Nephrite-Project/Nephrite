@@ -127,6 +127,8 @@ Memory and KVM:
   ROM do, as the memory controller does not store them either (Intel 3
   Series Express Chipset Family Datasheet 316966-002, 5.1.18), also those
   through a MemoryRegionCache, as virtio's rings are written.
+* Under KVM, such RAM is in read-only slots, so that the vCPUs' writes to
+  write-protected PAM segments are dropped as on TCG.
 
 
 Behaviour changes
