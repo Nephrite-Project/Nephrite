@@ -4,8 +4,8 @@ if have_vhost_user_gpu
              install: true,
              install_dir: get_option('libexecdir'))
 
-  configure_file(input: '50-qemu-gpu.json.in',
-                 output: '50-qemu-gpu.json',
+  configure_file(input: '50-nephrite-gpu.json.in',
+                 output: '50-nephrite-gpu.json',
                  configuration: { 'libexecdir' : get_option('prefix') / get_option('libexecdir') },
                  install_dir: qemu_datadir / 'vhost-user')
 endif

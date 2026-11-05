@@ -141,7 +141,7 @@ static inline G_NORETURN void target_cpu_loop(CPUARMState *env)
             /* nothing to do here for user-mode, just resume guest code */
             break;
         default:
-            fprintf(stderr, "qemu: unhandled CPU exception 0x%x - aborting\n",
+            fprintf(stderr, "nephrite: unhandled CPU exception 0x%x - aborting\n",
                     trapnr);
             cpu_dump_state(cs, stderr, 0);
             abort();

@@ -115,7 +115,7 @@ void hw_error(const char *fmt, ...)
     CPUState *cpu;
 
     va_start(ap, fmt);
-    fprintf(stderr, "qemu: hardware error: ");
+    fprintf(stderr, "nephrite: hardware error: ");
     vfprintf(stderr, fmt, ap);
     fprintf(stderr, "\n");
     CPU_FOREACH(cpu) {
@@ -431,7 +431,7 @@ void cpus_kick_thread(CPUState *cpu)
 #ifndef _WIN32
     int err = pthread_kill(cpu->thread->thread, SIG_IPI);
     if (err && err != ESRCH) {
-        fprintf(stderr, "qemu:%s: %s", __func__, strerror(err));
+        fprintf(stderr, "nephrite:%s: %s", __func__, strerror(err));
         exit(1);
     }
 #else

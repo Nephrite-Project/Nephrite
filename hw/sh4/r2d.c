@@ -333,7 +333,7 @@ static void r2d_init(MachineState *machine)
                                         INITRD_LOAD_OFFSET - LINUX_LOAD_OFFSET,
                                         NULL);
         if (kernel_size < 0) {
-            error_report("qemu: could not load kernel '%s'", kernel_filename);
+            error_report("nephrite: could not load kernel '%s'", kernel_filename);
             exit(1);
         }
 
@@ -355,7 +355,7 @@ static void r2d_init(MachineState *machine)
                                           NULL);
 
         if (initrd_size < 0) {
-            error_report("qemu: could not load initrd '%s'", initrd_filename);
+            error_report("nephrite: could not load initrd '%s'", initrd_filename);
             exit(1);
         }
 

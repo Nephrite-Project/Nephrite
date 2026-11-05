@@ -368,7 +368,7 @@ void cpu_loop(CPUARMState *env)
                              * removed the 0x900000 prefix.
                              */
                             qemu_log_mask(LOG_UNIMP,
-                                "qemu: Unsupported ARM syscall: 0x%x\n",
+                                "nephrite: Unsupported ARM syscall: 0x%x\n",
                                           n);
                             env->regs[0] = -TARGET_ENOSYS;
                         } else {
@@ -456,7 +456,7 @@ void cpu_loop(CPUARMState *env)
             break;
         default:
         error:
-            EXCP_DUMP(env, "qemu: unhandled CPU exception 0x%x - aborting\n", trapnr);
+            EXCP_DUMP(env, "nephrite: unhandled CPU exception 0x%x - aborting\n", trapnr);
             abort();
         }
         process_pending_signals(env);

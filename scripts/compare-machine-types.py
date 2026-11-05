@@ -203,7 +203,7 @@ class VMPropertyGetter:
 
 
 class Machine:
-    """A short QEMU machine type description. It contains only processed
+    """A short Nephrite machine type description. It contains only processed
     compat_props (properties of abstract classes are applied to its
     implementations)
     """
@@ -213,7 +213,7 @@ class Machine:
         self.name = raw_mt_dict['name']
         self.compat_props: Dict[str, Any] = {}
         # properties are applied sequentially and can rewrite values like in
-        # QEMU. Also it has to resolve class relationships to apply appropriate
+        # Nephrite. Also it has to resolve class relationships to apply appropriate
         # values from abstract class to all implementations
         for prop in raw_mt_dict['compat-props']:
             driver = prop['qom-type']
@@ -226,7 +226,7 @@ class Machine:
                         self.compat_props[impl] = {}
                     self.compat_props[impl][prop['property']] = prop['value']
             except KeyError:
-                # QEMU doesn't know this driver thus it has to be saved
+                # Nephrite doesn't know this driver thus it has to be saved
                 if driver not in self.compat_props:
                     self.compat_props[driver] = {}
                 self.compat_props[driver][prop['property']] = prop['value']
@@ -254,10 +254,10 @@ class Configuration():
             column = []
             for driver, prop in req_props:
                 try:
-                    # values from QEMU machine type definitions
+                    # values from Nephrite machine type definitions
                     column.append(mt.compat_props[driver][prop])
                 except KeyError:
-                    # values from QEMU type definitions
+                    # values from Nephrite type definitions
                     column.append(self._qemu_drivers.get_prop(driver, prop))
             table.append(pd.DataFrame({name: column}))
 
@@ -272,12 +272,12 @@ Examples:
 * compare machines: ./scripts/compare-machine-types.py --mt pc-q35-2.12 \
 pc-q35-3.0
 * compare binaries and machines: ./scripts/compare-machine-types.py \
---mt pc-q35-6.2 pc-q35-7.0 --qemu-binary build/qemu-system-x86_64 \
-build/qemu-exp
+--mt pc-q35-6.2 pc-q35-7.0 --qemu-binary build/nephrite-system-x86_64 \
+build/nephrite-exp
   ╒════════════╤══════════════════════════╤════════════════════════════\
 ╤════════════════════════════╤══════════════════╤══════════════════╕
-  │   Driver   │         Property         │  build/qemu-system-x86_64  \
-│  build/qemu-system-x86_64  │  build/qemu-exp  │  build/qemu-exp  │
+  │   Driver   │         Property         │  build/nephrite-system-x86_64  \
+│  build/nephrite-system-x86_64  │  build/nephrite-exp  │  build/nephrite-exp  │
   │            │                          │         pc-q35-6.2         \
 │         pc-q35-7.0         │    pc-q35-6.2    │    pc-q35-7.0    │
   ╞════════════╪══════════════════════════╪════════════════════════════\
@@ -291,14 +291,14 @@ build/qemu-exp
   ╘════════════╧══════════════════════════╧════════════════════════════\
 ╧════════════════════════════╧══════════════════╧══════════════════╛
 
-If a property from QEMU machine defintion applies to an abstract class (e.g. \
+If a property from Nephrite machine defintion applies to an abstract class (e.g. \
 x86_64-cpu) this script will compare all implementations of this class.
 
 "Unavailable method" - means that this script doesn't know how to get \
 default values of the driver. To add method use the construction described \
 at the top of the script.
 "Unavailable driver" - means that this script doesn't know this driver. \
-For instance, this can happen if you configure QEMU without this device or \
+For instance, this can happen if you configure Nephrite without this device or \
 if machine type definition has error.
 "No default value" - means that the appropriate method can't get the default \
 value and most likely that this property doesn't have it.
@@ -318,11 +318,11 @@ def parse_args() -> Namespace:
                              'with different values will be printed and '
                              'values will be transformed(e.g. "on" -> True)')
     parser.add_argument('--qemu-args', default=default_qemu_args,
-                        help='command line to start qemu. '
+                        help='command line to start Nephrite. '
                              f'Default: "{default_qemu_args}"')
     parser.add_argument('--qemu-binary', nargs="*", type=str,
                         default=[default_qemu_binary],
-                        help='list of qemu binaries that will be compared. '
+                        help='list of Nephrite binaries that will be compared. '
                              f'Deafult: {default_qemu_binary}')
 
     mt_args_group = parser.add_mutually_exclusive_group()
@@ -352,7 +352,7 @@ def mt_comp(mt: Machine) -> Tuple[str, int, int, int]:
 def get_mt_definitions(qemu_drivers: VMPropertyGetter,
                        vm: QEMUMachine) -> List[Machine]:
     """Constructs list of machine definitions (primarily compat_props) via
-    info from QEMU"""
+    info from Nephrite"""
     raw_mt_defs = vm.cmd('query-machines', compat_props=True)
     mt_defs = []
     for raw_mt in raw_mt_defs:

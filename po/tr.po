@@ -6,7 +6,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: QEMU 1.4.50\n"
-"Report-Msgid-Bugs-To: qemu-devel@nongnu.org\n"
+"Report-Msgid-Bugs-To: https://github.com/Nephrite-Project/Nephrite/issues\n"
 "POT-Creation-Date: 2018-07-18 07:56+0200\n"
 "PO-Revision-Date: 2021-08-15 22:17+0300\n"
 "Last-Translator: Oğuz Ersen <oguzersen@protonmail.com>\n"

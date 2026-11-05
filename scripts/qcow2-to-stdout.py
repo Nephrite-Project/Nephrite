@@ -44,7 +44,7 @@ QCOW2_V3_HEADER_LENGTH = 112  # Header length in QEMU 9.0. Must be a multiple of
 QCOW2_INCOMPAT_DATA_FILE_BIT = 2
 QCOW2_AUTOCLEAR_DATA_FILE_RAW_BIT = 1
 QCOW_OFLAG_COPIED = 1 << 63
-QEMU_STORAGE_DAEMON = "qemu-storage-daemon"
+QEMU_STORAGE_DAEMON = "nephrite-storage-daemon"
 
 
 def bitmap_set(bitmap, idx):
@@ -83,7 +83,7 @@ def clusters_with_data(fd, cluster_size):
 
 
 # write_qcow2_content() expects a raw input file. If we have a different
-# format we can use qemu-storage-daemon to make it appear as raw.
+# format we can use nephrite-storage-daemon to make it appear as raw.
 @contextmanager
 def get_input_as_raw_file(input_file, input_format):
     if input_format == "raw":
@@ -106,7 +106,7 @@ def get_input_as_raw_file(input_file, input_format):
             capture_output=True,
         )
         if ret.returncode != 0:
-            sys.exit("[Error] Could not start the qemu-storage-daemon:\n" +
+            sys.exit("[Error] Could not start the nephrite-storage-daemon:\n" +
                      ret.stderr.decode().rstrip('\n'))
         yield raw_file
     finally:
@@ -371,7 +371,7 @@ def write_qcow2_content(input_file, cluster_size, refcount_bits, data_file_name,
 def main():
     # Command-line arguments
     parser = argparse.ArgumentParser(
-        description="This program converts a QEMU disk image to qcow2 "
+        description="This program converts a Nephrite disk image to qcow2 "
         "and writes it to the standard output"
     )
     parser.add_argument("input_file", help="name of the input file")

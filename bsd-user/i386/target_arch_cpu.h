@@ -167,7 +167,7 @@ static inline G_NORETURN void target_cpu_loop(CPUX86State *env)
 
         default:
             pc = env->segs[R_CS].base + env->eip;
-            fprintf(stderr, "qemu: 0x%08lx: unhandled CPU exception 0x%x - "
+            fprintf(stderr, "nephrite: 0x%08lx: unhandled CPU exception 0x%x - "
                     "aborting\n", (long)pc, trapnr);
             abort();
         }

@@ -1408,7 +1408,7 @@ static void aarch64_cpu_set_aarch64(Object *obj, bool value, Error **errp)
         } else if (tcg_enabled()) {
 #ifdef CONFIG_USER_ONLY
             error_setg(errp, "'aarch64' feature cannot be disabled for "
-                       "usermode emulator qemu-aarch64; use qemu-arm instead");
+                       "usermode emulator nephrite-aarch64; use nephrite-arm instead");
             return;
 #else
             bool aa32_at_highest_el;

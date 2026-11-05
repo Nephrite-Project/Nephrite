@@ -839,7 +839,7 @@ void dump_core_and_abort(CPUArchState *env, int target_sig)
         getrlimit(RLIMIT_CORE, &nodump);
         nodump.rlim_cur=0;
         setrlimit(RLIMIT_CORE, &nodump);
-        qemu_log_mask(LOG_GUEST_ERROR, "qemu: uncaught target signal %d (%s) - %s\n",
+        qemu_log_mask(LOG_GUEST_ERROR, "nephrite: uncaught target signal %d (%s) - %s\n",
                       target_sig, strsignal(host_sig), "core dumped" );
     }
 
@@ -954,7 +954,7 @@ void die_from_signal(siginfo_t *info)
         code = codebuf;
     }
 
-    error_report("QEMU internal SIG%s {code=%s, addr=%p}",
+    error_report("Nephrite internal SIG%s {code=%s, addr=%p}",
                  sig, code, info->si_addr);
     die_with_signal(info->si_signo);
 }

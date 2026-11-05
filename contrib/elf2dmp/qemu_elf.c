@@ -104,7 +104,7 @@ static bool init_states(QEMU_Elf *qe)
             state_size = MIN(state->size, nhdr->n_descsz);
 
             if (state_size < sizeof(*state)) {
-                eprintf("CPU #%u: QEMU CPU state size %u doesn't match\n",
+                eprintf("CPU #%u: Nephrite CPU state size %u doesn't match\n",
                         states->len, state_size);
                 /*
                  * We assume either every QEMU CPU state has KERNEL_GS_BASE or
@@ -255,7 +255,7 @@ bool QEMU_Elf_init(QEMU_Elf *qe, const char *filename)
     }
 
     if (!init_states(qe)) {
-        eprintf("Failed to extract QEMU CPU states\n");
+        eprintf("Failed to extract Nephrite CPU states\n");
         QEMU_Elf_unmap(qe);
         return false;
     }

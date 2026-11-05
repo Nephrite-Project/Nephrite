@@ -29,7 +29,7 @@ from bench_block_job import bench_block_copy, drv_file, drv_nbd, drv_qcow2
 def bench_func(env, case):
     """ Handle one "cell" of benchmarking table. """
     cmd_options = env['cmd-options'] if 'cmd-options' in env else {}
-    return bench_block_copy(env['qemu-binary'], env['cmd'],
+    return bench_block_copy(env['nephrite-binary'], env['cmd'],
                             cmd_options,
                             case['source'], case['target'])
 
@@ -145,14 +145,14 @@ def bench(args):
             test_envs.append({
                     'id': f'mirror({label})',
                     'cmd': 'blockdev-mirror',
-                    'qemu-binary': path
+                    'nephrite-binary': path
                 })
         else:
             test_envs.append({
                 'id': f'backup({label})\n' + '\n'.join(opts),
                 'cmd': 'blockdev-backup',
                 'cmd-options': backup_options,
-                'qemu-binary': path
+                'nephrite-binary': path
             })
 
     result = simplebench.bench(bench_func, test_envs, test_cases,
@@ -183,7 +183,7 @@ ENV format
     mirror               use mirror job instead of backup''',
                                 formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument('--env', nargs='+', help='''\
-Qemu binaries with labels and options, see below
+Nephrite binaries with labels and options, see below
 "ENV format" section''',
                    action=ExtendAction)
     p.add_argument('--dir', nargs='+', help='''\
@@ -209,7 +209,7 @@ test-source raw images''', action='store_true')
     p.add_argument('--target-cache', help='''\
 Setup cache for target nodes. Options:
    direct: default, use O_DIRECT and aio=native
-   cached: use system cache (Qemu default) and aio=threads (Qemu default)
+   cached: use system cache (Nephrite default) and aio=threads (Nephrite default)
    both: generate two test cases for each src:dst pair''',
                    default='direct', choices=('direct', 'cached', 'both'))
 

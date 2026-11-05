@@ -971,7 +971,7 @@ static int unix_listen_saddr(UnixSocketAddress *saddr,
     if (saddr->path[0] || abstract) {
         path = saddr->path;
     } else {
-        path = pathbuf = g_strdup_printf("%s/qemu-socket-XXXXXX",
+        path = pathbuf = g_strdup_printf("%s/nephrite-socket-XXXXXX",
                                          g_get_tmp_dir());
     }
 

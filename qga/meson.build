@@ -156,7 +156,7 @@ if host_os == 'windows'
       ? meson.project_version() \
       : get_option('qemu_ga_version')
     qga_msi = custom_target('QGA MSI',
-                            input: files('installer/qemu-ga.wxs'),
+                            input: files('installer/nephrite-ga.wxs'),
                             output: 'nephrite-ga-@0@.msi'.format(host_arch),
                             depends: deps,
                             command: [

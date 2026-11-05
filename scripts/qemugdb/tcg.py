@@ -8,14 +8,14 @@
 # This work is licensed under the terms of the GNU GPL, version 2 or
 # later.  See the COPYING file in the top-level directory.
 
-# 'qemu tcg-lock-status' -- display the TCG lock status across threads
+# 'nephrite tcg-lock-status' -- display the TCG lock status across threads
 
 import gdb
 
 class TCGLockStatusCommand(gdb.Command):
     '''Display TCG Execution Status'''
     def __init__(self):
-        gdb.Command.__init__(self, 'qemu tcg-lock-status', gdb.COMMAND_DATA,
+        gdb.Command.__init__(self, 'nephrite tcg-lock-status', gdb.COMMAND_DATA,
                              gdb.COMPLETE_NONE)
 
     def invoke(self, arg, from_tty):

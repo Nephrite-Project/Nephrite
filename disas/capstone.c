@@ -244,7 +244,7 @@ bool cap_disas_target(disassemble_info *info, uint64_t pc, size_t size)
                 info->fprintf_func(info->stream,
                                    "Disassembler disagrees with translator "
                                    "over instruction decoding\n"
-                                   "Please report this to qemu-devel@nongnu.org\n");
+                                   "Please report this at https://github.com/Nephrite-Project/Nephrite/issues\n");
             }
             break;
 
@@ -281,7 +281,7 @@ bool cap_disas_host(disassemble_info *info, const void *code, size_t size)
     if (size != 0) {
         info->fprintf_func(info->stream,
             "Disassembler disagrees with TCG over instruction encoding\n"
-            "Please report this to qemu-devel@nongnu.org\n");
+            "Please report this at https://github.com/Nephrite-Project/Nephrite/issues\n");
     }
 
     cs_close(&handle);

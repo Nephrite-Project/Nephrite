@@ -9,7 +9,7 @@
 # This work is licensed under the terms of the GNU GPL, version 2 or
 # later.  See the COPYING file in the top-level directory.
 
-# 'qemu mtree' -- display the memory hierarchy
+# 'nephrite mtree' -- display the memory hierarchy
 
 import gdb
 
@@ -19,7 +19,7 @@ def isnull(ptr):
 def int128(p):
     '''Read an Int128 type to a python integer.
 
-    QEMU can be built with native Int128 support so we need to detect
+    Nephrite can be built with native Int128 support so we need to detect
     if the value is a structure or the native type.
     '''
     if p.type.code == gdb.TYPE_CODE_STRUCT:
@@ -30,7 +30,7 @@ def int128(p):
 class MtreeCommand(gdb.Command):
     '''Display the memory tree hierarchy'''
     def __init__(self):
-        gdb.Command.__init__(self, 'qemu mtree', gdb.COMMAND_DATA,
+        gdb.Command.__init__(self, 'nephrite mtree', gdb.COMMAND_DATA,
                              gdb.COMPLETE_NONE)
         self.queue = []
     def invoke(self, arg, from_tty):

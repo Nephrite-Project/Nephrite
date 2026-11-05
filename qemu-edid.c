@@ -18,12 +18,12 @@ static void usage(FILE *out)
 {
     fprintf(out,
             "\n"
-            "This is a test tool for the qemu edid generator.\n"
+            "This is a test tool for the Nephrite edid generator.\n"
             "\n"
             "Typically you'll pipe the output into edid-decode\n"
             "to check if the generator works correctly.\n"
             "\n"
-            "usage: qemu-edid <options>\n"
+            "usage: nephrite-edid <options>\n"
             "options:\n"
             "    -h             print this text\n"
             "    -o <file>      set output file (stdout by default)\n"

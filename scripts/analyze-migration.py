@@ -563,7 +563,7 @@ class VMSDFieldStruct(VMSDFieldGeneric):
             #
             # However, the overall data after parsing the whole
             # stream, could be a mix of arrays and single data fields,
-            # all sharing the same field name due to how QEMU breaks
+            # all sharing the same field name due to how Nephrite breaks
             # up arrays with NULL pointers into multiple compressed
             # array segments.
             if fname not in self.data:

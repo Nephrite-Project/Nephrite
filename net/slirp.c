@@ -1023,7 +1023,7 @@ static int slirp_smb(SlirpState* s, const char *exported_dir,
         return -1;
     }
 
-    s->smb_dir = g_dir_make_tmp("qemu-smb.XXXXXX", NULL);
+    s->smb_dir = g_dir_make_tmp("nephrite-smb.XXXXXX", NULL);
     if (!s->smb_dir) {
         error_setg(errp, "Could not create samba server dir");
         return -1;

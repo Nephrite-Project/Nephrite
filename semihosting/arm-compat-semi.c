@@ -816,7 +816,7 @@ void do_common_semihosting(CPUState *cs)
         }
         /* fall through */
     default:
-        fprintf(stderr, "qemu: Unsupported SemiHosting SWI 0x%02x\n", nr);
+        fprintf(stderr, "nephrite: Unsupported SemiHosting SWI 0x%02x\n", nr);
         cpu_dump_state(cs, stderr, 0);
         abort();
 

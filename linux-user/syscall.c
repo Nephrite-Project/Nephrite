@@ -8899,7 +8899,7 @@ static int maybe_do_fake_open(CPUArchState *cpu_env, int dirfd,
         char filename[PATH_MAX];
         int fd, r;
 
-        fd = memfd_create("qemu-open", 0);
+        fd = memfd_create("nephrite-open", 0);
         if (fd < 0) {
             if (errno != ENOSYS) {
                 return fd;
@@ -8908,7 +8908,7 @@ static int maybe_do_fake_open(CPUArchState *cpu_env, int dirfd,
             tmpdir = getenv("TMPDIR");
             if (!tmpdir)
                 tmpdir = "/tmp";
-            snprintf(filename, sizeof(filename), "%s/qemu-open.XXXXXX", tmpdir);
+            snprintf(filename, sizeof(filename), "%s/nephrite-open.XXXXXX", tmpdir);
             fd = mkstemp(filename);
             if (fd < 0) {
                 return fd;

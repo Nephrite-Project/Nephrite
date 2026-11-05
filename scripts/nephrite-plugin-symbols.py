@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# Extract QEMU Plugin API symbols from a header file
+# Extract Nephrite Plugin API symbols from a header file
 #
 # Copyright 2024 Linaro Ltd
 #
@@ -34,8 +34,8 @@ def extract_symbols(plugin_header):
     return syms
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='Extract QEMU plugin symbols')
-    parser.add_argument('plugin_header', help='Path to QEMU plugin header.')
+    parser = argparse.ArgumentParser(description='Extract Nephrite plugin symbols')
+    parser.add_argument('plugin_header', help='Path to Nephrite plugin header.')
     args = parser.parse_args()
 
     syms = extract_symbols(args.plugin_header)

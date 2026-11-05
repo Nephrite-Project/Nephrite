@@ -126,7 +126,7 @@ static void open_help(void)
 " Example:\n"
 " 'open -n -o driver=raw /tmp/data' - opens raw data file read-write, uncached\n"
 "\n"
-" Opens a file for subsequent use by all of the other qemu-io commands.\n"
+" Opens a file for subsequent use by all of the other nephrite-io commands.\n"
 " -r, -- open file read-only\n"
 " -s, -- use snapshot file\n"
 " -C, -- use copy-on-read\n"
@@ -288,7 +288,7 @@ static void usage(const char *name)
 {
     printf(
 "Usage: %s [OPTIONS]... [-c STRING]... [file]\n"
-"QEMU Disk exerciser\n"
+"Nephrite Disk exerciser\n"
 "\n"
 "  --object OBJECTDEF   define an object such as 'secret' for\n"
 "                       passwords and/or encryption keys\n"
@@ -308,7 +308,7 @@ static void usage(const char *name)
 "  -d, --discard=MODE   use the given discard mode for the image\n"
 "  -T, --trace [[enable=]<pattern>][,events=<file>][,file=<file>]\n"
 "                       specify tracing options\n"
-"                       see qemu-img(1) man page for full description\n"
+"                       see nephrite-img(1) man page for full description\n"
 "  -U, --force-share    force shared permissions\n"
 "  -h, --help           display this help and exit\n"
 "  -V, --version        output version information and exit\n"

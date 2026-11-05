@@ -2255,7 +2255,7 @@ static QemuOptsList vhdx_create_opts = {
            .type = QEMU_OPT_BOOL,
            .help = "Force use of payload blocks of type 'ZERO'. "
                    "Non-standard, but default.  Do not set to 'off' when "
-                   "using 'qemu-img convert' with subformat=dynamic."
+                   "using 'nephrite-img convert' with subformat=dynamic."
        },
        { NULL }
     }

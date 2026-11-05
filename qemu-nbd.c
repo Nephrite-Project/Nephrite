@@ -90,7 +90,7 @@ static void usage(const char *name)
     (printf) (
 "Usage: %s [OPTIONS] FILE\n"
 "  or:  %s -L [OPTIONS]\n"
-"QEMU Disk Network Block Device Utility\n"
+"Nephrite Disk Network Block Device Utility\n"
 "\n"
 "  -h, --help                display this help and exit\n"
 "  -V, --version             output version information and exit\n"
@@ -280,7 +280,7 @@ static void nbd_client_release_pipe(int old_stderr)
         exit(EXIT_FAILURE);
     }
     if (old_stderr != STDOUT_FILENO && close(old_stderr) < 0) {
-        error_report("Could not release qemu-nbd: %s", strerror(errno));
+        error_report("Could not release nephrite-nbd: %s", strerror(errno));
         exit(EXIT_FAILURE);
     }
 }
@@ -925,7 +925,7 @@ int main(int argc, char **argv)
 
         /* qemu-nbd can only listen on a single socket.  */
         if (socket_activation > 1) {
-            error_report("qemu-nbd does not support socket activation with %s > 1",
+            error_report("nephrite-nbd does not support socket activation with %s > 1",
                          "LISTEN_FDS");
             exit(EXIT_FAILURE);
         }

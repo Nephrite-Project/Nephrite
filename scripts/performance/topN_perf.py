@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 
-#  Print the top N most executed functions in QEMU using perf.
+#  Print the top N most executed functions in Nephrite using perf.
 #  Syntax:
 #  topN_perf.py [-h] [-n] <number of displayed top functions>  -- \
-#           <qemu executable> [<qemu executable options>] \
+#           <nephrite executable> [<nephrite executable options>] \
 #           <target executable> [<target executable options>]
 #
 #  [-h] - Print the script arguments help message.
@@ -11,7 +11,7 @@
 #       - If this flag is not specified, the tool defaults to 25.
 #
 #  Example of usage:
-#  topN_perf.py -n 20 -- qemu-arm coulomb_double-arm
+#  topN_perf.py -n 20 -- nephrite-arm coulomb_double-arm
 #
 #  This file is a part of the project "TCG Continuous Benchmarking".
 #
@@ -40,7 +40,7 @@ import sys
 # Parse the command line arguments
 parser = argparse.ArgumentParser(
     usage='topN_perf.py [-h] [-n] <number of displayed top functions >  -- '
-          '<qemu executable> [<qemu executable options>] '
+          '<nephrite executable> [<nephrite executable options>] '
           '<target executable> [<target executable options>]')
 
 parser.add_argument('-n', dest='top', type=int, default=25,

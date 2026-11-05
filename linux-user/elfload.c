@@ -1970,7 +1970,7 @@ static void fill_auxv_note(void *data, const TaskState *ts)
 /*
  * Constructs name of coredump file.  We have following convention
  * for the name:
- *     qemu_<basename-of-target-binary>_<date>-<time>_<pid>.core
+ *     nephrite_<basename-of-target-binary>_<date>-<time>_<pid>.core
  *
  * Returns the filename
  */
@@ -1980,7 +1980,7 @@ static char *core_dump_filename(const TaskState *ts)
     g_autofree char *nowstr = g_date_time_format(now, "%Y%m%d-%H%M%S");
     g_autofree char *base_filename = g_path_get_basename(ts->bprm->filename);
 
-    return g_strdup_printf("qemu_%s_%s_%d.core",
+    return g_strdup_printf("nephrite_%s_%s_%d.core",
                            base_filename, nowstr, (int)getpid());
 }
 

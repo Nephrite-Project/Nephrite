@@ -281,7 +281,7 @@ pid_t *vmsr_get_thread_ids(pid_t pid, unsigned int *num_threads)
 
     DIR *dir = opendir(path);
     if (dir == NULL) {
-        error_report("Error opening /proc/qemu/task");
+        error_report("Error opening /proc/nephrite/task");
         return NULL;
     }
 

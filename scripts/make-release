@@ -1,6 +1,6 @@
 #!/bin/bash -e
 #
-# QEMU Release Script
+# Nephrite Release Script
 #
 # Copyright IBM, Corp. 2012
 #

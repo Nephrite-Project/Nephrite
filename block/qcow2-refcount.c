@@ -1590,8 +1590,9 @@ qcow2_inc_refcounts_imrt(BlockDriverState *bs, BdrvCheckResult *res,
         if (refcount == s->refcount_max) {
             fprintf(stderr, "ERROR: overflow cluster offset=0x%" PRIx64
                     "\n", cluster_offset);
-            fprintf(stderr, "Use qemu-img amend to increase the refcount entry "
-                    "width or qemu-img convert to create a clean copy if the "
+            fprintf(stderr, "Use nephrite-img amend to increase the refcount "
+                    "entry width or nephrite-img convert to create a clean "
+                    "copy if the "
                     "image cannot be opened for writing\n");
             res->corruptions++;
             continue;
@@ -3156,7 +3157,7 @@ alloc_refblock(BlockDriverState *bs, uint64_t **reftable,
         if (new_reftable_size > QCOW_MAX_REFTABLE_SIZE / REFTABLE_ENTRY_SIZE) {
             error_setg(errp,
                        "This operation would make the refcount table grow "
-                       "beyond the maximum size supported by QEMU, aborting");
+                       "beyond the maximum size supported by Nephrite, aborting");
             return -ENOTSUP;
         }
 

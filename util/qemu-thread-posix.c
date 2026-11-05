@@ -55,7 +55,7 @@ qemu_thread_init(void)
 
 static void error_exit(int err, const char *msg)
 {
-    fprintf(stderr, "qemu: %s: %s\n", msg, strerror(err));
+    fprintf(stderr, "nephrite: %s: %s\n", msg, strerror(err));
     abort();
 }
 

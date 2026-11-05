@@ -79,7 +79,7 @@ TMPE="${TMPDIR1}/${TMPB}.exe"
 rm -f config.log
 
 # Print a helpful header at the top of config.log
-echo "# QEMU configure log $(date)" >> config.log
+echo "# Nephrite configure log $(date)" >> config.log
 printf "# Configured with:" >> config.log
 # repeat the invocation to the log
 invoke=$(printf " '%s'" "$0" "$@")
@@ -768,15 +768,15 @@ then
     if test -e "$source_path/.git"; then
         echo "--disable-download specified but subprojects were not"
         echo 'checked out.  Please invoke "meson subprojects download"'
-        echo "before configuring QEMU, or remove --disable-download"
+        echo "before configuring Nephrite, or remove --disable-download"
         echo "from the command line."
     else
         echo "This is not a GIT checkout but subproject content appears to"
         echo "be missing. Do not use 'git archive' or GitHub download links"
-        echo "to acquire QEMU source archives. Non-GIT builds are only"
+        echo "to acquire Nephrite source archives. Non-GIT builds are only"
         echo "supported with source archives linked from:"
         echo
-        echo "  https://www.qemu.org/download/#source"
+        echo "  https://github.com/Nephrite-Project/Nephrite/releases"
         echo
         echo "Developers working with GIT can use scripts/archive-source.sh"
         echo "if they need to create valid source archives."

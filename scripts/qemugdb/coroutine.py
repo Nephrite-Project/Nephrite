@@ -347,7 +347,7 @@ class CoroutineCommand(gdb.Command):
     __doc__ = textwrap.dedent("""\
         Display coroutine backtrace
 
-        Usage: qemu coroutine COROPTR [--detailed]
+        Usage: nephrite coroutine COROPTR [--detailed]
         Show backtrace for a coroutine specified by COROPTR
 
           --detailed       obtain detailed trace by patching regs in the
@@ -356,11 +356,11 @@ class CoroutineCommand(gdb.Command):
         """)
 
     def __init__(self):
-        gdb.Command.__init__(self, 'qemu coroutine', gdb.COMMAND_DATA,
+        gdb.Command.__init__(self, 'nephrite coroutine', gdb.COMMAND_DATA,
                              gdb.COMPLETE_NONE)
 
     def _usage(self):
-        gdb.write('usage: qemu coroutine <coroutine-pointer> [--detailed]\n')
+        gdb.write('usage: nephrite coroutine <coroutine-pointer> [--detailed]\n')
         return
 
     def invoke(self, arg, from_tty):
@@ -389,7 +389,7 @@ class CoroutineBt(gdb.Command):
     __doc__ = textwrap.dedent("""\
         Display backtrace including coroutine switches
 
-        Usage: qemu bt [--detailed]
+        Usage: nephrite bt [--detailed]
 
           --detailed       obtain detailed trace by patching regs in the
                            coredump in place, and running gdb subprocess to
@@ -397,11 +397,11 @@ class CoroutineBt(gdb.Command):
         """)
 
     def __init__(self):
-        gdb.Command.__init__(self, 'qemu bt', gdb.COMMAND_STACK,
+        gdb.Command.__init__(self, 'nephrite bt', gdb.COMMAND_STACK,
                              gdb.COMPLETE_NONE)
 
     def _usage(self):
-        gdb.write('usage: qemu bt [--detailed]\n')
+        gdb.write('usage: nephrite bt [--detailed]\n')
         return
 
     def invoke(self, arg, from_tty):

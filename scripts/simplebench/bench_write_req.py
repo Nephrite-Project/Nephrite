@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# Test to compare performance of write requests for two qemu-img binary files.
+# Test to compare performance of write requests for two nephrite-img binary files.
 #
 # The idea of the test comes from intention to check the benefit of c8bb23cbdbe
 # "qcow2: skip writing zero buffers to empty COW areas".
@@ -37,14 +37,14 @@ def bench_func(env, case):
 
 
 def qemu_img_pipe(*args):
-    '''Run qemu-img and return its output'''
+    '''Run nephrite-img and return its output'''
     subp = subprocess.Popen(list(args),
                             stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT,
                             universal_newlines=True)
     exitcode = subp.wait()
     if exitcode < 0:
-        sys.stderr.write('qemu-img received signal %i: %s\n'
+        sys.stderr.write('nephrite-img received signal %i: %s\n'
                          % (-exitcode, ' '.join(list(args))))
     return subp.communicate()[0]
 
@@ -54,7 +54,7 @@ def bench_write_req(qemu_img, image_name, block_size, block_offset,
     """Benchmark write requests
 
     The function creates a QCOW2 image with the given path/name. Then it runs
-    the 'qemu-img bench' command and makes series of write requests on the
+    the 'nephrite-img bench' command and makes series of write requests on the
     image clusters. Finally, it returns the total time of the write operations
     on the disk.
 
@@ -116,8 +116,8 @@ if __name__ == '__main__':
 
     if len(sys.argv) < 4:
         program = os.path.basename(sys.argv[0])
-        print(f'USAGE: {program} <path to qemu-img binary file> '
-              '<path to another qemu-img to compare performance with> '
+        print(f'USAGE: {program} <path to nephrite-img binary file> '
+              '<path to another nephrite-img to compare performance with> '
               '<full or relative name for QCOW2 image to create>')
         exit(1)
 
@@ -155,12 +155,12 @@ if __name__ == '__main__':
     # Set the paths below to desired values
     test_envs = [
         {
-            'id': '<qemu-img binary 1>',
+            'id': '<nephrite-img binary 1>',
             'qemu_img': f'{sys.argv[1]}',
             'image_name': f'{sys.argv[3]}'
         },
         {
-            'id': '<qemu-img binary 2>',
+            'id': '<nephrite-img binary 2>',
             'qemu_img': f'{sys.argv[2]}',
             'image_name': f'{sys.argv[3]}'
         },

@@ -19,7 +19,7 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 
 """
-Run QEMU with all combinations of -machine and -device types,
+Run Nephrite with all combinations of -machine and -device types,
 check for crashes and unexpected errors.
 """
 
@@ -56,7 +56,7 @@ dbg = logger.debug
 #   the box, when running in --quick mode
 #
 # Keeping the rule list updated is desirable, but not required,
-# because unexpected cases where QEMU exits with exitcode=1 will
+# because unexpected cases where Nephrite exits with exitcode=1 will
 # just trigger a INFO message.
 
 # Valid error rule keys:
@@ -66,7 +66,7 @@ dbg = logger.debug
 # * log: regexp, partial match allowed
 # * exitcode: if not present, defaults to 1. If None, matches any exitcode
 # * warn: if True, matching failures will be logged as warnings
-# * expected: if True, QEMU is expected to always fail every time
+# * expected: if True, Nephrite is expected to always fail every time
 #   when testing the corresponding test case
 # * loglevel: log level of log output when there's a match.
 ERROR_RULE_LIST = [
@@ -287,7 +287,7 @@ class QemuBinaryInfo(object):
 
         dbg("devtype: %r", devtype)
         args = ['-S', '-machine', 'none,accel=kvm:tcg']
-        dbg("querying info for QEMU binary: %s", binary)
+        dbg("querying info for Nephrite binary: %s", binary)
         vm = QEMUMachine(binary=binary, args=args)
         vm.launch()
         try:
@@ -352,7 +352,7 @@ def checkOneCase(args, testcase):
     args = ['-S', '-machine', '%s,accel=%s' % (machine, accel),
             '-device', qemuOptsEscape(device)]
     cmdline = ' '.join([binary] + args)
-    dbg("will launch QEMU: %s", cmdline)
+    dbg("will launch Nephrite: %s", cmdline)
     vm = QEMUMachine(binary=binary, args=args, qmp_timer=15)
 
     exc = None
@@ -382,7 +382,7 @@ def binariesToTest(args, testcase):
         r = args.qemu
     else:
         r = [f.path for f in os.scandir('.')
-             if f.name.startswith('qemu-system-') and
+             if f.name.startswith('nephrite-system-') and
                 f.is_file() and os.access(f, os.X_OK)]
     return r
 
@@ -476,7 +476,7 @@ def logFailure(f, level):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="QEMU -device crash test")
+    parser = argparse.ArgumentParser(description="Nephrite -device crash test")
     parser.add_argument('-t', metavar='KEY=VALUE', nargs='*',
                         help="Limit test cases to KEY=VALUE",
                         action='append', dest='testcases', default=[])
@@ -503,8 +503,8 @@ def main():
                         help="Treat all warnings as fatal")
     parser.add_argument('--tcg-only', action='store_true', dest='tcg_only',
                         help="Only test with TCG accelerator")
-    parser.add_argument('qemu', nargs='*', metavar='QEMU',
-                        help='QEMU binary to run')
+    parser.add_argument('qemu', nargs='*', metavar='Nephrite',
+                        help='Nephrite binary to run')
     args = parser.parse_args()
 
     if args.debug:
@@ -535,7 +535,7 @@ def main():
                 tc[k] = v
 
     if len(binariesToTest(args, tc)) == 0:
-        print("No QEMU binary found", file=sys.stderr)
+        print("No Nephrite binary found", file=sys.stderr)
         parser.print_usage(sys.stderr)
         return 1
 

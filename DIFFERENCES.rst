@@ -34,10 +34,22 @@ Names and packaging
   QEMU's is ``qemu``. The machine types keep QEMU's versions.
 * Nephrite has its own logo, a green chip, in its icons, windows,
   documentation, and installers.
+* Version and help texts, window titles and menus, the names that VNC,
+  D-Bus, SPICE, and audio clients show, the monitor's banner and prompt,
+  and the programs' messages and descriptions, such as the machines' and
+  devices' descriptions, say Nephrite, as do the HTTP clients' and
+  servers' names (curl's ``User-Agent``, the WebSocket ``Server``) and
+  the version that usbredir announces.
 * The ``wav`` audio backend writes ``nephrite.wav`` unless it is told
   otherwise, user mode's core dumps are ``nephrite_*.core``, and Nephrite
   enters itself as the creator of the VHDX images that it makes, where
   QEMU's are ``qemu.wav``, ``qemu_*.core``, and QEMU.
+* The monitor's command that runs a ``nephrite-io`` command on a block
+  device is ``nephrite-io``, and QMP's is ``x-nephrite-io``, where QEMU's
+  are ``qemu-io`` and ``x-qemu-io``.
+* ``xen-event-list`` and ``info xen-event-list`` give ``nephrite`` as the
+  remote domain of the Xen event channels bound to the emulator, where
+  QEMU's give ``qemu``.
 * QEMU's CI is gone: its GitLab pipelines and the Cirrus CI and
   custom-runner jobs that they started, its Travis and Coverity Scan
   configurations, and the GitHub workflow that closed every pull request.

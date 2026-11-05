@@ -210,7 +210,7 @@ void cpu_loop(CPUARMState *env)
             cpu_exec_step_atomic(cs);
             break;
         default:
-            EXCP_DUMP(env, "qemu: unhandled CPU exception 0x%x - aborting\n", trapnr);
+            EXCP_DUMP(env, "nephrite: unhandled CPU exception 0x%x - aborting\n", trapnr);
             abort();
         }
 

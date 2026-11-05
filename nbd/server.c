@@ -970,7 +970,7 @@ nbd_meta_qemu_query(NBDClient *client, NBDMetaContexts *meta,
         return true;
     }
 
-    trace_nbd_negotiate_meta_query_skip("unknown qemu context");
+    trace_nbd_negotiate_meta_query_skip("unknown Nephrite context");
     return true;
 }
 

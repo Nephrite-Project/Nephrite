@@ -152,7 +152,7 @@ void trace_list_events(FILE *f)
 #ifdef CONFIG_TRACE_DTRACE
     fprintf(f, "This list of names of trace points may be incomplete "
                "when using the DTrace/SystemTap backends.\n"
-               "Run 'qemu-trace-stap list %s' to print the full list.\n",
+               "Run 'nephrite-trace-stap list %s' to print the full list.\n",
             g_get_prgname());
 #endif
 }

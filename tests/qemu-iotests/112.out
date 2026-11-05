@@ -123,7 +123,7 @@ refcount bits: 1
 wrote 65536/65536 bytes at offset 0
 64 KiB, X ops; XX:XX:XX.X (XXX YYY/sec and XXX ops/sec)
 ERROR: overflow cluster offset=0x50000
-Use qemu-img amend to increase the refcount entry width or qemu-img convert to create a clean copy if the image cannot be opened for writing
+Use nephrite-img amend to increase the refcount entry width or nephrite-img convert to create a clean copy if the image cannot be opened for writing
 
 1 errors were found on the image.
 Data may be corrupted, or further writes to the image may corrupt it.

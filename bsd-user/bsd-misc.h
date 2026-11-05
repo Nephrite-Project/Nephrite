@@ -23,14 +23,14 @@ static int bsd_msgmax;
 static inline abi_long do_bsd_quotactl(abi_ulong path, abi_long cmd,
         __unused abi_ulong target_addr)
 {
-    qemu_log("qemu: Unsupported syscall quotactl()\n");
+    qemu_log("nephrite: Unsupported syscall quotactl()\n");
     return -TARGET_ENOSYS;
 }
 
 /* reboot(2) */
 static inline abi_long do_bsd_reboot(abi_long how)
 {
-    qemu_log("qemu: Unsupported syscall reboot()\n");
+    qemu_log("nephrite: Unsupported syscall reboot()\n");
     return -TARGET_ENOSYS;
 }
 

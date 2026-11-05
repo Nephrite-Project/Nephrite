@@ -53,7 +53,7 @@ void target_disas(FILE *out, CPUState *cpu, const struct DisasContextBase *db)
             fprintf(out,
                     "Disassembler disagrees with translator over instruction "
                     "decoding\n"
-                    "Please report this to qemu-devel@nongnu.org\n");
+                    "Please report this at https://github.com/Nephrite-Project/Nephrite/issues\n");
             break;
         }
     }

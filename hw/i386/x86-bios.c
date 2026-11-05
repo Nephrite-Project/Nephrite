@@ -48,7 +48,7 @@ static int get_bios_size(X86MachineState *x86ms,
     return bios_size;
 
  bios_error:
-    fprintf(stderr, "qemu: could not load PC BIOS '%s'\n", bios_name);
+    fprintf(stderr, "nephrite: could not load PC BIOS '%s'\n", bios_name);
     exit(1);
 }
 
@@ -91,7 +91,7 @@ static void load_bios_from_file(X86MachineState *x86ms, const char *bios_name,
     return;
 
  bios_error:
-    fprintf(stderr, "qemu: could not load PC BIOS '%s'\n", bios_name);
+    fprintf(stderr, "nephrite: could not load PC BIOS '%s'\n", bios_name);
     exit(1);
 }
 

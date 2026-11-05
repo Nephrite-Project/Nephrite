@@ -1166,7 +1166,7 @@ static void print_qemu_feature_defs(void)
     uint64_t feat[S390_FEAT_MAX / 64 + 1] = {};
     int i, j;
 
-    printf("\n/* QEMU (CPU model) feature list data */\n");
+    printf("\n/* Nephrite (CPU model) feature list data */\n");
 
     /* for now we assume that we only add new features */
     for (i = 0; i < ARRAY_SIZE(QemuFeatDef); i++) {

@@ -519,7 +519,7 @@ int main(int argc, char *argv[])
     }
 
     if (!QEMU_Elf_init(&qemu_elf, argv[1])) {
-        eprintf("Failed to initialize QEMU ELF dump\n");
+        eprintf("Failed to initialize Nephrite ELF dump\n");
         return 1;
     }
 

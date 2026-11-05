@@ -1152,7 +1152,7 @@ void load_image_to_fw_cfg_file(FWCfgState *fw_cfg,
 
     mapped_file = g_mapped_file_new(image_name, false, &gerr);
     if (!mapped_file) {
-        error_report("qemu: error reading %s: %s",
+        error_report("nephrite: error reading %s: %s",
                      image_name, gerr->message);
         exit(1);
     }

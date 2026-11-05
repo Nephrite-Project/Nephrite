@@ -221,7 +221,7 @@ on_owner_vanished(GDBusConnection *connection,
             return;
         }
         error_report("D-Bus name %s not found. "
-                     "Is QEMU running? "
+                     "Is Nephrite running? "
                      "Use --wait to wait for it to appear.", name);
         state->terminate_reason =
             g_strdup_printf("D-Bus name %s not found", name);
@@ -440,7 +440,7 @@ main(int argc, char *argv[])
           "ID of a QAuthZ object for TLS client certificate "
           "authorization", "ID" },
         { "object", 'O', 0, G_OPTION_ARG_STRING_ARRAY, &object_strs,
-          "QEMU user-creatable object "
+          "User-creatable object "
           "(e.g. authz-list-file,id=auth0,filename=acl.json)", "OBJDEF" },
         { "vt-chardev", 'C', 0, G_OPTION_ARG_STRING_ARRAY, &chardev_names,
           "Chardev type names to expose as text console (repeatable, "
@@ -450,7 +450,7 @@ main(int argc, char *argv[])
         { "keyboard-layout", 'k', 0, G_OPTION_ARG_STRING, &keyboard_layout,
           "Keyboard layout", "LAYOUT" },
         { "trace", 'T', 0, G_OPTION_ARG_STRING, &trace_opt,
-          "Trace options (same as QEMU -trace)", "PATTERN" },
+          "Trace options (same as Nephrite -trace)", "PATTERN" },
         { "version", 'V', 0, G_OPTION_ARG_NONE, &show_version,
           "Print version information and exit", NULL },
         { "password", 0, 0, G_OPTION_ARG_NONE, &password,
@@ -479,7 +479,7 @@ main(int argc, char *argv[])
 
     context = g_option_context_new(NULL);
     g_option_context_set_summary(context,
-        "Standalone VNC server connecting to a QEMU instance via the\n"
+        "Standalone VNC server connecting to a Nephrite instance via the\n"
         "D-Bus display interface (org.qemu.Display1).");
     g_option_context_add_main_entries(context, entries, NULL);
     if (!g_option_context_parse(context, &argc, &argv, &err)) {
@@ -488,7 +488,7 @@ main(int argc, char *argv[])
     }
 
     if (show_version) {
-        printf("qemu-vnc " QEMU_FULL_VERSION "\n");
+        printf("nephrite-vnc " QEMU_FULL_VERSION "\n");
         return 0;
     }
 

@@ -271,7 +271,7 @@ static void channel_event(int event, SpiceChannelEventInfo *info)
 
 static SpiceCoreInterface core_interface = {
     .base.type          = SPICE_INTERFACE_CORE,
-    .base.description   = "qemu core services",
+    .base.description   = "nephrite core services",
     .base.major_version = SPICE_INTERFACE_CORE_MAJOR,
     .base.minor_version = SPICE_INTERFACE_CORE_MINOR,
 
@@ -825,7 +825,8 @@ static void qemu_spice_init(void)
 
     qemu_opt_foreach(opts, add_channel, &tls_port, &error_fatal);
 
-    spice_server_set_name(spice_server, qemu_name ?: "QEMU " QEMU_VERSION);
+    spice_server_set_name(spice_server,
+                          qemu_name ?: "Nephrite " NEPHRITE_VERSION);
     spice_server_set_uuid(spice_server, (unsigned char *)&qemu_uuid);
 
     seamless_migration = qemu_opt_get_bool(opts, "seamless-migration", 0);

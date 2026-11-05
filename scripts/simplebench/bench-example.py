@@ -63,17 +63,17 @@ test_envs = [
     {
         'id': 'backup-1',
         'cmd': 'blockdev-backup',
-        'qemu_binary': '/path-to-qemu-binary-1'
+        'qemu_binary': '/path-to-nephrite-binary-1'
     },
     {
         'id': 'backup-2',
         'cmd': 'blockdev-backup',
-        'qemu_binary': '/path-to-qemu-binary-2'
+        'qemu_binary': '/path-to-nephrite-binary-2'
     },
     {
         'id': 'mirror',
         'cmd': 'blockdev-mirror',
-        'qemu_binary': '/path-to-qemu-binary-1'
+        'qemu_binary': '/path-to-nephrite-binary-1'
     }
 ]
 

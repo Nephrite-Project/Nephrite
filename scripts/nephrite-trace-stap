@@ -3,7 +3,7 @@
 #
 # Copyright (C) 2019 Red Hat, Inc
 #
-# QEMU SystemTap Trace Tool
+# Nephrite SystemTap Trace Tool
 #
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -76,7 +76,7 @@ def cmd_run(args):
         script = """probe begin { print("Running script, <Ctrl>-c to quit\\n") } """ + script
 
     # We request an 8MB buffer, since the stap default 1MB buffer
-    # can be easily overflowed by frequently firing QEMU traces
+    # can be easily overflowed by frequently firing Nephrite traces
     stapargs = [stap, "-s", "8", "-I", tapsets ]
     if args.pid is not None:
         stapargs.extend(["-x", args.pid])
@@ -118,7 +118,7 @@ def cmd_list(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="QEMU SystemTap trace tool")
+    parser = argparse.ArgumentParser(description="Nephrite SystemTap trace tool")
     parser.add_argument("-v", "--verbose", help="Print verbose progress info",
                         action='store_true')
 
@@ -130,18 +130,18 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog="""
 
-To watch all trace points on the qemu-system-x86_64 binary:
+To watch all trace points on the nephrite-system-x86_64 binary:
 
-   %(argv0)s run qemu-system-x86_64
+   %(argv0)s run nephrite-system-x86_64
 
 To only watch the trace points matching the qio* and qcrypto* patterns
 
-   %(argv0)s run qemu-system-x86_64 'qio*' 'qcrypto*'
+   %(argv0)s run nephrite-system-x86_64 'qio*' 'qcrypto*'
 """ % {"argv0": sys.argv[0]})
     runparser.set_defaults(func=cmd_run)
     runparser.add_argument("--pid", "-p", dest="pid",
                            help="Restrict tracing to a specific process ID")
-    runparser.add_argument("binary", help="QEMU system or user emulator binary")
+    runparser.add_argument("binary", help="Nephrite system or user emulator binary")
     runparser.add_argument("probes", help="Probe names or wildcards",
                            nargs=argparse.REMAINDER)
 
@@ -149,16 +149,16 @@ To only watch the trace points matching the qio* and qcrypto* patterns
                                       formatter_class=argparse.RawDescriptionHelpFormatter,
                                       epilog="""
 
-To list all trace points on the qemu-system-x86_64 binary:
+To list all trace points on the nephrite-system-x86_64 binary:
 
-   %(argv0)s list qemu-system-x86_64
+   %(argv0)s list nephrite-system-x86_64
 
 To only list the trace points matching the qio* and qcrypto* patterns
 
-   %(argv0)s list qemu-system-x86_64 'qio*' 'qcrypto*'
+   %(argv0)s list nephrite-system-x86_64 'qio*' 'qcrypto*'
 """ % {"argv0": sys.argv[0]})
     listparser.set_defaults(func=cmd_list)
-    listparser.add_argument("binary", help="QEMU system or user emulator binary")
+    listparser.add_argument("binary", help="Nephrite system or user emulator binary")
     listparser.add_argument("probes", help="Probe names or wildcards",
                             nargs=argparse.REMAINDER)
 

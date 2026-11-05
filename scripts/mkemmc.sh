@@ -211,6 +211,6 @@ pos=$((pos + usersz))
 truncate -s $pos "$outimg"
 
 echo ""
-echo "Instantiate by appending to the qemu command line:"
+echo "Instantiate by appending to the Nephrite command line:"
 echo "  -drive file=$outimg,if=none,format=raw,id=emmc-img"
 echo "  -device emmc,boot-partition-size=$bootsz,rpmb-partition-size=$rpmbsz,drive=emmc-img"

@@ -4721,7 +4721,7 @@ if host_machine.system() == 'windows'
 
   nsis = custom_target('nsis',
                        output: 'nephrite-setup-' + nephrite_version + '.exe',
-                       input: files('qemu.nsi'),
+                       input: files('nephrite.nsi'),
                        build_always_stale: true,
                        command: nsis_cmd + ['@INPUT@'])
   alias_target('installer', nsis)

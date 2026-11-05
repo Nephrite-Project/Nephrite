@@ -21,7 +21,7 @@
 # We don't need to do anything in our init file currently.
 
 """
-Support routines for debugging QEMU under GDB
+Support routines for debugging Nephrite under GDB
 """
 
 __license__    = "GPL version 2 or (at your option) any later version"

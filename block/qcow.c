@@ -185,7 +185,7 @@ static int qcow_open(BlockDriverState *bs, QDict *options, int flags,
                        "Use of AES-CBC encrypted qcow images is no longer "
                        "supported in system emulators");
             error_append_hint(errp,
-                              "You can use 'qemu-img convert' to convert your "
+                              "You can use 'nephrite-img convert' to convert your "
                               "image to an alternative supported format, such "
                               "as unencrypted qcow, or raw with the LUKS "
                               "format instead.\n");

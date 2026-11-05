@@ -43,7 +43,7 @@ def find_deps(exe_or_dll, search_path, analyzed_deps):
     return analyzed_deps, deps
 
 def main():
-    parser = argparse.ArgumentParser(description="QEMU NSIS build helper.")
+    parser = argparse.ArgumentParser(description="Nephrite NSIS build helper.")
     parser.add_argument("outfile")
     parser.add_argument("prefix")
     parser.add_argument("srcdir")

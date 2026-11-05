@@ -5,4 +5,4 @@
 #   add-auto-load-safe-path /path/to/qemu/.gdbinit
 
 # Load QEMU-specific sub-commands and settings
-source scripts/qemu-gdb.py
+source scripts/nephrite-gdb.py

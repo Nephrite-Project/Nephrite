@@ -101,7 +101,7 @@ def print_post() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description='Generate C code for QEMU module info'
+        description='Generate C code for Nephrite module info'
     )
     parser.add_argument('--devices',
                         help='path to config-device.mak')

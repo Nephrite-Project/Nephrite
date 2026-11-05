@@ -9,16 +9,16 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# 'qemu timers' -- display the current timerlists
+# 'nephrite timers' -- display the current timerlists
 
 import gdb
 
 class TimersCommand(gdb.Command):
-    '''Display the current QEMU timers'''
+    '''Display the current Nephrite timers'''
 
     def __init__(self):
         'Register the class as a gdb command'
-        gdb.Command.__init__(self, 'qemu timers', gdb.COMMAND_DATA,
+        gdb.Command.__init__(self, 'nephrite timers', gdb.COMMAND_DATA,
                              gdb.COMPLETE_NONE)
 
     def _format_expire_time(self, expire_time, scale):

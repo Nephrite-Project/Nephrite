@@ -20,8 +20,8 @@ try:
     UINTPTR_T = gdb.lookup_type("uintptr_t")
 except Exception as inst:
     raise gdb.GdbError("Symbols must be loaded prior to sourcing dump-guest-memory.\n"
-                       "Symbols may be loaded by 'attach'ing a QEMU process id or by "
-                       "'load'ing a QEMU binary.")
+                       "Symbols may be loaded by 'attach'ing a Nephrite process id or by "
+                       "'load'ing a Nephrite binary.")
 
 TARGET_PAGE_SIZE = 0x1000
 TARGET_PAGE_MASK = 0xFFFFFFFFFFFFF000
@@ -376,7 +376,7 @@ def qlist_foreach(head, field_str):
 
 
 def qemu_map_ram_ptr(block, offset):
-    """Returns qemu vaddr for given guest physical address."""
+    """Returns Nephrite vaddr for given guest physical address."""
 
     return block["host"] + offset
 
@@ -395,7 +395,7 @@ def get_guest_phys_blocks():
     Each block entry contains:
     'target_start': guest block phys start address
     'target_end':   guest block phys end address
-    'host_addr':    qemu vaddr of the block's start
+    'host_addr':    Nephrite vaddr of the block's start
     """
 
     guest_phys_blocks = []
@@ -469,15 +469,15 @@ def get_guest_phys_blocks():
 # "help data" summary), and it should match how other help texts look in
 # gdb.
 class DumpGuestMemory(gdb.Command):
-    """Extract guest vmcore from qemu process coredump.
+    """Extract guest vmcore from Nephrite process coredump.
 
 The two required arguments are FILE and ARCH:
 FILE identifies the target file to write the guest vmcore to.
 ARCH specifies the architecture for which the core will be generated.
 
 This GDB command reimplements the dump-guest-memory QMP command in
-python, using the representation of guest memory as captured in the qemu
-coredump. The qemu process that has been dumped must have had the
+python, using the representation of guest memory as captured in the Nephrite
+coredump. The Nephrite process that has been dumped must have had the
 command line option "-machine dump-guest-core=on" which is the default.
 
 For simplicity, the "paging", "begin" and "end" parameters of the QMP
@@ -488,14 +488,14 @@ memory is always fully dumped.
 Currently aarch64-be, aarch64-le, X86_64, 386, s390, ppc64-be,
 ppc64-le guests are supported.
 
-The CORE/NT_PRSTATUS and QEMU notes (that is, the VCPUs' statuses) are
+The CORE/NT_PRSTATUS and Nephrite notes (that is, the VCPUs' statuses) are
 not written to the vmcore. Preparing these would require context that is
 only present in the KVM host kernel module when the guest is alive. A
 fake ELF note is written instead, only to keep the ELF parser of "crash"
 happy.
 
-Dependent on how busted the qemu process was at the time of the
-coredump, this command might produce unpredictable results. If qemu
+Dependent on how busted the Nephrite process was at the time of the
+coredump, this command might produce unpredictable results. If Nephrite
 deliberately called abort(), or it was dumped in response to a signal at
 a halfway fortunate point, then its coredump should be in reasonable
 shape and this command should mostly work."""
@@ -511,7 +511,7 @@ shape and this command should mostly work."""
         """Prepares and writes ELF structures to core file."""
 
         # Needed to make crash happy, data for more useful notes is
-        # not available in a qemu core.
+        # not available in a Nephrite core.
         self.elf.add_note("NONE", "EMPTY", 0)
 
         # We should never reach PN_XNUM for paging=false dumps,

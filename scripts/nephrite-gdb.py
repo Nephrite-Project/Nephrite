@@ -11,8 +11,8 @@
 # later.  See the COPYING file in the top-level directory.
 
 # Usage:
-# At the (gdb) prompt, type "source scripts/qemu-gdb.py".
-# "help qemu" should then list the supported QEMU debug support commands.
+# At the (gdb) prompt, type "source scripts/nephrite-gdb.py".
+# "help nephrite" should then list the supported Nephrite debug support commands.
 
 import gdb
 
@@ -26,9 +26,9 @@ sys.path.append(os.path.dirname(__file__))
 from qemugdb import aio, mtree, coroutine, tcg, timers
 
 class QemuCommand(gdb.Command):
-    '''Prefix for QEMU debug support commands'''
+    '''Prefix for Nephrite debug support commands'''
     def __init__(self):
-        gdb.Command.__init__(self, 'qemu', gdb.COMMAND_DATA,
+        gdb.Command.__init__(self, 'nephrite', gdb.COMMAND_DATA,
                              gdb.COMPLETE_NONE, True)
 
 QemuCommand()
@@ -42,7 +42,7 @@ coroutine.CoroutineSPFunction()
 coroutine.CoroutinePCFunction()
 coroutine.CoroutineBt()
 
-# Default to silently passing through SIGUSR1, because QEMU sends it
+# Default to silently passing through SIGUSR1, because Nephrite sends it
 # to itself a lot.
 gdb.execute('handle SIGUSR1 pass noprint nostop')
 # Always print full stack for python errors, easier to debug and report issues

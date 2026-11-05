@@ -22,9 +22,9 @@ option('audio_drv_list', type: 'array', value: ['default'],
        choices: ['alsa', 'coreaudio', 'default', 'dsound', 'jack', 'oss', 'pa', 'pipewire', 'sdl', 'sndio'],
        description: 'Set audio driver list')
 option('block_drv_rw_whitelist', type : 'string', value : '',
-       description: 'set block driver read-write whitelist (by default affects only QEMU, not tools like qemu-img)')
+       description: 'set block driver read-write whitelist (by default affects only Nephrite, not tools like nephrite-img)')
 option('block_drv_ro_whitelist', type : 'string', value : '',
-       description: 'set block driver read-only whitelist (by default affects only QEMU, not tools like qemu-img)')
+       description: 'set block driver read-only whitelist (by default affects only Nephrite, not tools like nephrite-img)')
 option('interp_prefix', type : 'string', value : '/usr/gnemul/qemu-%M',
        description: 'where to find shared libraries etc., use %M for cpu name')
 option('rtsig_map', type : 'string', value : 'NULL',
@@ -60,11 +60,11 @@ option('install_blobs', type : 'boolean', value : true,
 option('sparse', type : 'feature', value : 'auto',
        description: 'sparse checker')
 option('guest_agent', type : 'feature', value : 'auto',
-       description: 'Build QEMU Guest Agent')
+       description: 'Build Nephrite Guest Agent')
 option('guest_agent_msi', type : 'feature', value : 'auto',
-       description: 'Build MSI package for the QEMU Guest Agent')
+       description: 'Build MSI package for the Nephrite Guest Agent')
 option('tools', type : 'feature', value : 'auto',
-       description: 'build support utilities that come with QEMU')
+       description: 'build support utilities that come with Nephrite')
 option('qga_vss', type : 'feature', value: 'auto',
        description: 'build QGA VSS support (broken with MinGW)')
 
@@ -328,7 +328,7 @@ option('fdt', type: 'combo', value: 'auto',
        description: 'Whether and how to find the libfdt library')
 
 option('selinux', type: 'feature', value: 'auto',
-       description: 'SELinux support in qemu-nbd')
+       description: 'SELinux support in nephrite-nbd')
 option('replication', type: 'feature', value: 'auto',
        description: 'replication support')
 option('colo_proxy', type: 'feature', value: 'auto',
@@ -356,7 +356,7 @@ option('qed', type: 'feature', value: 'auto',
 option('parallels', type: 'feature', value: 'auto',
        description: 'parallels image format support')
 option('block_drv_whitelist_in_tools', type: 'boolean', value: false,
-       description: 'use block whitelist also in tools instead of only QEMU')
+       description: 'use block whitelist also in tools instead of only Nephrite')
 option('rng_none', type: 'boolean', value: false,
        description: 'dummy RNG, avoid using /dev/(u)random and getrandom()')
 option('coroutine_pool', type: 'boolean', value: true,

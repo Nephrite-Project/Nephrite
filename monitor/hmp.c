@@ -144,7 +144,7 @@ void monitor_hmp_read_command(MonitorHMP *hmp, int show_prompt)
         return;
     }
 
-    readline_start(hmp->rs, "(qemu) ", 0, monitor_command_cb, NULL);
+    readline_start(hmp->rs, "(nephrite) ", 0, monitor_command_cb, NULL);
     if (show_prompt) {
         readline_show_prompt(hmp->rs);
     }
@@ -1570,7 +1570,7 @@ static void monitor_event(void *opaque, QEMUChrEvent event)
         break;
 
     case CHR_EVENT_OPENED:
-        monitor_hmp_printf(hmp, "QEMU %s monitor - type 'help' for more "
+        monitor_hmp_printf(hmp, "Nephrite %s monitor - type 'help' for more "
                            "information\n", NEPHRITE_VERSION);
         qemu_mutex_lock(&mon->mon_lock);
         hmp->reset_seen = 1;

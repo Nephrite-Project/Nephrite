@@ -87,7 +87,7 @@ function subproject_dir() {
 }
 
 git archive --format tar "$(tree_ish)" > "$tar_file"
-test $? -ne 0 && error "failed to archive qemu"
+test $? -ne 0 && error "failed to archive nephrite"
 
 meson subprojects download ${subprojects[@]} >/dev/null
 test $? -ne 0 && error "failed to download subprojects $subprojects"

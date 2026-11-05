@@ -4,7 +4,7 @@ import sys
 
 print(
     "This script has moved; after running configure,"
-    " please use '$builddir/run qemu-ga-client [...]' instead.",
+    " please use '$builddir/run nephrite-ga-client [...]' instead.",
     file=sys.stderr
 )
 sys.exit(1)

@@ -117,7 +117,7 @@ static inline G_NORETURN void target_cpu_loop(CPURISCVState *env)
             code = TARGET_TRAP_BRKPT;
             break;
         default:
-            fprintf(stderr, "qemu: unhandled CPU exception "
+            fprintf(stderr, "nephrite: unhandled CPU exception "
                 "0x%x - aborting\n", trapnr);
             cpu_dump_state(cs, stderr, 0);
             abort();

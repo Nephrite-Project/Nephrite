@@ -61,9 +61,9 @@ InstallDir $PROGRAMFILES\nephrite
 ; Registry key to check for directory (so if you install again, it will
 ; overwrite the old one automatically)
 !ifdef W64
-InstallDirRegKey HKLM "Software\qemu64" "Install_Dir"
+InstallDirRegKey HKLM "Software\nephrite64" "Install_Dir"
 !else
-InstallDirRegKey HKLM "Software\qemu32" "Install_Dir"
+InstallDirRegKey HKLM "Software\nephrite32" "Install_Dir"
 !endif
 
 ; Request administrator privileges for Windows Vista.
@@ -72,7 +72,7 @@ RequestExecutionLevel admin
 ;--------------------------------
 ; Interface Settings.
 ;!define MUI_HEADERIMAGE "nephrite-nsis.bmp"
-; !define MUI_SPECIALBITMAP "qemu.bmp"
+; !define MUI_SPECIALBITMAP "nephrite.bmp"
 !define MUI_ICON "${SRCDIR}\pc-bios\nephrite-nsis.ico"
 !define MUI_UNICON "${SRCDIR}\pc-bios\nephrite-nsis.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${SRCDIR}\pc-bios\nephrite-nsis.bmp"
@@ -214,7 +214,7 @@ Section "Uninstall"
     Delete "$INSTDIR\openbios-*"
     Delete "$INSTDIR\nephrite-img.exe"
     Delete "$INSTDIR\nephrite-io.exe"
-    Delete "$INSTDIR\qemu.exe"
+    Delete "$INSTDIR\nephrite.exe"
     Delete "$INSTDIR\nephrite-system-*.exe"
     RMDir /r "$INSTDIR\dtb"
     RMDir /r "$INSTDIR\doc"

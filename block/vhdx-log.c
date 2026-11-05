@@ -818,7 +818,7 @@ int vhdx_parse_log(BlockDriverState *bs, BDRVVHDXState *s, bool *flushed,
                        "contains a log that needs to be replayed",
                        bs->filename);
             error_append_hint(errp,  "To replay the log, run:\n"
-                              "qemu-img check -r all '%s'\n",
+                              "nephrite-img check -r all '%s'\n",
                               bs->filename);
             goto exit;
         }

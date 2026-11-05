@@ -38,9 +38,9 @@ def qemu_img_bench(args):
             m = re.search(r'Run completed in (\d+.\d+) seconds.', p.stdout)
             return {'seconds': float(m.group(1))}
         except Exception:
-            return {'error': f'failed to parse qemu-img output: {p.stdout}'}
+            return {'error': f'failed to parse nephrite-img output: {p.stdout}'}
     else:
-        return {'error': f'qemu-img failed: {p.returncode}: {p.stdout}'}
+        return {'error': f'nephrite-img failed: {p.returncode}: {p.stdout}'}
 
 
 def bench_func(env, case):
@@ -50,11 +50,11 @@ def bench_func(env, case):
     except OSError:
         pass
 
-    subprocess.run([env['qemu-img-binary'], 'create', '-f', 'qcow2', fname,
+    subprocess.run([env['nephrite-img-binary'], 'create', '-f', 'qcow2', fname,
                    '16G'], stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, check=True)
 
-    args = [env['qemu-img-binary'], 'bench', '-c', str(case['count']),
+    args = [env['nephrite-img-binary'], 'bench', '-c', str(case['count']),
             '-d', '64', '-s', case['block-size'], '-t', 'none', '-n', '-w']
     if env['prealloc']:
         args += ['--image-opts',
@@ -90,7 +90,7 @@ def auto_count_bench_func(env, case):
 
 if __name__ == '__main__':
     if len(sys.argv) < 2:
-        print(f'USAGE: {sys.argv[0]} <qemu-img binary> '
+        print(f'USAGE: {sys.argv[0]} <nephrite-img binary> '
               'DISK_NAME:DIR_PATH ...')
         exit(1)
 
@@ -99,12 +99,12 @@ if __name__ == '__main__':
     envs = [
         {
             'id': 'no-prealloc',
-            'qemu-img-binary': qemu_img,
+            'nephrite-img-binary': qemu_img,
             'prealloc': False
         },
         {
             'id': 'prealloc',
-            'qemu-img-binary': qemu_img,
+            'nephrite-img-binary': qemu_img,
             'prealloc': True
         }
     ]

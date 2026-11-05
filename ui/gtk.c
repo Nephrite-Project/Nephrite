@@ -234,9 +234,9 @@ static void gd_update_caption(GtkDisplayState *s)
     int i;
 
     if (qemu_name) {
-        prefix = g_strdup_printf("QEMU (%s)", qemu_name);
+        prefix = g_strdup_printf("Nephrite (%s)", qemu_name);
     } else {
-        prefix = g_strdup_printf("QEMU");
+        prefix = g_strdup_printf("Nephrite");
     }
 
     if (s->ptr_owner != NULL &&
@@ -1281,7 +1281,7 @@ static const guint16 *gd_get_keymap(size_t *maplen, bool *xorgevdev)
 
     g_warning("Unsupported GDK Windowing platform.\n"
               "Disabling extended keycode tables.\n"
-              "Please report to qemu-devel@nongnu.org\n"
+              "Please report this at https://github.com/Nephrite-Project/Nephrite/issues\n"
               "including the following information:\n"
               "\n"
               "  - Operating system\n"
@@ -2624,8 +2624,8 @@ static void gd_create_menu_view(GtkDisplayState *s, DisplayOptions *opts)
 
     s->zoom_in_item = gtk_menu_item_new_with_mnemonic(_("Zoom _In"));
     gtk_menu_item_set_accel_path(GTK_MENU_ITEM(s->zoom_in_item),
-                                 "<QEMU>/View/Zoom In");
-    gtk_accel_map_add_entry("<QEMU>/View/Zoom In", GDK_KEY_plus,
+                                 "<Nephrite>/View/Zoom In");
+    gtk_accel_map_add_entry("<Nephrite>/View/Zoom In", GDK_KEY_plus,
                             HOTKEY_MODIFIERS);
     gtk_accel_group_connect(s->accel_group, GDK_KEY_equal, HOTKEY_MODIFIERS, 0,
             g_cclosure_new_swap(G_CALLBACK(gd_accel_zoom_in), s, NULL));
@@ -2633,15 +2633,15 @@ static void gd_create_menu_view(GtkDisplayState *s, DisplayOptions *opts)
 
     s->zoom_out_item = gtk_menu_item_new_with_mnemonic(_("Zoom _Out"));
     gtk_menu_item_set_accel_path(GTK_MENU_ITEM(s->zoom_out_item),
-                                 "<QEMU>/View/Zoom Out");
-    gtk_accel_map_add_entry("<QEMU>/View/Zoom Out", GDK_KEY_minus,
+                                 "<Nephrite>/View/Zoom Out");
+    gtk_accel_map_add_entry("<Nephrite>/View/Zoom Out", GDK_KEY_minus,
                             HOTKEY_MODIFIERS);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), s->zoom_out_item);
 
     s->zoom_fixed_item = gtk_menu_item_new_with_mnemonic(_("Best _Fit"));
     gtk_menu_item_set_accel_path(GTK_MENU_ITEM(s->zoom_fixed_item),
-                                 "<QEMU>/View/Zoom Fixed");
-    gtk_accel_map_add_entry("<QEMU>/View/Zoom Fixed", GDK_KEY_0,
+                                 "<Nephrite>/View/Zoom Fixed");
+    gtk_accel_map_add_entry("<Nephrite>/View/Zoom Fixed", GDK_KEY_0,
                             HOTKEY_MODIFIERS);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), s->zoom_fixed_item);
 
@@ -2656,8 +2656,8 @@ static void gd_create_menu_view(GtkDisplayState *s, DisplayOptions *opts)
 
     s->grab_item = gtk_check_menu_item_new_with_mnemonic(_("_Grab Input"));
     gtk_menu_item_set_accel_path(GTK_MENU_ITEM(s->grab_item),
-                                 "<QEMU>/View/Grab Input");
-    gtk_accel_map_add_entry("<QEMU>/View/Grab Input", GDK_KEY_g,
+                                 "<Nephrite>/View/Grab Input");
+    gtk_accel_map_add_entry("<Nephrite>/View/Grab Input", GDK_KEY_g,
                             HOTKEY_MODIFIERS);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), s->grab_item);
 

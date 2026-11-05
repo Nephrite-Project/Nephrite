@@ -105,7 +105,7 @@ const guint16 *qemu_xkeymap_mapping_table(Display *dpy, size_t *maplen,
     } else {
         trace_xkeymap_keymap("NULL");
         g_warning("Unknown X11 keycode mapping '%s'.\n"
-                  "Please report to qemu-devel@nongnu.org\n"
+                  "Please report this at https://github.com/Nephrite-Project/Nephrite/issues\n"
                   "including the following information:\n"
                   "\n"
                   "  - Operating system\n"

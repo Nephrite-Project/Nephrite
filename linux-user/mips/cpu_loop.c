@@ -212,7 +212,7 @@ done_syscall:
             cpu_exec_step_atomic(cs);
             break;
         default:
-            EXCP_DUMP(env, "qemu: unhandled CPU exception 0x%x - aborting\n", trapnr);
+            EXCP_DUMP(env, "nephrite: unhandled CPU exception 0x%x - aborting\n", trapnr);
             abort();
         }
         process_pending_signals(env);
@@ -266,7 +266,7 @@ void init_main_thread(CPUState *cs, struct image_info *info)
      if ((info->fp_abi > MAX_FP_ABI && info->fp_abi != MIPS_ABI_FP_UNKNOWN)
         || (info->interp_fp_abi > MAX_FP_ABI &&
             info->interp_fp_abi != MIPS_ABI_FP_UNKNOWN)) {
-        fprintf(stderr, "qemu: Unexpected FPU mode\n");
+        fprintf(stderr, "nephrite: Unexpected FPU mode\n");
         exit(1);
     }
 
@@ -301,7 +301,7 @@ void init_main_thread(CPUState *cs, struct image_info *info)
         env->hflags |= MIPS_HFLAG_F64;
     } else if (!prog_req.fre && !prog_req.frdefault &&
           !prog_req.fr1 && !prog_req.single && !prog_req.soft) {
-        fprintf(stderr, "qemu: Can't find a matching FPU mode\n");
+        fprintf(stderr, "nephrite: Can't find a matching FPU mode\n");
         exit(1);
     }
 

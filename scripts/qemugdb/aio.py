@@ -35,7 +35,7 @@ def dump_aiocontext(context, verbose):
 class HandlersCommand(gdb.Command):
     '''Display aio handlers'''
     def __init__(self):
-        gdb.Command.__init__(self, 'qemu handlers', gdb.COMMAND_DATA,
+        gdb.Command.__init__(self, 'nephrite handlers', gdb.COMMAND_DATA,
                              gdb.COMPLETE_NONE)
 
     def invoke(self, arg, from_tty):
@@ -47,7 +47,7 @@ class HandlersCommand(gdb.Command):
             argv.pop(0)
 
         if len(argv) > 1:
-            gdb.write('usage: qemu handlers [--verbose] [handler]\n')
+            gdb.write('usage: nephrite handlers [--verbose] [handler]\n')
             return
 
         if len(argv) == 1:

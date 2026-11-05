@@ -1068,10 +1068,10 @@
         A serial console stream.
 
       org.qemu.monitor.hmp.0
-        A QEMU HMP human monitor.
+        A Nephrite HMP human monitor.
 
       org.qemu.monitor.qmp.0
-        A QEMU QMP monitor.
+        A Nephrite QMP monitor.
 
       org.qemu.usbredir
         A usbredir stream.

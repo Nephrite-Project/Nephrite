@@ -867,7 +867,7 @@ static void s390_ipl_prepare_qipl(S390CPU *cpu)
 
     addr = physical_memory_map(cpu->env.psa, &len, true);
     if (!addr || len < QIPL_ADDRESS + sizeof(QemuIplParameters)) {
-        error_report("Cannot set QEMU IPL parameters");
+        error_report("Cannot set Nephrite IPL parameters");
         return;
     }
     memcpy(addr + QIPL_ADDRESS, &ipl->qipl, sizeof(QemuIplParameters));

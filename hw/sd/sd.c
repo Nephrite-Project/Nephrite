@@ -3119,7 +3119,7 @@ static void sd_blk_size_error(SDState *sd, int64_t blk_size,
     error_append_hint(errp,
                       "%s size has to be %s, e.g. %s.\n"
                       "You can resize disk images with"
-                      " 'qemu-img resize <imagefile> <new-size>'\n"
+                      " 'nephrite-img resize <imagefile> <new-size>'\n"
                       "(note that this will lose data if you make the"
                       " image smaller than it currently is).\n",
                       dev_type, rule, blk_size_str);

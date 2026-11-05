@@ -39,7 +39,7 @@ def bench_block_job(cmd, cmd_args, qemu_args):
 
     cmd       -- qmp command to run block-job (like blockdev-backup)
     cmd_args  -- dict of qmp command arguments
-    qemu_args -- list of Qemu command line arguments, including path to Qemu
+    qemu_args -- list of Nephrite command line arguments, including path to Nephrite
                  binary
 
     Returns {'seconds': int} on success and {'error': str} on failure, dict may
@@ -54,7 +54,7 @@ def bench_block_job(cmd, cmd_args, qemu_args):
     except OSError as e:
         return {'error': 'popen failed: ' + str(e)}
     except (ConnectError, socket.timeout):
-        return {'error': 'qemu failed: ' + str(vm.get_log())}
+        return {'error': 'nephrite failed: ' + str(vm.get_log())}
 
     try:
         res = vm.qmp(cmd, **cmd_args)
@@ -87,7 +87,7 @@ def bench_block_job(cmd, cmd_args, qemu_args):
 
 
 def get_image_size(path):
-    out = subprocess.run(['qemu-img', 'info', '--out=json', path],
+    out = subprocess.run(['nephrite-img', 'info', '--out=json', path],
                          stdout=subprocess.PIPE, check=True).stdout
     return json.loads(out)['virtual-size']
 
@@ -108,7 +108,7 @@ def bench_block_copy(qemu_binary, cmd, cmd_options, source, target):
         except OSError:
             pass
 
-        subprocess.run(['qemu-img', 'create', '-f', 'qcow2',
+        subprocess.run(['nephrite-img', 'create', '-f', 'qcow2',
                         target['file']['filename'],
                         str(get_blockdev_size(source))],
                        stdout=subprocess.DEVNULL,
@@ -152,7 +152,7 @@ if __name__ == '__main__':
     if len(sys.argv) < 4:
         print('USAGE: {} <qmp block-job command name> '
               '<json string of arguments for the command> '
-              '<qemu binary path and arguments>'.format(sys.argv[0]))
+              '<nephrite binary path and arguments>'.format(sys.argv[0]))
         exit(1)
 
     res = bench_block_job(sys.argv[1], json.loads(sys.argv[2]), sys.argv[3:])

@@ -347,7 +347,7 @@ qcow2_read_extensions(BlockDriverState *bs, uint64_t start_offset,
                                 "considered inconsistent");
                 }
                 error_printf("Some clusters may be leaked, "
-                             "run 'qemu-img check -r' on the image "
+                             "run 'nephrite-img check -r' on the image "
                              "file to fix.");
                 if (need_update_header != NULL) {
                     /* Updating is needed to drop invalid bitmap extension. */
@@ -378,7 +378,7 @@ qcow2_read_extensions(BlockDriverState *bs, uint64_t start_offset,
             if (bitmaps_ext.nb_bitmaps > QCOW2_MAX_BITMAPS) {
                 error_setg(errp,
                            "bitmaps_ext: Image has %" PRIu32 " bitmaps, "
-                           "exceeding the QEMU supported maximum of %d",
+                           "exceeding the Nephrite supported maximum of %d",
                            bitmaps_ext.nb_bitmaps, QCOW2_MAX_BITMAPS);
                 return -EINVAL;
             }
@@ -1587,7 +1587,7 @@ qcow2_do_open(BlockDriverState *bs, QDict *options, int flags,
                        "Use of AES-CBC encrypted qcow2 images is no longer "
                        "supported in system emulators");
             error_append_hint(errp,
-                              "You can use 'qemu-img convert' to convert your "
+                              "You can use 'nephrite-img convert' to convert your "
                               "image to an alternative supported format, such "
                               "as unencrypted qcow2, or raw with the LUKS "
                               "format instead.\n");
@@ -6031,7 +6031,7 @@ qcow2_amend_options(BlockDriverState *bs, QemuOpts *opts,
             g_strcmp0(backing_format, s->image_backing_format)) {
             error_setg(errp, "Cannot amend the backing file");
             error_append_hint(errp,
-                              "You can use 'qemu-img rebase' instead.\n");
+                              "You can use 'nephrite-img rebase' instead.\n");
             return -EINVAL;
         }
     }

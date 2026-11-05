@@ -180,10 +180,10 @@ Snapshots in TEST_DIR/t.IMGFMT:
 === Reject too much unknown extra data ===
 
 qemu-img: Could not open 'TEST_DIR/t.IMGFMT': Too much extra metadata in snapshot table entry 3
-You can force-remove this extra metadata with qemu-img check -r all
+You can force-remove this extra metadata with nephrite-img check -r all
 
 qemu-img: ERROR failed to read the snapshot table: Too much extra metadata in snapshot table entry 3
-You can force-remove this extra metadata with qemu-img check -r all
+You can force-remove this extra metadata with nephrite-img check -r all
 qemu-img: Check failed: File too large
 
 Discarding too much extra metadata in snapshot table entry 3 (65536 > 1024)
@@ -203,10 +203,10 @@ No errors were found on the image.
 
 Formatting 'TEST_DIR/t.IMGFMT', fmt=IMGFMT size=67108864
 qemu-img: Could not open 'TEST_DIR/t.IMGFMT': Snapshot table is too big
-You can force-remove all 1 overhanging snapshots with qemu-img check -r all
+You can force-remove all 1 overhanging snapshots with nephrite-img check -r all
 
 qemu-img: ERROR failed to read the snapshot table: Snapshot table is too big
-You can force-remove all 1 overhanging snapshots with qemu-img check -r all
+You can force-remove all 1 overhanging snapshots with nephrite-img check -r all
 qemu-img: Check failed: File too large
 
 Discarding 1 overhanging snapshots (snapshot table is too big)
@@ -235,10 +235,10 @@ No errors were found on the image.
 Snapshot table size should equal 67108872: 67108872
 
 qemu-img: Could not open 'TEST_DIR/t.IMGFMT': Too much extra metadata in snapshot table entry 505
-You can force-remove this extra metadata with qemu-img check -r all
+You can force-remove this extra metadata with nephrite-img check -r all
 
 qemu-img: ERROR failed to read the snapshot table: Too much extra metadata in snapshot table entry 505
-You can force-remove this extra metadata with qemu-img check -r all
+You can force-remove this extra metadata with nephrite-img check -r all
 qemu-img: Check failed: File too large
 
 Discarding too much extra metadata in snapshot table entry 505 (116944 > 1024)
@@ -261,7 +261,7 @@ Formatting 'TEST_DIR/t.IMGFMT', fmt=IMGFMT size=67108864
 qemu-img: Could not open 'TEST_DIR/t.IMGFMT': Snapshot table too large
 
 qemu-img: ERROR snapshot table too large
-You can force-remove all 65536 overhanging snapshots with qemu-img check -r all
+You can force-remove all 65536 overhanging snapshots with nephrite-img check -r all
 qemu-img: Check failed: File too large
 
 Discarding 65536 overhanging snapshots

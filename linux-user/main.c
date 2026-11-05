@@ -429,7 +429,7 @@ static void handle_arg_strace(const char *arg)
 
 static void handle_arg_version(const char *arg)
 {
-    printf("qemu-" TARGET_NAME " version " QEMU_FULL_VERSION
+    printf("nephrite-" TARGET_NAME " version " QEMU_FULL_VERSION
            "\n" QEMU_COPYRIGHT "\n");
     exit(EXIT_SUCCESS);
 }
@@ -494,7 +494,7 @@ static const struct qemu_argument arg_table[] = {
     {"0",          "QEMU_ARGV0",       true,  handle_arg_argv0,
      "argv0",      "forces target process argv[0] to be 'argv0'"},
     {"r",          "QEMU_UNAME",       true,  handle_arg_uname,
-     "uname",      "set qemu uname release string to 'uname'"},
+     "uname",      "set Nephrite's uname release string to 'uname'"},
     {"B",          "QEMU_GUEST_BASE",  true,  handle_arg_guest_base,
      "address",    "set guest_base address to 'address'"},
     {"R",          "QEMU_RESERVED_VA", true,  handle_arg_reserved_va,
@@ -543,7 +543,7 @@ static void usage(int exitcode)
     int maxarglen;
     int maxenvlen;
 
-    printf("usage: qemu-" TARGET_NAME " [options] program [arguments...]\n"
+    printf("usage: nephrite-" TARGET_NAME " [options] program [arguments...]\n"
            "Linux CPU emulator (compiled for " TARGET_NAME " emulation)\n"
            "\n"
            "Options and associated environment variables:\n"
@@ -650,7 +650,7 @@ static int parse_args(int argc, char **argv)
                 if (arginfo->has_arg) {
                     if (optind >= argc) {
                         (void) fprintf(stderr,
-                            "qemu: missing argument for option '%s'\n", r);
+                            "nephrite: missing argument for option '%s'\n", r);
                         exit(EXIT_FAILURE);
                     }
                     arginfo->handle_opt(argv[optind]);
@@ -664,13 +664,13 @@ static int parse_args(int argc, char **argv)
 
         /* no option matched the current argv */
         if (arginfo->handle_opt == NULL) {
-            (void) fprintf(stderr, "qemu: unknown option '%s'\n", r);
+            (void) fprintf(stderr, "nephrite: unknown option '%s'\n", r);
             exit(EXIT_FAILURE);
         }
     }
 
     if (optind >= argc) {
-        (void) fprintf(stderr, "qemu: no user program specified\n");
+        (void) fprintf(stderr, "nephrite: no user program specified\n");
         exit(EXIT_FAILURE);
     }
 

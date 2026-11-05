@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 
-#  Print the percentage of instructions spent in each phase of QEMU
+#  Print the percentage of instructions spent in each phase of Nephrite
 #  execution.
 #
 #  Syntax:
-#  dissect.py [-h] -- <qemu executable> [<qemu executable options>] \
+#  dissect.py [-h] -- <nephrite executable> [<nephrite executable options>] \
 #                   <target executable> [<target executable options>]
 #
 #  [-h] - Print the script arguments help message.
 #
 #  Example of usage:
-#  dissect.py -- qemu-arm coulomb_double-arm
+#  dissect.py -- nephrite-arm coulomb_double-arm
 #
 #  This file is a part of the project "TCG Continuous Benchmarking".
 #
@@ -64,7 +64,7 @@ def main():
     # Parse the command line arguments
     parser = argparse.ArgumentParser(
         usage='dissect.py [-h] -- '
-        '<qemu executable> [<qemu executable options>] '
+        '<nephrite executable> [<nephrite executable options>] '
         '<target executable> [<target executable options>]')
 
     parser.add_argument('command', type=str, nargs='+', help=argparse.SUPPRESS)

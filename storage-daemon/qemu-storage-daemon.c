@@ -79,7 +79,7 @@ static void help(void)
 {
     printf(
 "Usage: %s [options]\n"
-"QEMU storage daemon\n"
+"Nephrite storage daemon\n"
 "\n"
 "  -h, --help             display this help and exit\n"
 "  -T, --trace [[enable=]<pattern>][,events=<file>][,file=<file>]\n"
@@ -94,7 +94,7 @@ static void help(void)
 "                         configure a block backend\n"
 "\n"
 "  --chardev <options>    configure a character device backend\n"
-"                         (see the qemu(1) man page for possible options)\n"
+"                         (see the nephrite(1) man page for possible options)\n"
 "\n"
 "  --daemonize            daemonize the process, and have the parent exit\n"
 "                         once startup is complete\n"
@@ -148,7 +148,7 @@ static void help(void)
 "                         create a new object of type <type>, setting\n"
 "                         properties in the order they are specified. Note\n"
 "                         that the 'id' property must be set.\n"
-"                         See the qemu(1) man page for documentation of the\n"
+"                         See the nephrite(1) man page for documentation of the\n"
 "                         objects that can be added.\n"
 "\n"
 "  --pidfile <path>       write process ID to a file after startup\n"
@@ -262,7 +262,7 @@ static void process_options(int argc, char *argv[], bool pre_init_pass)
             trace_init_file();
             break;
         case 'V':
-            printf("qemu-storage-daemon version "
+            printf("nephrite-storage-daemon version "
                    QEMU_FULL_VERSION "\n" QEMU_COPYRIGHT "\n");
             exit(EXIT_SUCCESS);
         case OPTION_BLOCKDEV:

@@ -40,9 +40,9 @@ def bench_func(env, case):
             m = re.search(r'Run completed in (\d+.\d+) seconds.', p.stdout)
             return {'seconds': float(m.group(1))}
         except Exception:
-            return {'error': f'failed to parse qemu-img output: {p.stdout}'}
+            return {'error': f'failed to parse nephrite-img output: {p.stdout}'}
     else:
-        return {'error': f'qemu-img failed: {p.returncode}: {p.stdout}'}
+        return {'error': f'nephrite-img failed: {p.returncode}: {p.stdout}'}
 
 
 if __name__ == '__main__':
@@ -52,7 +52,7 @@ Usage: img_bench_templater.py < path/to/test-template.sh
 
 This script generates performance tests from a test template (example below),
 runs them, and displays the results in a table. The template is read from
-stdin.  It must be written in bash and end with a `qemu-img bench` invocation
+stdin.  It must be written in bash and end with a `nephrite-img bench` invocation
 (whose result is parsed to get the test instance’s result).
 
 Use the following syntax in the template to create the various different test
@@ -66,11 +66,11 @@ instances:
 
 Test template example:
 
-Assume you want to compare two qemu-img binaries, called qemu-img-old and
-qemu-img-new in your build directory in two test-cases with 4K writes and 64K
+Assume you want to compare two nephrite-img binaries, called nephrite-img-old and
+nephrite-img-new in your build directory in two test-cases with 4K writes and 64K
 writes. The template may look like this:
 
-qemu_img=/path/to/qemu/build/qemu-img-{old|new}
+qemu_img=/path/to/nephrite/build/nephrite-img-{old|new}
 $qemu_img create -f qcow2 /ssd/x.qcow2 1G
 $qemu_img bench -c 100 -d 8 [-s 4K|-s 64K] -w -t none -n /ssd/x.qcow2
 
