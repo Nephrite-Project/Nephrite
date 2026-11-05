@@ -134,6 +134,9 @@ Memory and KVM:
 Behaviour changes
 =================
 
+* KVM's in-kernel PIT drops the ticks that a guest missed, as an 8254 and
+  TCG's PIT do, where QEMU redelivers them back to back;
+  ``-global kvm-pit.lost_tick_policy=delay`` brings QEMU's behaviour back.
 * MWAIT without an armed monitor continues at once.
 * The STI and MOV SS shadows hold external-interrupt and NMI VM exits.
 * VMX MSR lists of more than 512 entries fail VM entry, as with Linux's
