@@ -227,6 +227,9 @@ Behaviour changes
 * ``EPYC-Genoa`` needs ``+sbpb,+ibpb-brtype`` for Linux's SRSO mitigation
   to come up without warnings, as under KVM.
 * The PMU has no reference-cycles event.
+* TCG's IA32_ARCH_CAPABILITIES has only the bits that hold for TCG,
+  which is free of the issues they report; CPU models' other bits are
+  dropped with a warning.
 
 
 Known deviations and limits
