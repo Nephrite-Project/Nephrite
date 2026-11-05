@@ -127,6 +127,14 @@ Intel VMX, which QEMU's TCG does not have:
 * The monitor trap flag, the preemption timer, and the HLT, shutdown, and
   wait-for-SIPI activity states.
 
+Processor features:
+
+* The ``x2apic-locked`` CPU property emulates firmware that locked the
+  local APIC in x2APIC mode, as recent Intel platforms do: the APIC comes
+  out of reset in x2APIC mode and cannot leave it, as
+  IA32_ARCH_CAPABILITIES[21], IA32_XAPIC_DISABLE_STATUS, and ``info
+  lapic`` report (TCG and Intel CPU models only).
+
 Devices:
 
 * A ``vga-pci`` property for a 64-bit framebuffer BAR.
