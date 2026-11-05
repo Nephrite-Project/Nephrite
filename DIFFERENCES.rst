@@ -1,0 +1,11 @@
+==============================
+How Nephrite differs from QEMU
+==============================
+
+Nephrite is the release of QEMU that ``VERSION`` names, with the changes
+below on top, and without what QEMU has changed since. Each change is a
+commit of its own; ``git log --grep`` finds it by the words of its subject,
+which the entries quote where a change is not plain from its description.
+The processor's documentation is cited as Intel's Software Developer's
+Manual (SDM) 325462-093 and AMD's Architecture Programmer's Manual (APM)
+24593 rev. 3.46.
