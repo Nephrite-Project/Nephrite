@@ -46,6 +46,10 @@ Processor emulation (TCG):
   system registers refuse non-canonical addresses, near branches to
   non-canonical addresses fault, and non-canonical or LASS-violating
   stack accesses raise #SS(0).
+* PAE paging's PDPTE registers are loaded and checked at MOV to CR, at
+  task switches that change CR3, and at RSM, and snapshots and migration
+  keep them; guests under SVM's nested paging read the PDPEs on demand
+  instead, as on AMD's processors. PDPTEs no longer get accessed flags.
 * Reserved-bit page faults set the P bit of their error codes, as do the
   nested page faults of reserved bits in nested page tables (SDM Vol. 3A,
   5.7), and AMD's processors reserve bit 8 of PML5Es and PML4Es, which
@@ -79,4 +83,10 @@ Behaviour changes
 Known deviations and limits
 ===========================
 
+* PDPTE registers: RSM reloads them wherever it returns to PAE paging and
+  shuts the processor down where they set reserved bits, which AMD's APM
+  gives only for EFER.SVME set and without what invalid ones do, and Intel's
+  SDM does not say; a task switch to a CR3 whose PDPTEs set reserved bits
+  raises #GP in the old task with nothing switched, one of the outcomes
+  that the SDM allows.
 * Unknown MSRs read as 0, as in QEMU.
