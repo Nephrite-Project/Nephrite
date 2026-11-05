@@ -53,7 +53,7 @@ int cpu_set_apic_base(APICCommonState *s, uint64_t val)
 uint64_t cpu_get_apic_base(APICCommonState *s)
 {
     if (s) {
-        trace_cpu_get_apic_base((uint64_t)s->apicbase);
+        trace_cpu_get_apic_base(s->apicbase);
         return s->apicbase;
     } else {
         trace_cpu_get_apic_base(MSR_IA32_APICBASE_BSP);
@@ -326,6 +326,7 @@ static int apic_pre_load(void *opaque)
      * absent.
      */
     s->wait_for_sipi = 0;
+    s->apicbase_high = 0;
     return 0;
 }
 
@@ -334,6 +335,8 @@ static int apic_dispatch_pre_save(void *opaque)
     APICCommonState *s = APIC_COMMON(opaque);
     APICCommonClass *info = APIC_COMMON_GET_CLASS(s);
 
+    s->apicbase_low = s->apicbase;
+    s->apicbase_high = s->apicbase >> 32;
     if (info->pre_save) {
         info->pre_save(s);
     }
@@ -346,6 +349,7 @@ static int apic_dispatch_post_load(void *opaque, int version_id)
     APICCommonState *s = APIC_COMMON(opaque);
     APICCommonClass *info = APIC_COMMON_GET_CLASS(s);
 
+    s->apicbase = (uint64_t)s->apicbase_high << 32 | s->apicbase_low;
     if (info->post_load) {
         info->post_load(s);
     }
@@ -370,6 +374,24 @@ static const VMStateDescription vmstate_apic_common_sipi = {
     }
 };
 
+static bool apic_common_base_high_needed(void *opaque)
+{
+    APICCommonState *s = APIC_COMMON(opaque);
+
+    return s->apicbase >> 32;
+}
+
+static const VMStateDescription vmstate_apic_common_base_high = {
+    .name = "apic_base_high",
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .needed = apic_common_base_high_needed,
+    .fields = (const VMStateField[]) {
+        VMSTATE_UINT32(apicbase_high, APICCommonState),
+        VMSTATE_END_OF_LIST()
+    }
+};
+
 static const VMStateDescription vmstate_apic_common = {
     .name = "apic",
     .version_id = 3,
@@ -379,7 +401,7 @@ static const VMStateDescription vmstate_apic_common = {
     .post_load = apic_dispatch_post_load,
     .priority = MIG_PRI_APIC,
     .fields = (const VMStateField[]) {
-        VMSTATE_UINT32(apicbase, APICCommonState),
+        VMSTATE_UINT32(apicbase_low, APICCommonState),
         VMSTATE_UINT8(id, APICCommonState),
         VMSTATE_UINT8(arb_id, APICCommonState),
         VMSTATE_UINT8(tpr, APICCommonState),
@@ -403,6 +425,7 @@ static const VMStateDescription vmstate_apic_common = {
     },
     .subsections = (const VMStateDescription * const []) {
         &vmstate_apic_common_sipi,
+        &vmstate_apic_common_base_high,
         NULL
     }
 };

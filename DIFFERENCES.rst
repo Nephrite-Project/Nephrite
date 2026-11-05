@@ -50,6 +50,11 @@ Processor emulation (TCG):
   task switches that change CR3, and at RSM, and snapshots and migration
   keep them; guests under SVM's nested paging read the PDPEs on demand
   instead, as on AMD's processors. PDPTEs no longer get accessed flags.
+* TCG's processors can move their local APIC's registers to another base
+  address, after which their accesses to the default base no longer reach
+  them. It can be anywhere in the physical address space (SDM Vol. 3A,
+  13.4.4); above 4 GiB, QEMU raises #GP on TCG, and cuts the base of a KVM
+  guest short where it migrates or sets the guest's registers.
 * Reserved-bit page faults set the P bit of their error codes, as do the
   nested page faults of reserved bits in nested page tables (SDM Vol. 3A,
   5.7), and AMD's processors reserve bit 8 of PML5Es and PML4Es, which
