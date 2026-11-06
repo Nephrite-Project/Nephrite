@@ -278,6 +278,9 @@ Devices:
 * The AMD IOMMU reads every DTE again at INVALIDATE_IOMMU_ALL.
 * HPET FSB interrupts go through the IOMMU, with the DMAR and IVRS entries
   that let guests remap them.
+* The I/O APIC's and the HPETs' interrupts carry the requester IDs that the
+  DMAR and IVRS give them, which VT-d checks against the source IDs of
+  their interrupt remapping table entries.
 * The AMD IOMMU names the southbridge by the root bus's ISA bridge, so
   that Linux enables interrupt remapping on q35.
 * ATAPI completes the commands that a pending unit attention refuses; on
