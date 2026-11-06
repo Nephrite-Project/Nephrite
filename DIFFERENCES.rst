@@ -328,4 +328,8 @@ Known deviations and limits
   raises #GP in the old task with nothing switched, one of the outcomes
   that the SDM allows.
 * SVM's PAUSE filter threshold counts cycles as the PMU does.
+* MPERF and APERF both count the TSC's ticks outside HLT, MWAIT, and the
+  wait for SIPI, as the processor always runs at its nominal frequency.
+  RDPRU sets CF where ECX names a register and clears it otherwise; the APM
+  says that RDPRU modifies CF, not how.
 * Unknown MSRs read as 0, as in QEMU.
