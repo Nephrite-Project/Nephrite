@@ -129,6 +129,11 @@ Intel VMX, which QEMU's TCG does not have:
 * User interrupts: the guest UINV field, the "load UINV" and "clear UINV"
   controls, injected and virtual user-interrupt notifications, and
   SENDUIPI with APIC virtualization.
+* FRED: the FRED MSRs' guest and host fields with the "load FRED" VM-entry
+  control and the secondary VM-exit controls "save FRED" and "load FRED",
+  FRED event delivery of injected events with their event data, the
+  nested-exception bit, and injected SYSCALL and SYSENTER, and the
+  original-event data of VM exits during FRED event delivery.
 
 Processor features:
 
