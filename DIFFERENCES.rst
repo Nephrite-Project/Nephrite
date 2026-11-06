@@ -167,6 +167,11 @@ Processor features:
   notifications, UIRET with UIRET_UIF, CLUI, STUI, TESTUI, SENDUIPI, and
   the UINTR state component of XSAVES and XRSTORS; register dumps show
   their state.
+* FRED: FRED event delivery with its stack levels, nested exceptions, and
+  supervisor shadow-stack frames, ERETS and ERETU, the FRED MSRs, which
+  register dumps show, SYSCALL and SYSENTER as FRED events, the far
+  transfers and instructions that FRED transitions refuse, and NMI-source
+  reporting, in FRED's event data and VMX's NMI exits.
 * DebugCtl's branch recording (LBRs) and branch single-stepping, which
   register dumps show.
 * The EVEX forms of INVEPT, INVVPID, INVPCID, WRSS, and WRUSS, which
@@ -333,6 +338,12 @@ Known deviations and limits
   raises #GP in the old task with nothing switched, one of the outcomes
   that the SDM allows.
 * SVM's PAUSE filter threshold counts cycles as the PMU does.
+* FRED: SYSCALL under FRED does not need IA32_EFER.SCE, as the SDM's
+  operation of SYSCALL has it. SVM keeps the FRED MSRs at the state-save
+  area offsets of the APM's Table B-2, where the KVM patches AMD posted
+  ("KVM: SVM: Enable FRED support" v2, April 2026) have them 400h lower,
+  and leaves IA32_PL0_SSP, for which the VMCB has no field, to the
+  hypervisor.
 * MPERF and APERF both count the TSC's ticks outside HLT, MWAIT, and the
   wait for SIPI, as the processor always runs at its nominal frequency.
   RDPRU sets CF where ECX names a register and clears it otherwise; the APM
