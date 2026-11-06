@@ -299,6 +299,9 @@ Behaviour changes
 * The STI and MOV SS shadows hold external-interrupt and NMI VM exits.
 * VMX MSR lists of more than 512 entries fail VM entry, as with Linux's
   KVM.
+* ``EPYC-Milan``, ``EPYC-Genoa``, and ``EPYC-Turin`` report that EFER.LMSLE
+  is reserved (CPUID 8000_0008H:EBX[20], ``efer-lmsle-mbz``), as those
+  processors do.
 * ``EPYC-Genoa`` needs ``+sbpb,+ibpb-brtype`` for Linux's SRSO mitigation
   to come up without warnings, as under KVM.
 * The PMU has no reference-cycles event.
