@@ -316,4 +316,5 @@ Known deviations and limits
   SDM does not say; a task switch to a CR3 whose PDPTEs set reserved bits
   raises #GP in the old task with nothing switched, one of the outcomes
   that the SDM allows.
+* SVM's PAUSE filter threshold counts cycles as the PMU does.
 * Unknown MSRs read as 0, as in QEMU.
