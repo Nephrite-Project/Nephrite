@@ -264,6 +264,11 @@ Processor emulation (TCG):
 * RSM shuts the processor down where the state-save area holds state
   that the processor refuses there, with Intel's list on Intel's
   processors and AMD's on the others, before it restores anything.
+* RSM takes EFER.LMA from EFER.LME, CR0.PG, and CR4.PAE, and on AMD's
+  processors keeps EFER.SVME, takes CPL 0 in real mode and 3 in
+  virtual-8086 mode, clears RFLAGS.VM outside protected mode and in long
+  mode, and makes the bases of FS, GS, and the system tables canonical and
+  those of the other segments 32-bit, as AMD's APM has it.
 * IGNNE# changes hflags2 only from the first CPU's thread ("Change
   hflags2 for IGNNE# only from the first CPU's thread").
 * CPUID leaf 0DH marks the CET and Arch LBR state components as
