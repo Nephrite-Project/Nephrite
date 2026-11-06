@@ -214,6 +214,10 @@ Processor emulation (TCG):
   data breakpoints are held past the next instruction, whose instruction
   breakpoints Intel processors suppress, instruction breakpoints match
   linear addresses, and AMD's address masks apply to instruction fetches.
+* NMIs are held in the STI and MOV SS shadows, a second NMI waits behind a
+  pending one, on Intel's processors an IRET unblocks NMIs where it starts,
+  even where it then faults, and the local APIC's timer keeps its count
+  across mode changes.
 * INIT ends HLT and MWAIT, except where VMX root operation blocks it or a
   clear GIF holds it (SDM Vol. 2A, HLT; APM 15.17, Table 15-10).
 * The debugger's and the monitor's accesses to virtual memory (the
@@ -337,6 +341,13 @@ Known deviations and limits
   SDM does not say; a task switch to a CR3 whose PDPTEs set reserved bits
   raises #GP in the old task with nothing switched, one of the outcomes
   that the SDM allows.
+* TCG's VMX: APIC-write emulation in an MMIO callback skips the rest of
+  read-modify-write and REP instructions on trap-like exits; accesses to
+  the APIC-access page during event delivery always exit, and
+  guest-physical accesses to it are plain memory accesses; the rules on
+  already-virtualized accesses are not tracked; unaligned MMIO accesses are
+  split; PAUSE-loop exiting runs at TCG's speed; XSAVES at CPL > 0 keeps the
+  #NM and #GP order; MTF with BTF and TF reports BS as for non-branches.
 * SVM's PAUSE filter threshold counts cycles as the PMU does.
 * FRED: SYSCALL under FRED does not need IA32_EFER.SCE, as the SDM's
   operation of SYSCALL has it. SVM keeps the FRED MSRs at the state-save
