@@ -251,6 +251,8 @@ AMD SVM (TCG):
   SMEP.
 * SVM guest mode has MMU indexes of its own.
 * VMSAVE and VMLOAD virtualization is checked as the APM checks it.
+* A guest's shutdown takes #VMEXIT only where the shutdown intercept is
+  set; without it, the processor shuts down.
 
 Devices:
 
