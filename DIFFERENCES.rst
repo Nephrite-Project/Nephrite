@@ -310,6 +310,14 @@ Behaviour changes
 Known deviations and limits
 ===========================
 
+* Segment limits: the 4 GiB wrap of flat segments is not checked; XSAVE
+  checks the first 576 bytes of its area only; gathers and MPX bound tables
+  are not checked; LOOP's ECX is already decremented when its target
+  faults; a fetch past the limit on a page that is not present raises #PF;
+  CMPS checks ES before DS; instructions that mix SS and other segments,
+  and helpers' 64-bit stack accesses, raise #GP; VM switches drop a held
+  MOV SS #DB; CLZERO checks the segment at the byte that rAX gives, not
+  over its cache line.
 * PDPTE registers: RSM reloads them wherever it returns to PAE paging and
   shuts the processor down where they set reserved bits, which AMD's APM
   gives only for EFER.SVME set and without what invalid ones do, and Intel's
