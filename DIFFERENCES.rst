@@ -179,6 +179,10 @@ Processor emulation (TCG):
   instructions raise #NM while CR0.TS is set, MXCSR is saved and loaded
   with the AVX state and refuses reserved bits, and unaligned accesses
   raise #AC with alignment checking.
+* A #DB's DR6 bits are written as the exception is delivered, MOV SS's
+  data breakpoints are held past the next instruction, whose instruction
+  breakpoints Intel processors suppress, instruction breakpoints match
+  linear addresses, and AMD's address masks apply to instruction fetches.
 * INIT ends HLT and MWAIT, except where VMX root operation blocks it or a
   clear GIF holds it (SDM Vol. 2A, HLT; APM 15.17, Table 15-10).
 * TCG's processors can move their local APIC's registers to another base
