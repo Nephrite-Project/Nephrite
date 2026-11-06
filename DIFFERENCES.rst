@@ -243,6 +243,8 @@ AMD SVM (TCG):
   selective CR0 write intercept, CR read intercepts give their register's
   code, intercepts save the next RIP, RDTSCP has its own intercept, and
   MOV to CR's and MOV DR's operands are checked before the intercepts.
+* VMMCALL takes its intercept in guests whose EFER.SVME is clear, where
+  QEMU raised #UD.
 * A failing VMRUN leaves the guest's state in the VMCB alone.
 * Nested page faults' error codes set I/D for fetches under the host's
   SMEP.
