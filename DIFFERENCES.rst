@@ -134,6 +134,8 @@ Intel VMX, which QEMU's TCG does not have:
   FRED event delivery of injected events with their event data, the
   nested-exception bit, and injected SYSCALL and SYSENTER, and the
   original-event data of VM exits during FRED event delivery.
+* Register dumps show VMX operation: root or non-root, the VMXON region,
+  and the current VMCS.
 
 AMD SVM, completing what QEMU's TCG has:
 
@@ -155,10 +157,14 @@ Processor features:
   out of reset in x2APIC mode and cannot leave it, as
   IA32_ARCH_CAPABILITIES[21], IA32_XAPIC_DISABLE_STATUS, and ``info
   lapic`` report (TCG and Intel CPU models only).
+* CET: shadow stacks and indirect branch tracking, whose state register
+  dumps show.
 * User interrupts: their MSRs, delivery at CPL 3, user-interrupt
   notifications, UIRET with UIRET_UIF, CLUI, STUI, TESTUI, SENDUIPI, and
   the UINTR state component of XSAVES and XRSTORS; register dumps show
   their state.
+* DebugCtl's branch recording (LBRs) and branch single-stepping, which
+  register dumps show.
 
 Devices:
 

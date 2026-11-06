@@ -22,6 +22,7 @@
 #include "qemu/qemu-print.h"
 #ifndef CONFIG_USER_ONLY
 #include "hw/i386/apic_internal.h"
+#include "system/tcg.h"
 #endif
 
 /***********************************************************/
@@ -402,6 +403,53 @@ static bool dump_feature(int flags, bool has, bool enabled)
     return has && ((flags & CPU_DUMP_FPU) || enabled);
 }
 
+/*
+ * TCG's VMX operation and SVM: root or non-root operation, with the VMXON
+ * region and the current VMCS, and host or guest mode, with the host save
+ * area, the last VMCB, GIF, and the nested page tables.
+ */
+static void dump_virt(CPUX86State *env, FILE *f)
+{
+    if (!tcg_enabled()) {
+        return;
+    }
+    if (env->vmx.on) {
+        qemu_fprintf(f, "VMX: %s VMXON=%016" PRIx64 " VMCS=%016" PRIx64
+                     "%s\n", env->vmx.nonroot ? "non-root" : "root",
+                     env->vmx.vmxon_ptr, env->vmx.vmcs_ptr,
+                     env->vmx.vmcs_launched ? " launched" : "");
+    }
+    if (env->efer & MSR_EFER_SVME) {
+        qemu_fprintf(f, "SVM: %s HSAVE=%016" PRIx64 " VMCB=%016" PRIx64
+                     " GIF=%d", env->hflags & HF_GUEST_MASK ? "guest" : "host",
+                     env->vm_hsave, env->vm_vmcb,
+                     !!(env->hflags2 & HF2_GIF_MASK));
+        if ((env->hflags & HF_GUEST_MASK) && (env->hflags2 & HF2_NPT_MASK)) {
+            qemu_fprintf(f, " N_CR3=%016" PRIx64, env->nested_cr3);
+        }
+        qemu_fprintf(f, "\n");
+    }
+}
+
+/* CET's MSRs and SSP. */
+static void dump_cet(CPUX86State *env, FILE *f, int flags)
+{
+    bool has = (env->features[FEAT_7_0_ECX] & CPUID_7_0_ECX_CET_SHSTK) ||
+               (env->features[FEAT_7_0_EDX] & CPUID_7_0_EDX_CET_IBT);
+
+    if (!dump_feature(flags, has, env->cr[4] & CR4_CET_MASK)) {
+        return;
+    }
+    qemu_fprintf(f, "S_CET=%016" PRIx64 " U_CET=%016" PRIx64 " SSP=%016"
+                 PRIx64, env->s_cet, env->u_cet, env->guest_ssp);
+#ifdef TARGET_X86_64
+    qemu_fprintf(f, " ISST=%016" PRIx64, env->int_ssp_table);
+#endif
+    qemu_fprintf(f, "\nPL0_SSP=%016" PRIx64 " PL1_SSP=%016" PRIx64
+                 " PL2_SSP=%016" PRIx64 " PL3_SSP=%016" PRIx64 "\n",
+                 env->pl0_ssp, env->pl1_ssp, env->pl2_ssp, env->pl3_ssp);
+}
+
 /* User interrupts' MSRs and UIF (Intel SDM 325462-093 Vol. 3A, 9.3). */
 static void dump_uintr(CPUX86State *env, FILE *f, int flags)
 {
@@ -416,6 +464,21 @@ static void dump_uintr(CPUX86State *env, FILE *f, int flags)
                  " UIF=%d\n", env->uintr_handler, env->uintr_stackadjust,
                  env->uintr_misc, env->uintr_pd, env->uintr_tt,
                  env->uintr_rr, env->uif);
+}
+
+/* TCG's DebugCtl and its last branch and last exception records. */
+static void dump_lbr(CPUX86State *env, FILE *f, int flags)
+{
+    if (!tcg_enabled() ||
+        !dump_feature(flags, true,
+                      env->debugctl & (DEBUGCTL_LBR | DEBUGCTL_BTF))) {
+        return;
+    }
+    qemu_fprintf(f, "DEBUGCTL=%016" PRIx64 " LBR_FROM=%016" PRIx64
+                 " LBR_TO=%016" PRIx64 "\nLER_FROM=%016" PRIx64
+                 " LER_TO=%016" PRIx64 "\n", env->debugctl,
+                 (uint64_t)env->lbr_from, (uint64_t)env->lbr_to,
+                 (uint64_t)env->lbr_int_from, (uint64_t)env->lbr_int_to);
 }
 
 /* The FRED MSRs (Intel SDM 325462-093 Vol. 3A, 8.2.3). */
@@ -601,8 +664,11 @@ void x86_cpu_dump_state(CPUState *cs, FILE *f, int flags)
     }
     qemu_fprintf(f, "EFER=%016" PRIx64 "\n", env->efer);
 #if !defined(CONFIG_USER_ONLY)
+    dump_virt(env, f);
+    dump_cet(env, f, flags);
     dump_uintr(env, f, flags);
     dump_fred(env, f, flags);
+    dump_lbr(env, f, flags);
 #endif
     if (flags & CPU_DUMP_FPU) {
         int fptag;
