@@ -174,6 +174,10 @@ Processor features:
   reporting, in FRED's event data and VMX's NMI exits.
 * DebugCtl's branch recording (LBRs) and branch single-stepping, which
   register dumps show.
+* OS bus-lock detection (DebugCtl.BLD): a trap-like #DB that clears
+  DR6.BLD after an instruction at CPL > 0 whose locked access splits a
+  cache line or has a memory type other than WB, which TLB entries keep
+  as the PAT, EPT, nested paging, the MTRRs, and CR0.CD give it.
 * The EVEX forms of INVEPT, INVVPID, INVPCID, WRSS, and WRUSS, which
   QEMU's APX decoding lacks (Intel APX 355828-009, 3.1.5).
 
