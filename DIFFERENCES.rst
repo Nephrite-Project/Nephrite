@@ -135,6 +135,15 @@ Intel VMX, which QEMU's TCG does not have:
   nested-exception bit, and injected SYSCALL and SYSENTER, and the
   original-event data of VM exits during FRED event delivery.
 
+AMD SVM, completing what QEMU's TCG has:
+
+* FRED virtualization (AMD64 FRED Virtualization 69191 rev. 1.10): VMRUN
+  and #VMEXIT switch the FRED MSRs but IA32_FRED_RSP0, with their checks,
+  and VMRUN checks FRED guests' rings; events injected into FRED guests
+  take their event data, the nested-exception bit, and the INT1 and
+  SYSCALL types; EXITINTINFO has its FRED form, with EXITINTDATA; and
+  intercepted #DBs give their event data in EXITINFO2.
+
 Processor features:
 
 * AMD's extended APIC space: the extended LVT entries, four or as many as
