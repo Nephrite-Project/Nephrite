@@ -1,6 +1,7 @@
 /* IA-32 JMPE instruction-set transition. */
 
 #include "qemu/osdep.h"
+#include "accel/tcg/cpu-loop.h"
 #include "cpu.h"
 #include "exec/cpu-common.h"
 #include "exec/helper-proto.h"
@@ -9,7 +10,7 @@
 
 #define IA32_FPUS_SE (1 << 7)
 
-void helper_ia32_jmpe_check(CPUIA64State *env)
+void HELPER(ia32_jmpe_check)(CPUIA64State *env)
 {
     if (env->psr & IA64_PSR_DI) {
         ia64_raise_disabled_isa_transition(env, env->ip, 0);
@@ -17,12 +18,12 @@ void helper_ia32_jmpe_check(CPUIA64State *env)
 
     /* IA-64 always reports a pending numeric error, independent of CR0.NE. */
     if (env->ia32.fpus & IA32_FPUS_SE) {
-        helper_ia32_raise_exception(env, EXCP10_COPR);
+        HELPER(ia32_raise_exception)(env, EXCP10_COPR);
     }
 }
 
-G_NORETURN void helper_ia32_jmpe(CPUIA64State *env, target_ulong target_eip,
-                                 target_ulong next_ip)
+G_NORETURN void HELPER(ia32_jmpe)(CPUIA64State *env, target_ulong target_eip,
+                                  target_ulong next_ip)
 {
     CPUState *cs = env_cpu(env);
     CPUX86State *xenv = &env->ia32;

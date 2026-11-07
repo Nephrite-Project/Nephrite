@@ -776,15 +776,22 @@ static bool hp_zx1_mio_attach_root(HPZX1MIOState *s, PCIBus *bus,
         return false;
     }
 
+    if (pci_bus_is_express(bus)) {
+        if (!pci_setup_iommu_per_bus(bus, &hp_zx1_mio_pci_iommu_ops, s, errp)) {
+            if (ioa) {
+                hp_zx1_ioa_detach_msi_window(ioa, &frontend->root);
+            }
+            hp_zx1_mio_frontend_set_context(frontend, 0);
+            frontend->group = 0;
+            return false;
+        }
+    } else {
+        pci_setup_iommu(bus, &hp_zx1_mio_pci_iommu_ops, s);
+    }
     object_ref(OBJECT(bus));
     frontend->bus = bus;
     frontend->ioa = ioa;
     frontend->ropes = ropes;
-    if (pci_bus_is_express(bus)) {
-        pci_setup_iommu_per_bus(bus, &hp_zx1_mio_pci_iommu_ops, s);
-    } else {
-        pci_setup_iommu(bus, &hp_zx1_mio_pci_iommu_ops, s);
-    }
     return true;
 }
 

@@ -19,8 +19,10 @@ OWNED_PATHS = (
 SOURCE_INCLUDE = re.compile(
     r'^\s*#\s*include\s+"[^"]+\.c"', re.MULTILINE
 )
+# Arch code raises its faults through cpu_loop_exit() and
+# cpu_restore_state(), which accel/tcg/cpu-loop.h declares.
 ARCH_TCG_DEPENDENCY = re.compile(
-    r'#\s*include\s+"accel/tcg/'
+    r'#\s*include\s+"accel/tcg/(?!cpu-loop\.h")'
     r'|\b(?:TCGv\w*|GETPC|HELPER\s*\(|tcg_\w+)'
     r'|\b(?:cpu_mmu_index|cpu_loop_exit_atomic|probe_access_\w+|probe_write)\b'
     r'|\bcpu_(?:ld|st|atomic_cmpxchg)\w*\b'

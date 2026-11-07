@@ -5,7 +5,7 @@
 #include "exec/helper-proto.h"
 #include "arch/arch.h"
 
-uint32_t helper_pal_dispatch(CPUIA64State *env)
+uint32_t HELPER(pal_dispatch)(CPUIA64State *env)
 {
     return ia64_pal_dispatch(env, GETPC());
 }

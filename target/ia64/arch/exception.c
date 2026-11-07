@@ -3,6 +3,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "accel/tcg/cpu-loop.h"
 #include "qemu/log.h"
 #include "cpu.h"
 #include "exec/cpu-common.h"

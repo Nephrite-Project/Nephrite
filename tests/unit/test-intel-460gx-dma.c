@@ -102,7 +102,7 @@ void address_space_init(AddressSpace *as, MemoryRegion *root, const char *name)
     as->name = (char *)name;
 }
 
-void address_space_remove_listeners(AddressSpace *as)
+void address_space_remove_listeners(const AddressSpace *as)
 {
     (void)as;
 }

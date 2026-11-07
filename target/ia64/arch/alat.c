@@ -3,6 +3,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "accel/tcg/cpu-loop.h"
 #include "cpu.h"
 #include "exec/cpu-common.h"
 #ifndef CONFIG_USER_ONLY

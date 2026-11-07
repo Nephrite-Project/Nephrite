@@ -1176,9 +1176,6 @@ static void mptspi_doorbell_msi(void *obj, void *data, QGuestAllocator *alloc)
         g_test_skip("MSI is not supported on this machine");
         return;
     }
-    if (qpci_check_buggy_msi(dev)) {
-        return;
-    }
     msi_address = guest_alloc(alloc, 16);
     msi_control = qpci_config_readw(dev, msi_cap + PCI_MSI_FLAGS);
     qpci_config_writel(dev, msi_cap + PCI_MSI_ADDRESS_LO, msi_address);
@@ -1280,7 +1277,7 @@ static void mptspi_reply_coalescing(void *obj, void *data,
     }
 
     for (unsigned int cycle = 0; cycle < 3; cycle++) {
-        bool use_msi = cycle == 1 && msi_cap && !qpci_has_buggy_msi(dev);
+        bool use_msi = cycle == 1 && msi_cap;
 
         qtest_writel(qts, msi_address, 0);
         if (use_msi) {

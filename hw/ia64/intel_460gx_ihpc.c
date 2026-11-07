@@ -548,8 +548,8 @@ static bool ihpc_get_slot(Intel82466GXIHPCState *s, PCIDevice *pdev,
     return true;
 }
 
-static void ihpc_device_plug(HotplugHandler *hotplug_dev, DeviceState *dev,
-                             Error **errp)
+static void ihpc_device_plug(const HotplugHandler *hotplug_dev,
+                             DeviceState *dev, Error **errp)
 {
     Intel82466GXIHPCState *s = INTEL_82466GX_IHPC(hotplug_dev);
     PCIDevice *pdev = PCI_DEVICE(dev);
@@ -581,15 +581,15 @@ static void ihpc_device_plug(HotplugHandler *hotplug_dev, DeviceState *dev,
     }
 }
 
-static void ihpc_device_unplug(HotplugHandler *hotplug_dev, DeviceState *dev,
-                               Error **errp)
+static void ihpc_device_unplug(const HotplugHandler *hotplug_dev,
+                               DeviceState *dev, Error **errp)
 {
     (void)hotplug_dev;
     (void)errp;
     qdev_unrealize(dev);
 }
 
-static void ihpc_device_unplug_request(HotplugHandler *hotplug_dev,
+static void ihpc_device_unplug_request(const HotplugHandler *hotplug_dev,
                                        DeviceState *dev, Error **errp)
 {
     Intel82466GXIHPCState *s = INTEL_82466GX_IHPC(hotplug_dev);
@@ -617,7 +617,8 @@ static void ihpc_device_unplug_request(HotplugHandler *hotplug_dev,
     }
 }
 
-static bool ihpc_is_hotpluggable_bus(HotplugHandler *hotplug_dev, BusState *bus)
+static bool ihpc_is_hotpluggable_bus(const HotplugHandler *hotplug_dev,
+                                     BusState *bus)
 {
     return bus == BUS(pci_get_bus(PCI_DEVICE(hotplug_dev)));
 }

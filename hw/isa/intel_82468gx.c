@@ -42,7 +42,7 @@ struct Intel82468GXIFBState {
     qemu_irq sci;
     qemu_irq *pic_irqs;
     qemu_irq *isa_irqs;
-    PICCommonState *master_pic;
+    I8259PICState *master_pic;
     MemoryRegion acpi_pm;
     MemoryRegion acpi_gpe;
     ACPIREGS acpi_regs;

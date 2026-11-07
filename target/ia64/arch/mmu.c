@@ -6,6 +6,8 @@
  */
 
 #include "qemu/osdep.h"
+#include "accel/tcg/cpu-loop.h"
+#include "exec/page-protection.h"
 #include "qemu/log.h"
 #include "cpu.h"
 #include "arch/arch.h"

@@ -152,7 +152,7 @@ static void isa_ide_unrealize(DeviceState *dev)
         portio_list_del(&s->bus.portio_list);
     }
     if (s->ide_initialized) {
-        ide_bus_reset(&s->bus);
+        ide_bus_reset(&s->bus, IDE_RESET_HARDWARE);
         qemu_irq_lower(s->bus.irq);
     }
     if (s->bus.portio2_list.owner) {

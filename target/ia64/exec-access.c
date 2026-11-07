@@ -13,6 +13,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "accel/tcg/cpu-loop.h"
 #include "qemu/atomic.h"
 #include "qemu/atomic128.h"
 #include "qemu/log.h"

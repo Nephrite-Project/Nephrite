@@ -8,6 +8,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "accel/tcg/cpu-loop.h"
 #include "qapi/error.h"
 #include "qemu/cutils.h"
 #include "qemu/log.h"
@@ -449,7 +450,7 @@ static void ia64_tlb_set_entry_page(CPUState *cs, vaddr addr, hwaddr pa,
     tlb_set_page_full(cs, mmu_idx, addr & TARGET_PAGE_MASK, &full);
 }
 
-static hwaddr ia64_cpu_get_phys_page_debug(CPUState *cs, vaddr addr)
+static hwaddr ia64_cpu_get_phys_addr_debug(CPUState *cs, vaddr addr)
 {
     IA64CPU *cpu = ia64_cpu_from_cpu_state(cs);
     uint64_t pa;
@@ -457,7 +458,7 @@ static hwaddr ia64_cpu_get_phys_page_debug(CPUState *cs, vaddr addr)
     if (!ia64_mmu_translate_debug(&cpu->env, addr, &pa)) {
         return -1;
     }
-    return pa & TARGET_PAGE_MASK;
+    return pa;
 }
 
 static bool ia64_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
@@ -1949,7 +1950,7 @@ static void ia64_cpu_realize(DeviceState *dev, Error **errp)
     cpu->semantic_profile_abi = icc->semantic_profile_abi;
     cpu->migration_alat_full = cpu->alat_full;
 
-    cpu_exec_realizefn(cs, &local_err);
+    cpu_common_realize(cs, &local_err);
     if (local_err != NULL) {
         error_propagate(errp, local_err);
         return;
@@ -2002,7 +2003,7 @@ static void ia64_cpu_unrealize(DeviceState *dev)
 #ifndef CONFIG_USER_ONLY
 static const struct SysemuCPUOps ia64_sysemu_ops = {
     .has_work = ia64_cpu_has_work,
-    .get_phys_page_debug = ia64_cpu_get_phys_page_debug,
+    .get_phys_addr_debug = ia64_cpu_get_phys_addr_debug,
 };
 #endif
 
@@ -2050,7 +2051,6 @@ static const TCGCPUOps ia64_tcg_ops = {
     .pointer_wrap = ia64_pointer_wrap,
     .do_unaligned_access = ia64_cpu_do_unaligned_access,
     .cpu_exec_interrupt = ia64_cpu_exec_interrupt,
-    .cpu_exec_halt = ia64_cpu_has_work,
     .cpu_exec_reset = cpu_reset,
     .do_interrupt = ia64_cpu_do_interrupt,
 #endif

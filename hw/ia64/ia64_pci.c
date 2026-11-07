@@ -604,7 +604,9 @@ bool ia64_pci_host_attach_iommu(IA64PCIState *host, const PCIIOMMUOps *ops,
         return false;
     }
     if (pci_bus_is_express(bus)) {
-        pci_setup_iommu_per_bus(bus, ops, opaque);
+        if (!pci_setup_iommu_per_bus(bus, ops, opaque, errp)) {
+            return false;
+        }
     } else {
         pci_setup_iommu(bus, ops, opaque);
     }

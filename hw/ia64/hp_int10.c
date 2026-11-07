@@ -10,6 +10,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "system/physmem.h"
 
 #include "exec/cpu-common.h"
 #include "hw/display/ati_int.h"
@@ -1498,11 +1499,11 @@ static void hp_int10_install_rom(HPIA64Int10 *s)
         memory_region_set_dirty(&s->vga->rom, 0, pci_rom_size);
     }
 
-    cpu_physical_memory_write(HP_INT10_ROM_BASE, rom, sizeof(rom));
+    physical_memory_write(HP_INT10_ROM_BASE, rom, sizeof(rom));
 
     stw_le_p(vector, HP_INT10_ROM_HANDLER);
     stw_le_p(vector + 2, HP_INT10_ROM_BASE >> 4);
-    cpu_physical_memory_write(HP_INT10_VECTOR_ADDR, vector, sizeof(vector));
+    physical_memory_write(HP_INT10_VECTOR_ADDR, vector, sizeof(vector));
 }
 
 static const VMStateDescription vmstate_hp_int10_registers = {

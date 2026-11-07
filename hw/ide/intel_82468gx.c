@@ -95,7 +95,7 @@ static void ifb_ide_reset(DeviceState *dev)
     unsigned i;
 
     for (i = 0; i < 2; i++) {
-        ide_bus_reset(&d->bus[i]);
+        ide_bus_reset(&d->bus[i], IDE_RESET_HARDWARE);
     }
     pci_set_word(pci->config + PCI_COMMAND, 0);
     pci_set_word(pci->config + PCI_STATUS, 0x0280);

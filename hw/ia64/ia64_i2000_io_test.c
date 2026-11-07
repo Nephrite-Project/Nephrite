@@ -72,7 +72,7 @@ struct IA64I2000IoTestState {
     qemu_irq *pic_irqs;
     qemu_irq *static_irqs;
     qemu_irq *dynamic_irqs;
-    PICCommonState *master_pic;
+    I8259PICState *master_pic;
     ISAIDEState *ide;
     uint16_t static_irq_levels;
     uint16_t dynamic_irq_levels;

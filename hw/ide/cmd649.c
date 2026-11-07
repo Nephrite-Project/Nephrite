@@ -251,7 +251,7 @@ static void cmd649_config_write(PCIDevice *dev, uint32_t addr, uint32_t val,
 
         if (!(old_reset & reset) &&
             (dev->config[CMD649_MRDMODE] & reset)) {
-            ide_bus_reset(&ide->bus[channel]);
+            ide_bus_reset(&ide->bus[channel], IDE_RESET_HARDWARE);
         }
     }
 
@@ -526,7 +526,7 @@ static void cmd649_reset(DeviceState *dev)
 
     cmd649_clear_irq_routes(s);
     for (channel = 0; channel < 2; channel++) {
-        ide_bus_reset(&ide->bus[channel]);
+        ide_bus_reset(&ide->bus[channel], IDE_RESET_HARDWARE);
     }
     cmd649_configure_defaults(s);
     cmd649_update_mappings(s);

@@ -1,6 +1,8 @@
 /* IA-32 exception, software-interrupt and intercept delivery. */
 
 #include "helper-compat.h"
+#include "accel/tcg/cpu-loop.h"
+#include "qemu/cutils.h"
 #include "accel/tcg/cpu-ldst.h"
 #include "accel/tcg/probe.h"
 #include "exec/cpu-common.h"
@@ -18,28 +20,29 @@
 #define IA32_MXCSR_PE (1U << 5)
 #define IA32_EXCP_STREAMING_SIMD 19
 
-G_NORETURN void helper_ia32_raise_exception(CPUIA64State *env, int vector);
-void helper_ia32_system_flag(CPUIA64State *env, target_ulong old_flags,
-                             uint32_t ident, target_ulong next_eip);
-void helper_ia32_code_fetch_check(CPUIA64State *env);
-void helper_ia32_segment_access(CPUIA64State *env, target_ulong linear,
-                                uint32_t seg, uint32_t size, uint32_t access);
-void helper_ia32_bound_access(CPUIA64State *env, target_ulong linear,
-                              uint32_t seg, uint32_t element_size);
-void helper_ia32_fxstate_access(CPUIA64State *env, target_ulong linear,
-                                uint32_t seg, uint32_t access);
-void helper_ia32_lock_check(CPUIA64State *env, target_ulong linear,
-                            uint32_t size);
-void helper_ia32_virtual_sti_check(CPUIA64State *env);
-void helper_ia32_virtual_popf(CPUIA64State *env, target_ulong value);
-void helper_ia32_taken_branch(CPUIA64State *env);
-G_NORETURN void helper_ia32_instruction_intercept(CPUIA64State *env,
-                                                  uint64_t iim, uint32_t code);
-void helper_ia32_complete_instruction(CPUIA64State *env, target_ulong next_eip);
-void helper_ia32_rep_iteration(CPUIA64State *env);
-void helper_ia32_check_disabled_fp(CPUIA64State *env, uint32_t fp_instruction);
-void helper_ia32_sse_exception_begin(CPUIA64State *env);
-void helper_ia32_sse_exception_end(CPUIA64State *env);
+G_NORETURN void HELPER(ia32_raise_exception)(CPUIA64State *env, int vector);
+void HELPER(ia32_system_flag)(CPUIA64State *env, target_ulong old_flags,
+                              uint32_t ident, target_ulong next_eip);
+void HELPER(ia32_code_fetch_check)(CPUIA64State *env);
+void HELPER(ia32_segment_access)(CPUIA64State *env, target_ulong linear,
+                                 uint32_t seg, uint32_t size, uint32_t access);
+void HELPER(ia32_bound_access)(CPUIA64State *env, target_ulong linear,
+                               uint32_t seg, uint32_t element_size);
+void HELPER(ia32_fxstate_access)(CPUIA64State *env, target_ulong linear,
+                                 uint32_t seg, uint32_t access);
+void HELPER(ia32_lock_check)(CPUIA64State *env, target_ulong linear,
+                             uint32_t size);
+void HELPER(ia32_virtual_sti_check)(CPUIA64State *env);
+void HELPER(ia32_virtual_popf)(CPUIA64State *env, target_ulong value);
+void HELPER(ia32_taken_branch)(CPUIA64State *env);
+G_NORETURN void HELPER(ia32_instruction_intercept)(CPUIA64State *env,
+                                                   uint64_t iim, uint32_t code);
+void HELPER(ia32_complete_instruction)(CPUIA64State *env,
+                                       target_ulong next_eip);
+void HELPER(ia32_rep_iteration)(CPUIA64State *env);
+void HELPER(ia32_check_disabled_fp)(CPUIA64State *env, uint32_t fp_instruction);
+void HELPER(ia32_sse_exception_begin)(CPUIA64State *env);
+void HELPER(ia32_sse_exception_end)(CPUIA64State *env);
 
 static G_NORETURN void ia32_raise_disabled_fp(CPUIA64State *env,
                                               uint64_t disabled)
@@ -299,7 +302,7 @@ void ia64_ia32_abort_sse_instruction(CPUIA64State *env)
     env->ia32_sse_instruction_active = false;
 }
 
-void helper_ia32_sse_exception_begin(CPUIA64State *env)
+void HELPER(ia32_sse_exception_begin)(CPUIA64State *env)
 {
     CPUX86State *xenv = &env->ia32;
     unsigned i;
@@ -324,7 +327,7 @@ void helper_ia32_sse_exception_begin(CPUIA64State *env)
     env->ia32_sse_instruction_active = true;
 }
 
-void helper_ia32_sse_exception_end(CPUIA64State *env)
+void HELPER(ia32_sse_exception_end)(CPUIA64State *env)
 {
     CPUX86State *xenv = &env->ia32;
     uint16_t flags;
@@ -438,7 +441,29 @@ G_NORETURN void raise_exception_err_ra(CPUX86State *xenv, int vector,
     ia32_raise_fault(xenv, vector, error_code, retaddr);
 }
 
-/* Used by INTO; INT n is generated through helper_raise_interrupt below. */
+G_NORETURN void HELPER(raise_gpf)(CPUX86State *xenv)
+{
+    raise_exception_err_ra(xenv, EXCP0D_GPF, 0, GETPC());
+}
+
+const char *x86_exception_name(int excp)
+{
+    static const char *const excp_names[] = {
+        [EXCP00_DIVZ] = "DIV#0",  [EXCP01_DB] = "DB",
+        [EXCP02_NMI] = "NMI",     [EXCP03_INT3] = "INT3",
+        [EXCP04_INTO] = "INTO",   [EXCP05_BOUND] = "BOUND",
+        [EXCP06_ILLOP] = "ILLOP", [EXCP07_PREX] = "PREX",
+        [EXCP08_DBLE] = "DBLE",   [EXCP09_XERR] = "XERR",
+        [EXCP0A_TSS] = "TSS",     [EXCP0B_NOSEG] = "NOSEG",
+        [EXCP0C_STACK] = "STACK", [EXCP0D_GPF] = "GPF",
+        [EXCP0E_PAGE] = "PAGE",   [EXCP10_COPR] = "COPR",
+        [EXCP11_ALGN] = "ALGN",   [EXCP12_MCHK] = "MCHK",
+    };
+
+    return STR_ARRAY_ELEM_OR_NULL(excp_names, excp) ?: "unknown";
+}
+
+/* Used by INTO; INT n is generated through HELPER(raise_interrupt) below. */
 G_NORETURN void raise_interrupt(CPUX86State *xenv, int vector,
                                 int next_eip_addend)
 {
@@ -453,8 +478,8 @@ G_NORETURN void raise_interrupt(CPUX86State *xenv, int vector,
                              fault_ip, next_ip, 0);
 }
 
-G_NORETURN void helper_raise_interrupt(CPUX86State *xenv, int vector,
-                                       int next_eip_addend)
+G_NORETURN void HELPER(raise_interrupt)(CPUX86State *xenv, int vector,
+                                        int next_eip_addend)
 {
     CPUIA64State *env = (CPUIA64State *)xenv;
     /*
@@ -476,7 +501,7 @@ G_NORETURN void helper_raise_interrupt(CPUX86State *xenv, int vector,
         vector, code, true, fault_ip, next_ip, 0);
 }
 
-G_NORETURN void helper_ia32_raise_exception(CPUIA64State *env, int vector)
+G_NORETURN void HELPER(ia32_raise_exception)(CPUIA64State *env, int vector)
 {
     uint64_t disabled = env->psr & IA64_PSR_DFH;
 
@@ -489,8 +514,8 @@ G_NORETURN void helper_ia32_raise_exception(CPUIA64State *env, int vector)
     ia32_raise_fault(&env->ia32, vector, 0, 0);
 }
 
-void helper_ia32_system_flag(CPUIA64State *env, target_ulong old_flags,
-                             uint32_t ident, target_ulong next_eip)
+void HELPER(ia32_system_flag)(CPUIA64State *env, target_ulong old_flags,
+                              uint32_t ident, target_ulong next_eip)
 {
     CPUX86State *xenv = &env->ia32;
     uint32_t old = old_flags;
@@ -605,7 +630,7 @@ void ia64_ia32_check_fetch_fault_priority(CPUIA64State *env, uint32_t linear,
     }
 }
 
-void helper_ia32_code_fetch_check(CPUIA64State *env)
+void HELPER(ia32_code_fetch_check)(CPUIA64State *env)
 {
     env->ia32_data_breakpoints = 0;
     ia64_ia32_check_fetch_fault_priority(env, env->ip, GETPC());
@@ -696,15 +721,15 @@ void ia64_ia32_check_segment_access(CPUX86State *xenv, uint32_t linear,
     ia64_ia32_check_block_alignment(xenv, linear, size, retaddr);
 }
 
-void helper_ia32_segment_access(CPUIA64State *env, target_ulong linear,
-                                uint32_t seg, uint32_t size, uint32_t access)
+void HELPER(ia32_segment_access)(CPUIA64State *env, target_ulong linear,
+                                 uint32_t seg, uint32_t size, uint32_t access)
 {
     ia64_ia32_check_segment_access(&env->ia32, linear, seg, size, access,
                                    GETPC());
 }
 
-void helper_ia32_bound_access(CPUIA64State *env, target_ulong linear,
-                              uint32_t seg, uint32_t element_size)
+void HELPER(ia32_bound_access)(CPUIA64State *env, target_ulong linear,
+                               uint32_t seg, uint32_t element_size)
 {
     uintptr_t retaddr = GETPC();
 
@@ -716,8 +741,8 @@ void helper_ia32_bound_access(CPUIA64State *env, target_ulong linear,
         IA64_IA32_SEG_ACCESS_READ, retaddr);
 }
 
-void helper_ia32_fxstate_access(CPUIA64State *env, target_ulong linear,
-                                uint32_t seg, uint32_t access)
+void HELPER(ia32_fxstate_access)(CPUIA64State *env, target_ulong linear,
+                                 uint32_t seg, uint32_t access)
 {
     uintptr_t retaddr = GETPC();
 
@@ -729,8 +754,8 @@ void helper_ia32_fxstate_access(CPUIA64State *env, target_ulong linear,
                                    retaddr);
 }
 
-void helper_ia32_lock_check(CPUIA64State *env, target_ulong linear,
-                            uint32_t size)
+void HELPER(ia32_lock_check)(CPUIA64State *env, target_ulong linear,
+                             uint32_t size)
 {
     CPUX86State *xenv = &env->ia32;
     uint32_t addr = linear;
@@ -767,7 +792,7 @@ void helper_ia32_lock_check(CPUIA64State *env, target_ulong linear,
     ia64_ia32_raise_intercept(xenv, IA64_IA32_INTERCEPT_LOCK, 0, GETPC());
 }
 
-void helper_ia32_virtual_sti_check(CPUIA64State *env)
+void HELPER(ia32_virtual_sti_check)(CPUIA64State *env)
 {
     CPUX86State *xenv = &env->ia32;
 
@@ -776,7 +801,7 @@ void helper_ia32_virtual_sti_check(CPUIA64State *env)
     }
 }
 
-void helper_ia32_virtual_popf(CPUIA64State *env, target_ulong value)
+void HELPER(ia32_virtual_popf)(CPUIA64State *env, target_ulong value)
 {
     CPUX86State *xenv = &env->ia32;
     uint32_t old = cpu_compute_eflags(xenv);
@@ -789,7 +814,7 @@ void helper_ia32_virtual_popf(CPUIA64State *env, target_ulong value)
     xenv->eflags = (xenv->eflags & ~VIF_MASK) | ((value & IF_MASK) << (19 - 9));
 }
 
-void helper_ia32_taken_branch(CPUIA64State *env)
+void HELPER(ia32_taken_branch)(CPUIA64State *env)
 {
     CPUX86State *xenv = &env->ia32;
     uint32_t eflags;
@@ -820,15 +845,15 @@ void helper_ia32_taken_branch(CPUIA64State *env)
                              target_ip, 0);
 }
 
-G_NORETURN void helper_ia32_instruction_intercept(CPUIA64State *env,
-                                                  uint64_t iim, uint32_t code)
+G_NORETURN void HELPER(ia32_instruction_intercept)(CPUIA64State *env,
+                                                   uint64_t iim, uint32_t code)
 {
     env->cr_iim = iim;
     ia64_ia32_raise_intercept(&env->ia32, IA64_IA32_INTERCEPT_INSTRUCTION, code,
                               0);
 }
 
-void helper_ia32_complete_instruction(CPUIA64State *env, target_ulong next_eip)
+void HELPER(ia32_complete_instruction)(CPUIA64State *env, target_ulong next_eip)
 {
     CPUX86State *xenv = &env->ia32;
     uint32_t eflags = cpu_compute_eflags(xenv);
@@ -849,7 +874,7 @@ void helper_ia32_complete_instruction(CPUIA64State *env, target_ulong next_eip)
     }
 }
 
-void helper_ia32_rep_iteration(CPUIA64State *env)
+void HELPER(ia32_rep_iteration)(CPUIA64State *env)
 {
     CPUX86State *xenv = &env->ia32;
     uint32_t eflags = cpu_compute_eflags(xenv);
@@ -868,7 +893,7 @@ void helper_ia32_rep_iteration(CPUIA64State *env)
                              true, ip, ip, 0);
 }
 
-void helper_ia32_check_disabled_fp(CPUIA64State *env, uint32_t fp_instruction)
+void HELPER(ia32_check_disabled_fp)(CPUIA64State *env, uint32_t fp_instruction)
 {
     uint64_t disabled = env->psr & IA64_PSR_DFH;
 
@@ -880,12 +905,12 @@ void helper_ia32_check_disabled_fp(CPUIA64State *env, uint32_t fp_instruction)
     }
 }
 
-G_NORETURN void helper_icebp(CPUX86State *xenv)
+G_NORETURN void HELPER(icebp)(CPUX86State *xenv)
 {
     ia64_ia32_raise_intercept(xenv, IA64_IA32_INTERCEPT_INSTRUCTION, 0, 0);
 }
 
-G_NORETURN void helper_single_step(CPUX86State *xenv)
+G_NORETURN void HELPER(single_step)(CPUX86State *xenv)
 {
     CPUIA64State *env = (CPUIA64State *)xenv;
     uint32_t next_ip = ia64_ia32_virtual_ip(env);
@@ -896,10 +921,10 @@ G_NORETURN void helper_single_step(CPUX86State *xenv)
                              true, fault_ip, next_ip, 0);
 }
 
-void helper_rechecking_single_step(CPUX86State *xenv)
+void HELPER(rechecking_single_step)(CPUX86State *xenv)
 {
     if (cpu_compute_eflags(xenv) & TF_MASK) {
-        helper_single_step(xenv);
+        HELPER(single_step)(xenv);
     }
 }
 

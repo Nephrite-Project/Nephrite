@@ -227,9 +227,25 @@ static G_GNUC_UNUSED void ia32_supervisor_stq(CPUX86State *xenv, vaddr addr,
     ia64_ia32_probe_access(IA32_ARCH_ENV(env), addr, size, type, \
                            IA32_MMU_IDX(env), ra)
 
-/* Only CPUState identity is used by paths shared with ordinary x86 helpers. */
-#define env_cpu(env) env_cpu(IA32_ARCH_ENV(env))
-#define env_archcpu(env) ((X86CPU *)env_archcpu(IA32_ARCH_ENV(env)))
+/*
+ * Only CPUState identity is used by paths shared with ordinary x86 helpers.
+ * env_cpu() and env_archcpu() are macros, so resolve them on the IA-64
+ * environment here before redefining them for the imported x86 sources.
+ */
+static inline CPUState *ia64_ia32_env_cpu(CPUIA64State *env)
+{
+    return env_cpu(env);
+}
+
+static inline IA64CPU *ia64_ia32_env_archcpu(CPUIA64State *env)
+{
+    return env_archcpu(env);
+}
+
+#undef env_cpu
+#undef env_archcpu
+#define env_cpu(env) ia64_ia32_env_cpu(IA32_ARCH_ENV(env))
+#define env_archcpu(env) ((X86CPU *)ia64_ia32_env_archcpu(IA32_ARCH_ENV(env)))
 #define X86_IA32_GATE_INTERCEPT(env, selector, e1, e2, ident, next, ra) \
     ia64_ia32_gate_intercept((env), (selector), (e1), (e2),            \
                              (ident), (next), (ra))

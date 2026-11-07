@@ -11,8 +11,9 @@
 #include "hw/input/hid.h"
 #include "ui/console.h"
 
-int qemu_input_key_value_to_scancode(const KeyValue *value, bool down,
-                                     int *codes)
+#include "ui/input.h"
+
+int qemu_input_linux_to_scancode(unsigned int lnx, bool down, int *codes)
 {
     g_assert_not_reached();
 }
@@ -33,7 +34,8 @@ void qemu_input_handler_unregister(QemuInputHandlerState *s)
     g_assert_not_reached();
 }
 
-void kbd_put_ledstate(int ledstate)
+void qemu_input_handler_set_leds_mask(QemuInputHandlerState *s,
+                                      uint32_t leds_mask)
 {
     g_assert_not_reached();
 }

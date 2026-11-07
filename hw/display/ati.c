@@ -129,7 +129,7 @@ static void ati_crtc_commit_offset(ATIVGAState *s)
         } else {
             ati_vga_set_offset(&s->vga, s->crtc_offset_active);
         }
-        graphic_hw_invalidate(s->vga.con);
+        qemu_console_hw_invalidate(s->vga.con);
     }
 }
 
@@ -351,7 +351,7 @@ static bool ati_cursor_define(ATIVGAState *s, const ATICursorParams *params)
                                                 s->regs.cur_color0),
                         xor_mask, 1, and_mask);
     }
-    dpy_cursor_define(s->vga.con, s->cursor);
+    qemu_console_set_cursor(s->vga.con, s->cursor);
     return true;
 }
 
@@ -359,7 +359,7 @@ static void ati_cursor_hide_host(ATIVGAState *s)
 {
     QEMUCursor *hidden = cursor_builtin_hidden();
 
-    dpy_cursor_define(s->vga.con, hidden);
+    qemu_console_set_cursor(s->vga.con, hidden);
     cursor_unref(hidden);
 }
 
@@ -378,7 +378,7 @@ static void ati_cursor_update_host_dirty(ATIVGAState *s, bool redefine,
         s->cursor_image_valid = false;
         if (s->cursor_host_visible) {
             ati_cursor_hide_host(s);
-            dpy_mouse_set(s->vga.con, 0, 0, false);
+            qemu_console_set_mouse(s->vga.con, 0, 0, false);
             s->cursor_host_visible = false;
         }
         return;
@@ -401,7 +401,7 @@ static void ati_cursor_update_host_dirty(ATIVGAState *s, bool redefine,
             s->cursor_image_valid = false;
             if (s->cursor_host_visible) {
                 ati_cursor_hide_host(s);
-                dpy_mouse_set(s->vga.con, 0, 0, false);
+                qemu_console_set_mouse(s->vga.con, 0, 0, false);
                 s->cursor_host_visible = false;
             }
             return;
@@ -418,7 +418,7 @@ static void ati_cursor_update_host_dirty(ATIVGAState *s, bool redefine,
     }
     if (!s->cursor_host_visible || s->cursor_host_x != params.x ||
         s->cursor_host_y != params.y) {
-        dpy_mouse_set(s->vga.con, params.x, params.y, true);
+        qemu_console_set_mouse(s->vga.con, params.x, params.y, true);
         s->cursor_host_visible = true;
         s->cursor_host_x = params.x;
         s->cursor_host_y = params.y;
@@ -438,7 +438,7 @@ static void ati_cursor_update_guest_mode(ATIVGAState *s)
     if (s->vga.force_shadow != enabled) {
         s->vga.force_shadow = enabled;
         s->vga.graphic_mode = -1;
-        graphic_hw_invalidate(s->vga.con);
+        qemu_console_hw_invalidate(s->vga.con);
     }
 }
 
@@ -1896,7 +1896,7 @@ void ati_mmio_write(ATIVGAState *s, hwaddr addr, uint64_t data,
             s->crtc_tile_line_active =
                 s->regs.crtc_offset_cntl & CRTC_TILE_LINE_MASK;
             ati_vga_set_offset(&s->vga, s->crtc_offset_active);
-            graphic_hw_invalidate(s->vga.con);
+            qemu_console_hw_invalidate(s->vga.con);
         }
         break;
     }
@@ -1917,7 +1917,7 @@ void ati_mmio_write(ATIVGAState *s, hwaddr addr, uint64_t data,
                 qemu_log_mask(LOG_UNIMP,
                               "ATI Rage128 tiled scanout is not implemented\n");
             }
-            graphic_hw_invalidate(s->vga.con);
+            qemu_console_hw_invalidate(s->vga.con);
         }
         /* Shared OFFSET_LOCK is writable; GUI_TRIG_OFFSET is read-only. */
         s->regs.crtc_offset = (s->regs.crtc_offset & ~CRTC_OFFSET_LOCK) |
@@ -1928,7 +1928,7 @@ void ati_mmio_write(ATIVGAState *s, hwaddr addr, uint64_t data,
                 !(s->regs.crtc_offset & (CRTC_OFFSET_LOCK |
                                         CRTC_OFFSET_GUI_TRIG_OFFSET))) {
                 s->crtc_tile_line_active = value & CRTC_TILE_LINE_MASK;
-                graphic_hw_invalidate(s->vga.con);
+                qemu_console_hw_invalidate(s->vga.con);
             } else {
                 s->regs.crtc_offset |= CRTC_OFFSET_GUI_TRIG_OFFSET;
             }
@@ -2571,7 +2571,7 @@ static int ati_vga_post_load(void *opaque, int version_id)
     }
     ati_vga_update_irq(s);
     ati_surface_update(s);
-    graphic_hw_invalidate(s->vga.con);
+    qemu_console_hw_invalidate(s->vga.con);
     return 0;
 }
 
@@ -2719,7 +2719,7 @@ static void ati_vga_realize(PCIDevice *dev, Error **errp)
     vga->vbe_keep_legacy_regs = true;
     vga_init(vga, OBJECT(s), pci_address_space(dev),
              pci_address_space_io(dev), true);
-    vga->con = graphic_console_init(DEVICE(s), 0, &ati_graphic_ops, s);
+    vga->con = qemu_graphic_console_create(DEVICE(s), 0, &ati_graphic_ops, s);
     if (s->cursor_guest_mode) {
         vga->cursor_invalidate = ati_cursor_invalidate;
         vga->cursor_draw_line = ati_cursor_draw_line;
@@ -2842,7 +2842,7 @@ static void ati_vga_reset(DeviceState *dev)
     s->cursor_host_y = 0;
     ati_cursor_hide_host(s);
     if (!s->cursor_guest_mode) {
-        dpy_mouse_set(s->vga.con, 0, 0, false);
+        qemu_console_set_mouse(s->vga.con, 0, 0, false);
     }
 
     memset(&s->host_data, 0, sizeof(s->host_data));
@@ -2852,7 +2852,7 @@ static void ati_vga_reset(DeviceState *dev)
     }
     ati_3d_reset(s);
     ati_cce_reset(s);
-    graphic_hw_invalidate(s->vga.con);
+    qemu_console_hw_invalidate(s->vga.con);
 }
 
 static void ati_vga_exit(PCIDevice *dev)
@@ -2861,7 +2861,7 @@ static void ati_vga_exit(PCIDevice *dev)
 
     timer_del(&s->vblank_timer);
     timer_del(&s->cce_timer);
-    graphic_console_close(s->vga.con);
+    qemu_graphic_console_close(s->vga.con);
     cursor_unref(s->cursor);
     s->cursor = NULL;
     g_clear_pointer(&s->blt_row_buffer, g_free);

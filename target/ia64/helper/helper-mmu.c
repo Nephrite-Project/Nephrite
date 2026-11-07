@@ -6,13 +6,13 @@
 #include "arch/arch.h"
 #include "trace.h"
 
-void helper_tlb_serialize(CPUIA64State *env, uint32_t include_data,
-                          uint32_t include_inst)
+void HELPER(tlb_serialize)(CPUIA64State *env, uint32_t include_data,
+                           uint32_t include_inst)
 {
     ia64_tlb_serialize(env, include_data, include_inst);
 }
 
-void helper_merced_dtlb1_touch(CPUIA64State *env, uint64_t va, uint32_t size)
+void HELPER(merced_dtlb1_touch)(CPUIA64State *env, uint64_t va, uint32_t size)
 {
     uint64_t end = va + size - 1U;
 
@@ -52,87 +52,87 @@ void helper_merced_dtlb1_touch(CPUIA64State *env, uint64_t va, uint32_t size)
     ia64_mmu_data_access(env, va, size, true);
 }
 
-void helper_fc(CPUIA64State *env, uint64_t addr,
-               uint32_t instruction_cache_coherent)
+void HELPER(fc)(CPUIA64State *env, uint64_t addr,
+                uint32_t instruction_cache_coherent)
 {
     ia64_mmu_fc(env, addr, instruction_cache_coherent);
 }
 
-void helper_itr_insert(CPUIA64State *env, uint64_t pte, uint64_t slot_reg,
-                       uint32_t is_data, uint64_t raw, uint32_t fault_slot)
+void HELPER(itr_insert)(CPUIA64State *env, uint64_t pte, uint64_t slot_reg,
+                        uint32_t is_data, uint64_t raw, uint32_t fault_slot)
 {
     ia64_mmu_itr_insert(env, pte, slot_reg, is_data, raw, fault_slot);
 }
 
-void helper_ptr_purge(CPUIA64State *env, uint64_t ifa, uint64_t size_reg,
-                      uint32_t is_data, uint64_t raw, uint32_t fault_slot)
+void HELPER(ptr_purge)(CPUIA64State *env, uint64_t ifa, uint64_t size_reg,
+                       uint32_t is_data, uint64_t raw, uint32_t fault_slot)
 {
     ia64_mmu_ptr_purge(env, ifa, size_reg, is_data, raw, fault_slot);
 }
 
-void helper_ptc_purge(CPUIA64State *env, uint64_t va, uint64_t size_reg,
-                      uint32_t mode, uint64_t raw, uint32_t fault_slot)
+void HELPER(ptc_purge)(CPUIA64State *env, uint64_t va, uint64_t size_reg,
+                       uint32_t mode, uint64_t raw, uint32_t fault_slot)
 {
     ia64_mmu_ptc_purge(env, va, size_reg, mode, raw, fault_slot);
 }
 
-uint64_t helper_tpa(CPUIA64State *env, uint64_t va)
+uint64_t HELPER(tpa)(CPUIA64State *env, uint64_t va)
 {
     return ia64_mmu_tpa(env, va);
 }
 
-uint64_t helper_probe(CPUIA64State *env, uint64_t va, uint32_t is_write,
-                      uint64_t access_level)
+uint64_t HELPER(probe)(CPUIA64State *env, uint64_t va, uint32_t is_write,
+                       uint64_t access_level)
 {
     return ia64_mmu_probe(env, va, is_write, access_level);
 }
 
-void helper_probe_fault(CPUIA64State *env, uint64_t va, uint32_t is_write,
-                        uint32_t is_rw, uint64_t access_level)
+void HELPER(probe_fault)(CPUIA64State *env, uint64_t va, uint32_t is_write,
+                         uint32_t is_rw, uint64_t access_level)
 {
     ia64_mmu_probe_fault(env, va, is_write, is_rw, access_level);
 }
 
-void helper_lfetch_fault(CPUIA64State *env, uint64_t va, uint64_t fault_info,
-                         uint32_t hint)
+void HELPER(lfetch_fault)(CPUIA64State *env, uint64_t va, uint64_t fault_info,
+                          uint32_t hint)
 {
     ia64_mmu_lfetch_fault(env, va, fault_info, hint);
 }
 
-void helper_data_debug(CPUIA64State *env, uint64_t va, uint32_t size,
-                       uint64_t isr_access, uint64_t fault_info)
+void HELPER(data_debug)(CPUIA64State *env, uint64_t va, uint32_t size,
+                        uint64_t isr_access, uint64_t fault_info)
 {
     ia64_mmu_check_data_debug(env, va, size, isr_access, ia64_psr_cpl(env->psr),
                               false, fault_info & ~3ULL, fault_info & 3);
 }
 
-void helper_instruction_debug(CPUIA64State *env, uint64_t address,
-                              uint32_t slot)
+void HELPER(instruction_debug)(CPUIA64State *env, uint64_t address,
+                               uint32_t slot)
 {
     ia64_check_instruction_debug(env, address, slot);
 }
 
-void helper_check_semaphore_access(CPUIA64State *env, uint64_t va)
+void HELPER(check_semaphore_access)(CPUIA64State *env, uint64_t va)
 {
     ia64_mmu_check_semaphore_access(env, va);
 }
 
-void helper_check_montecito_16byte_access(CPUIA64State *env, uint64_t va,
-                                          uint32_t is_write)
+void HELPER(check_montecito_16byte_access)(CPUIA64State *env, uint64_t va,
+                                           uint32_t is_write)
 {
     ia64_mmu_check_montecito_16byte_access(env, va, is_write);
 }
 
-void helper_check_alignment(CPUIA64State *env, uint64_t va,
-                            uint32_t alignment_info, uint64_t isr_access,
-                            uint64_t fault_info)
+void HELPER(check_alignment)(CPUIA64State *env, uint64_t va,
+                             uint32_t alignment_info, uint64_t isr_access,
+                             uint64_t fault_info)
 {
     ia64_mmu_check_alignment(env, va, alignment_info, isr_access, fault_info);
 }
 
-uint64_t helper_speculative_probe(CPUIA64State *env, uint64_t va,
-                                  uint32_t is_write, uint32_t is_ifetch,
-                                  uint32_t debug_size, uint32_t alignment_info)
+uint64_t HELPER(speculative_probe)(CPUIA64State *env, uint64_t va,
+                                   uint32_t is_write, uint32_t is_ifetch,
+                                   uint32_t debug_size, uint32_t alignment_info)
 {
     uint64_t result = ia64_mmu_speculative_probe(env, va, is_write, is_ifetch,
                                                  debug_size, alignment_info);
@@ -145,8 +145,8 @@ uint64_t helper_speculative_probe(CPUIA64State *env, uint64_t va,
     return result;
 }
 
-uint64_t helper_speculative_int_probe(CPUIA64State *env, uint64_t va,
-                                      uint32_t size)
+uint64_t HELPER(speculative_int_probe)(CPUIA64State *env, uint64_t va,
+                                       uint32_t size)
 {
     uint64_t result = ia64_mmu_speculative_int_probe(env, va, size);
     if (!result) {
@@ -156,8 +156,8 @@ uint64_t helper_speculative_int_probe(CPUIA64State *env, uint64_t va,
     return result;
 }
 
-Int128 helper_speculative_int_probe_pa(CPUIA64State *env, uint64_t va,
-                                       uint32_t size)
+Int128 HELPER(speculative_int_probe_pa)(CPUIA64State *env, uint64_t va,
+                                        uint32_t size)
 {
     uint64_t pa;
     uint64_t result = ia64_mmu_speculative_int_probe_pa(env, va, size, &pa);
@@ -169,9 +169,10 @@ Int128 helper_speculative_int_probe_pa(CPUIA64State *env, uint64_t va,
     return int128_make128(result, pa);
 }
 
-Int128 helper_speculative_probe_pa(CPUIA64State *env, uint64_t va,
-                                   uint32_t is_write, uint32_t is_ifetch,
-                                   uint32_t debug_size, uint32_t alignment_info)
+Int128 HELPER(speculative_probe_pa)(CPUIA64State *env, uint64_t va,
+                                    uint32_t is_write, uint32_t is_ifetch,
+                                    uint32_t debug_size,
+                                    uint32_t alignment_info)
 {
     uint64_t pa;
     uint64_t result = ia64_mmu_speculative_probe_pa(
@@ -185,28 +186,28 @@ Int128 helper_speculative_probe_pa(CPUIA64State *env, uint64_t va,
     return int128_make128(result, pa);
 }
 
-uint64_t helper_advanced_load_allowed(CPUIA64State *env, uint64_t va)
+uint64_t HELPER(advanced_load_allowed)(CPUIA64State *env, uint64_t va)
 {
     return ia64_mmu_advanced_load_allowed(env, va);
 }
 
-uint64_t helper_tak(CPUIA64State *env, uint64_t va)
+uint64_t HELPER(tak)(CPUIA64State *env, uint64_t va)
 {
     return ia64_mmu_tak(env, va);
 }
 
-uint64_t helper_thash(CPUIA64State *env, uint64_t va)
+uint64_t HELPER(thash)(CPUIA64State *env, uint64_t va)
 {
     return ia64_mmu_thash(env, va);
 }
 
-uint64_t helper_ttag(CPUIA64State *env, uint64_t va)
+uint64_t HELPER(ttag)(CPUIA64State *env, uint64_t va)
 {
     return ia64_mmu_ttag(env, va);
 }
 
-void helper_itc_insert(CPUIA64State *env, uint64_t pte, uint32_t is_data,
-                       uint64_t raw, uint32_t fault_slot)
+void HELPER(itc_insert)(CPUIA64State *env, uint64_t pte, uint32_t is_data,
+                        uint64_t raw, uint32_t fault_slot)
 {
     ia64_mmu_itc_insert(env, pte, is_data, raw, fault_slot);
 }

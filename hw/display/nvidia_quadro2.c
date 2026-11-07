@@ -804,13 +804,13 @@ static void nv15_cursor_update_host_dirty(NVIDIAQuadro2State *s,
         if (s->vga.force_shadow != enabled) {
             s->vga.force_shadow = enabled;
             s->vga.graphic_mode = -1;
-            graphic_hw_invalidate(s->vga.con);
+            qemu_console_hw_invalidate(s->vga.con);
         }
         return;
     }
     if (!nv15_cursor_get_params(s, &params) || !params.enabled) {
         if (s->cursor_host_visible) {
-            dpy_mouse_set(s->vga.con, 0, 0, false);
+            qemu_console_set_mouse(s->vga.con, 0, 0, false);
             s->cursor_host_visible = false;
         }
         return;
@@ -847,12 +847,12 @@ static void nv15_cursor_update_host_dirty(NVIDIAQuadro2State *s,
         s->cursor_image_config = params.config;
         s->cursor_image_size = image_size;
         s->cursor_image_valid = true;
-        dpy_cursor_define(s->vga.con, s->cursor);
+        qemu_console_set_cursor(s->vga.con, s->cursor);
     }
 
     if (!s->cursor_host_visible || s->cursor_host_x != params.x ||
         s->cursor_host_y != params.y) {
-        dpy_mouse_set(s->vga.con, params.x, params.y, true);
+        qemu_console_set_mouse(s->vga.con, params.x, params.y, true);
         s->cursor_host_visible = true;
         s->cursor_host_x = params.x;
         s->cursor_host_y = params.y;
@@ -991,7 +991,7 @@ static void nv15_graphic_damage(NVIDIAQuadro2State *s)
 {
     if (nv15_get_bpp(&s->vga) < 8 ||
         ((s->vga.gr[VGA_GFX_MODE] >> 5) & 3) < 2) {
-        graphic_hw_invalidate(s->vga.con);
+        qemu_console_hw_invalidate(s->vga.con);
     }
 }
 
@@ -1465,7 +1465,7 @@ static void nv15_vga_ioport_write(void *opaque, uint32_t addr, uint32_t value)
             index == 0x28 || index == 0x2d || index == 0x41 ||
             index == 0x42) {
             s->vga.graphic_mode = -1;
-            graphic_hw_invalidate(s->vga.con);
+            qemu_console_hw_invalidate(s->vga.con);
         }
     }
 }
@@ -5611,7 +5611,7 @@ static void nv15_reset_engine(NVIDIAQuadro2State *s, uint32_t disabled)
         s->pfb[(NV15_PFB_CFG1 - NV15_PFB_BASE) >> 2] = 0x15;
         s->pfb[(NV15_PFB_FIFO_DATA - NV15_PFB_BASE) >> 2] =
             s->vga.vram_size_mb << 20;
-        graphic_hw_invalidate(s->vga.con);
+        qemu_console_hw_invalidate(s->vga.con);
     }
     if (disabled & NV15_PMC_ENABLE_PCRTC) {
         memset(s->pcrtc, 0, sizeof(s->pcrtc));
@@ -5643,7 +5643,7 @@ static void nv15_mmio_write_word(NVIDIAQuadro2State *s, hwaddr addr,
             *shadow = ((*shadow & ~mask) | (value & mask)) & masks[word];
             if (*shadow != old) {
                 s->tiles_valid = false;
-                graphic_hw_invalidate(s->vga.con);
+                qemu_console_hw_invalidate(s->vga.con);
             }
         }
         return;
@@ -5777,13 +5777,13 @@ static void nv15_mmio_write_word(NVIDIAQuadro2State *s, hwaddr addr,
         if ((*shadow & ~UINT32_C(3)) < s->vga.vram_size &&
             s->vga.vbe_start_addr != (*shadow >> 2)) {
             s->vga.vbe_start_addr = (*shadow & ~UINT32_C(3)) >> 2;
-            graphic_hw_invalidate(s->vga.con);
+            qemu_console_hw_invalidate(s->vga.con);
         }
         break;
     case NV15_PFB_CFG0:
         if (*shadow != old) {
             s->tiles_valid = false;
-            graphic_hw_invalidate(s->vga.con);
+            qemu_console_hw_invalidate(s->vga.con);
         }
         break;
     case NV15_PCRTC_CURSOR_CONFIG:
@@ -6112,7 +6112,7 @@ static int nv15_post_load(void *opaque, int version_id)
     s->cursor_image_valid = false;
     memset(&s->guest_cursor, 0, sizeof(s->guest_cursor));
     nv15_cursor_update_host(s);
-    graphic_hw_invalidate(s->vga.con);
+    qemu_console_hw_invalidate(s->vga.con);
     if (s->fifo_pending_channels) {
         qemu_bh_schedule(s->fifo_bh);
     }
@@ -6260,7 +6260,7 @@ static void nv15_reset(DeviceState *dev)
     s->cursor_image_valid = false;
     memset(&s->guest_cursor, 0, sizeof(s->guest_cursor));
     if (!s->cursor_guest_mode) {
-        dpy_mouse_set(s->vga.con, 0, 0, false);
+        qemu_console_set_mouse(s->vga.con, 0, 0, false);
         s->cursor_host_visible = false;
     }
     nv15_update_irq(s);
@@ -6319,7 +6319,7 @@ static void nv15_realize(PCIDevice *dev, Error **errp)
     portio_list_add(&s->vga_port_list, pci_address_space_io(dev), 0x3b0);
     s->fifo_bh = qemu_bh_new_guarded(nv15_fifo_resume, s,
                                      &DEVICE(s)->mem_reentrancy_guard);
-    vga->con = graphic_console_init(DEVICE(s), 0, &nv15_graphic_ops, s);
+    vga->con = qemu_graphic_console_create(DEVICE(s), 0, &nv15_graphic_ops, s);
     if (s->cursor_guest_mode) {
         vga->cursor_invalidate = nv15_cursor_invalidate;
         vga->cursor_draw_line = nv15_cursor_draw_line;
@@ -6359,7 +6359,7 @@ static void nv15_exit(PCIDevice *dev)
 
     timer_del(&s->vblank_timer);
     timer_del(&s->ptimer_alarm_timer);
-    graphic_console_close(s->vga.con);
+    qemu_graphic_console_close(s->vga.con);
     cursor_unref(s->cursor);
     s->cursor = NULL;
 }

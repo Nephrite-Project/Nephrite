@@ -26,6 +26,7 @@
  * private x86 view instead; generated TCG accesses still use tcg_env and
  * work because that view is the first member of CPUIA64State.
  */
+#undef cpu_env
 #define cpu_env(cpu) (&IA64_CPU(cpu)->env.ia32)
 #define X86_TRANSLATOR_ENV(env) ((CPUIA64State *)(env))
 

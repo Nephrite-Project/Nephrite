@@ -11,9 +11,9 @@
 #include "arch/system.h"
 #include "ia32/ia32.h"
 
-void helper_ia32_rsm(CPUIA64State *env);
-void helper_ia32_rdtsc(CPUIA64State *env);
-void helper_ia32_rdpmc(CPUIA64State *env);
+void HELPER(ia32_rsm)(CPUIA64State *env);
+void HELPER(ia32_rdtsc)(CPUIA64State *env);
+void HELPER(ia32_rdpmc)(CPUIA64State *env);
 
 /* A macro, so that GETPC() is the helper's own return into translated code. */
 #define ia32_instruction_intercept(xenv)                              \
@@ -153,37 +153,37 @@ static void ia32_io_write(CPUX86State *xenv, uint32_t port, uint32_t value,
     }
 }
 
-void helper_outb(CPUX86State *xenv, uint32_t port, uint32_t value)
+void HELPER(outb)(CPUX86State *xenv, uint32_t port, uint32_t value)
 {
     ia32_io_write(xenv, port, value, 1, GETPC());
 }
 
-target_ulong helper_inb(CPUX86State *xenv, uint32_t port)
+target_ulong HELPER(inb)(CPUX86State *xenv, uint32_t port)
 {
     return ia32_io_read(xenv, port, 1, GETPC());
 }
 
-void helper_outw(CPUX86State *xenv, uint32_t port, uint32_t value)
+void HELPER(outw)(CPUX86State *xenv, uint32_t port, uint32_t value)
 {
     ia32_io_write(xenv, port, value, 2, GETPC());
 }
 
-target_ulong helper_inw(CPUX86State *xenv, uint32_t port)
+target_ulong HELPER(inw)(CPUX86State *xenv, uint32_t port)
 {
     return ia32_io_read(xenv, port, 2, GETPC());
 }
 
-void helper_outl(CPUX86State *xenv, uint32_t port, uint32_t value)
+void HELPER(outl)(CPUX86State *xenv, uint32_t port, uint32_t value)
 {
     ia32_io_write(xenv, port, value, 4, GETPC());
 }
 
-target_ulong helper_inl(CPUX86State *xenv, uint32_t port)
+target_ulong HELPER(inl)(CPUX86State *xenv, uint32_t port)
 {
     return ia32_io_read(xenv, port, 4, GETPC());
 }
 
-void helper_check_io(CPUX86State *xenv, uint32_t port, uint32_t size)
+void HELPER(check_io)(CPUX86State *xenv, uint32_t port, uint32_t size)
 {
     CPUIA64State *env = (CPUIA64State *)xenv;
     uintptr_t retaddr = GETPC();
@@ -212,7 +212,7 @@ void helper_check_io(CPUX86State *xenv, uint32_t port, uint32_t size)
     }
 }
 
-void helper_ia32_rdtsc(CPUIA64State *env)
+void HELPER(ia32_rdtsc)(CPUIA64State *env)
 {
     CPUX86State *xenv = &env->ia32;
     uint64_t value;
@@ -228,7 +228,7 @@ void helper_ia32_rdtsc(CPUIA64State *env)
     xenv->regs[R_EDX] = value >> 32;
 }
 
-void helper_ia32_rdpmc(CPUIA64State *env)
+void HELPER(ia32_rdpmc)(CPUIA64State *env)
 {
     CPUX86State *xenv = &env->ia32;
     uint32_t counter = xenv->regs[R_ECX];
@@ -248,138 +248,140 @@ void helper_ia32_rdpmc(CPUIA64State *env)
     xenv->regs[R_EDX] = value >> 32;
 }
 
-void helper_bpt_io(CPUX86State *xenv, uint32_t port, uint32_t size,
-                   target_ulong next_eip)
+void HELPER(bpt_io)(CPUX86State *xenv, uint32_t port, uint32_t size,
+                    target_ulong next_eip)
 {
 }
 
-void helper_set_dr(CPUX86State *xenv, int reg, target_ulong value)
-{
-    ia32_instruction_intercept(xenv);
-}
-
-target_ulong helper_get_dr(CPUX86State *xenv, int reg)
+void HELPER(set_dr)(CPUX86State *xenv, int reg, target_ulong value)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_syscall(CPUX86State *xenv, int next_eip_addend)
+target_ulong HELPER(get_dr)(CPUX86State *xenv, int reg)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_ia32_rsm(CPUIA64State *env)
+void HELPER(syscall)(CPUX86State *xenv, int next_eip_addend)
+{
+    ia32_instruction_intercept(xenv);
+}
+
+void HELPER(ia32_rsm)(CPUIA64State *env)
 {
     ia32_instruction_intercept(&env->ia32);
 }
 
-void helper_rdmsr(CPUX86State *xenv)
+void HELPER(rdmsr)(CPUX86State *xenv)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_wrmsr(CPUX86State *xenv)
+void HELPER(wrmsr)(CPUX86State *xenv)
 {
     ia32_instruction_intercept(xenv);
 }
 
-target_ulong helper_read_cr8(CPUX86State *xenv)
+target_ulong HELPER(read_cr8)(CPUX86State *xenv)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_write_crN(CPUX86State *xenv, int reg, target_ulong value)
+void HELPER(write_crN)(CPUX86State *xenv, int reg, target_ulong value)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_svm_check_intercept(CPUX86State *xenv, uint32_t type)
+void HELPER(svm_check_intercept)(CPUX86State *xenv, uint32_t type)
 {
 }
 
-void helper_svm_check_io(CPUX86State *xenv, uint32_t port, uint32_t param,
-                         uint32_t next_eip_addend)
+void HELPER(svm_check_io)(CPUX86State *xenv, uint32_t port, uint32_t param,
+                          uint32_t next_eip_addend)
 {
 }
 
-void helper_vmrun(CPUX86State *xenv, int aflag, int next_eip_addend)
-{
-    ia32_instruction_intercept(xenv);
-}
-
-void helper_vmmcall(CPUX86State *xenv)
+void HELPER(vmrun)(CPUX86State *xenv, int aflag, int next_eip_addend)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_vmload(CPUX86State *xenv, int aflag)
+void HELPER(vmmcall)(CPUX86State *xenv)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_vmsave(CPUX86State *xenv, int aflag)
+void HELPER(vmload)(CPUX86State *xenv, int aflag)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_stgi(CPUX86State *xenv)
+void HELPER(vmsave)(CPUX86State *xenv, int aflag)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_clgi(CPUX86State *xenv)
+void HELPER(stgi)(CPUX86State *xenv)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_flush_page(CPUX86State *xenv, target_ulong addr)
+void HELPER(clgi)(CPUX86State *xenv)
 {
     ia32_instruction_intercept(xenv);
 }
 
-G_NORETURN void helper_hlt(CPUX86State *xenv)
+void HELPER(flush_page)(CPUX86State *xenv, target_ulong addr)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_monitor(CPUX86State *xenv, target_ulong addr)
+G_NORETURN void HELPER(hlt)(CPUX86State *xenv)
 {
     ia32_instruction_intercept(xenv);
 }
 
-G_NORETURN void helper_mwait(CPUX86State *xenv, int next_eip_addend)
+void HELPER(monitor)(CPUX86State *xenv, target_ulong addr)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_bndck(CPUX86State *xenv, uint32_t op)
+G_NORETURN void HELPER(mwait)(CPUX86State *xenv, int next_eip_addend)
 {
     ia32_instruction_intercept(xenv);
 }
 
-uint64_t helper_bndldx32(CPUX86State *xenv, target_ulong base, target_ulong ptr)
+void HELPER(bndck)(CPUX86State *xenv, uint32_t op)
 {
     ia32_instruction_intercept(xenv);
 }
 
-uint64_t helper_bndldx64(CPUX86State *xenv, target_ulong base, target_ulong ptr)
+uint64_t HELPER(bndldx32)(CPUX86State *xenv, target_ulong base,
+                          target_ulong ptr)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_bndstx32(CPUX86State *xenv, target_ulong base, target_ulong ptr,
-                     uint64_t lb, uint64_t ub)
+uint64_t HELPER(bndldx64)(CPUX86State *xenv, target_ulong base,
+                          target_ulong ptr)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_bndstx64(CPUX86State *xenv, target_ulong base, target_ulong ptr,
-                     uint64_t lb, uint64_t ub)
+void HELPER(bndstx32)(CPUX86State *xenv, target_ulong base, target_ulong ptr,
+                      uint64_t lb, uint64_t ub)
 {
     ia32_instruction_intercept(xenv);
 }
 
-void helper_bnd_jmp(CPUX86State *xenv)
+void HELPER(bndstx64)(CPUX86State *xenv, target_ulong base, target_ulong ptr,
+                      uint64_t lb, uint64_t ub)
+{
+    ia32_instruction_intercept(xenv);
+}
+
+void HELPER(bnd_jmp)(CPUX86State *xenv)
 {
     ia32_instruction_intercept(xenv);
 }
@@ -398,6 +400,11 @@ void cpu_sync_bndcs_hflags(CPUX86State *xenv)
 void cpu_sync_avx_hflag(CPUX86State *xenv)
 {
     xenv->hflags &= ~HF_AVX_EN_MASK;
+}
+
+void cpu_sync_apx_hflag(CPUX86State *xenv)
+{
+    xenv->hflags &= ~HF_APX_EN_MASK;
 }
 
 void cpu_x86_update_cr3(CPUX86State *xenv, target_ulong value)

@@ -5,6 +5,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "system/physmem.h"
 #include "qemu-version.h"
 #include "qemu-build-commit.h"
 
@@ -251,8 +252,9 @@ void ia64_machine_firmware_init(Object *obj, IA64MachineFirmware *fw)
     fw->entry = fw->base;
     fw->global_pointer = fw->base;
     fw->pal_entry = fw->base + 0x60;
-    object_property_add(obj, "firmware-base", "str", ia64_firmware_base_get,
-                        ia64_firmware_base_set, NULL, fw);
+    object_property_add(obj, "firmware-base", "str", NULL,
+                        ia64_firmware_base_get, ia64_firmware_base_set, NULL,
+                        fw);
     object_property_set_description(
         obj, "firmware-base",
         "Firmware RAM address (default 0x100000), or auto for upper low RAM");
@@ -421,8 +423,7 @@ static void ia64_machine_firmware_done(Notifier *notifier, void *data)
 
     /* A valid PE32+ plabel replaces the configured flat-image entry point. */
     image = g_malloc(context->firmware_size);
-    cpu_physical_memory_read(context->firmware_base, image,
-                             context->firmware_size);
+    physical_memory_read(context->firmware_base, image, context->firmware_size);
     if (!ia64_loader_parse_pe_plabel(image, context->firmware_size,
                                      &entrypoint)) {
         return;

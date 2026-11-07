@@ -443,6 +443,12 @@ qemu_irq *i8259_init_pair(ISABus *bus, qemu_irq parent_irq_in,
     return irq_set;
 }
 
+I8259CommonState *i8259_pic_get_chip(I8259PICState *s, unsigned int index)
+{
+    assert(index < ARRAY_SIZE(s->i8259));
+    return I8259_COMMON(&s->i8259[index]);
+}
+
 qemu_irq *i8259_init(ISABus *bus, qemu_irq parent_irq_in)
 {
     qemu_irq *irq_set;

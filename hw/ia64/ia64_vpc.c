@@ -5,6 +5,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "system/physmem.h"
 
 #include CONFIG_DEVICES
 
@@ -1724,7 +1725,7 @@ static void ia64_vpc_install_int10(IA64VpcMachineState *s)
         checksum += rom[i];
     }
     rom[sizeof(rom) - 1] = -checksum;
-    cpu_physical_memory_write(IA64_INT10_ROM_BASE, rom, sizeof(rom));
+    physical_memory_write(IA64_INT10_ROM_BASE, rom, sizeof(rom));
 
     /*
      * Keep the interrupt entry inside its option ROM, following the
@@ -1733,7 +1734,7 @@ static void ia64_vpc_install_int10(IA64VpcMachineState *s)
      */
     stw_le_p(vector, IA64_INT10_ROM_HANDLER_OFFSET);
     stw_le_p(vector + 2, IA64_INT10_ROM_BASE >> 4);
-    cpu_physical_memory_write(IA64_INT10_VECTOR_ADDR, vector, sizeof(vector));
+    physical_memory_write(IA64_INT10_VECTOR_ADDR, vector, sizeof(vector));
 }
 
 static void ia64_vpc_reset_int10(IA64VpcMachineState *s)
@@ -2529,7 +2530,7 @@ static void ia64_vpc_write_firmware_handoff(IA64VpcMachineState *s)
             .Version = cpu_to_le64(IA64_VTD_HANDOFF_VERSION),
             .Vtbar = cpu_to_le64(ia64_vpc_vtbar(s)),
         };
-        cpu_physical_memory_write(IA64_VTD_HANDOFF_ADDR, &vtd, sizeof(vtd));
+        physical_memory_write(IA64_VTD_HANDOFF_ADDR, &vtd, sizeof(vtd));
     }
     handoff.Magic = cpu_to_le64(IA64_FW_HANDOFF_MAGIC);
     handoff.Version = cpu_to_le64(s->pci_intx_lines == IA64_PCI_INTX_LINES
@@ -2551,17 +2552,16 @@ static void ia64_vpc_write_firmware_handoff(IA64VpcMachineState *s)
     handoff.RasBase = cpu_to_le64(IA64_RAS_HUB_DEFAULT_BASE);
     handoff.RasSize = cpu_to_le64(IA64_RAS_HUB_SIZE);
     handoff.PciIntxLines = cpu_to_le64(s->pci_intx_lines);
-    cpu_physical_memory_write(IA64_FW_HANDOFF_ADDR, &handoff,
-                              s->pci_intx_lines == IA64_PCI_INTX_LINES
-                                  ? offsetof(IA64VpcHandoff, PciIntxLines)
-                                  : sizeof(handoff));
+    physical_memory_write(IA64_FW_HANDOFF_ADDR, &handoff,
+                          s->pci_intx_lines == IA64_PCI_INTX_LINES
+                              ? offsetof(IA64VpcHandoff, PciIntxLines)
+                              : sizeof(handoff));
 
     compat.Magic = cpu_to_le64(IA64_FW_COMPAT_HANDOFF_MAGIC);
     compat.Version = cpu_to_le64(IA64_FW_COMPAT_HANDOFF_VERSION);
     compat.Size = cpu_to_le64(sizeof(compat));
     compat.Flags = cpu_to_le64(ivmc->firmware_compat_flags);
-    cpu_physical_memory_write(IA64_FW_COMPAT_HANDOFF_ADDR, &compat,
-                              sizeof(compat));
+    physical_memory_write(IA64_FW_COMPAT_HANDOFF_ADDR, &compat, sizeof(compat));
 }
 
 static void ia64_vpc_configure_pci_irq(IA64VpcMachineState *s,
@@ -3270,7 +3270,7 @@ static bool ia64_vpc_build(MachineState *machine, Error **errp)
         hwaddr offset;
 
         for (offset = 0; offset < IA64_IVT_SIZE; offset += 16) {
-            cpu_physical_memory_write(IA64_IVT_BASE + offset, break_bundle, 16);
+            physical_memory_write(IA64_IVT_BASE + offset, break_bundle, 16);
         }
     }
 
@@ -3525,8 +3525,8 @@ static void ia64_vpc_set_pci_intx_lines(Object *obj, Visitor *v,
     s->pci_intx_lines = lines;
 }
 
-static HotplugHandler *ia64_vpc_get_hotplug_handler(MachineState *machine,
-                                                    DeviceState *dev)
+static const HotplugHandler *ia64_vpc_get_hotplug_handler(MachineState *machine,
+                                                          DeviceState *dev)
 {
     if (object_dynamic_cast(OBJECT(dev), TYPE_VIRTIO_IOMMU_PCI)) {
         return HOTPLUG_HANDLER(machine);
@@ -3534,8 +3534,8 @@ static HotplugHandler *ia64_vpc_get_hotplug_handler(MachineState *machine,
     return NULL;
 }
 
-static void ia64_vpc_device_pre_plug(HotplugHandler *handler, DeviceState *dev,
-                                     Error **errp)
+static void ia64_vpc_device_pre_plug(const HotplugHandler *handler,
+                                     DeviceState *dev, Error **errp)
 {
     IA64VpcMachineState *s = IA64_VPC_MACHINE(handler);
     g_autofree char *region = NULL;
@@ -3556,8 +3556,8 @@ static void ia64_vpc_device_pre_plug(HotplugHandler *handler, DeviceState *dev,
     qdev_prop_set_array(dev, "reserved-regions", reserved_regions);
 }
 
-static void ia64_vpc_device_unplug(HotplugHandler *handler, DeviceState *dev,
-                                   Error **errp)
+static void ia64_vpc_device_unplug(const HotplugHandler *handler,
+                                   DeviceState *dev, Error **errp)
 {
     /* Its PCI IOMMU ops and the endpoints' address spaces live until exit. */
     error_setg(errp, "IA-64 vpc does not support unplugging virtio-iommu-pci");
@@ -3601,7 +3601,7 @@ static void ia64_vpc_machine_class_init(ObjectClass *oc, const void *data)
     mc->no_cdrom = 1;
     ivmc->default_i8042 = true;
 
-    object_class_property_add(oc, "pci-intx-lines", "uint32",
+    object_class_property_add(oc, "pci-intx-lines", "uint32", NULL,
                               ia64_vpc_get_pci_intx_lines,
                               ia64_vpc_set_pci_intx_lines, NULL, NULL);
     object_class_property_set_description(

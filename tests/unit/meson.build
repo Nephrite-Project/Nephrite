@@ -279,6 +279,8 @@ if multi_target_objects != []
                   link_depends: [block_syms, qemu_syms],
                   link_args: multi_target_link_args),
        suite: ['unit'])
+endif
+
 if 'ia64-softmmu' in target_dirs
   ia64_decoder_test = executable(
     'test-ia64-decoder',

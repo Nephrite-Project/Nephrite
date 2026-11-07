@@ -163,11 +163,10 @@ static void pic_write(MemoryRegion *mr, hwaddr addr, uint8_t value)
     mr->ops->write(mr->opaque, addr, value, 1);
 }
 
-static void program_pic_pair(PICCommonState *master, uint8_t slave_base)
+static void program_pic_pair(I8259PICState *pic, uint8_t slave_base)
 {
-    PICCommonState *slave = master->cascade_slave;
-
-    g_assert_nonnull(slave);
+    I8259CommonState *master = i8259_pic_get_chip(pic, 0);
+    I8259CommonState *slave = i8259_pic_get_chip(pic, 1);
 
     pic_write(&master->base_io, 0, 0x11);
     pic_write(&master->base_io, 1, 0x20);
@@ -199,8 +198,8 @@ static void test_multiple_isa_and_i8259_instances(void)
     DeviceState *extra_owner;
     ISABus *default_bus;
     ISABus *extra_bus;
-    PICCommonState *default_master;
-    PICCommonState *extra_master = NULL;
+    I8259PICState *default_master;
+    I8259PICState *extra_master = NULL;
     TestISADevice *extra_dev;
     PortioList default_portio = { 0 };
     qemu_irq *default_irqs;
@@ -216,6 +215,11 @@ static void test_multiple_isa_and_i8259_instances(void)
 
     default_owner = qdev_new(TYPE_TEST_ISA_OWNER);
     extra_owner = qdev_new(TYPE_TEST_ISA_OWNER);
+    /* i8259_init_pair() links its bus by QOM path. */
+    object_property_add_child(object_get_root(), "default-isa-owner",
+                              OBJECT(default_owner));
+    object_property_add_child(object_get_root(), "extra-isa-owner",
+                              OBJECT(extra_owner));
     extra_bus = isa_bus_new_non_default(extra_owner, &extra_mem, &extra_io);
     g_assert_true(extra_bus->address_space == &extra_mem);
     g_assert_true(extra_bus->address_space_io == &extra_io);
@@ -250,13 +254,17 @@ static void test_multiple_isa_and_i8259_instances(void)
     g_assert_nonnull(extra_master);
     g_assert_true(default_master != extra_master);
     g_assert_true(isa_pic == default_master);
-    g_assert_true(default_master->cascade_slave != extra_master->cascade_slave);
+    g_assert_true(i8259_pic_get_chip(default_master, 1) !=
+                  i8259_pic_get_chip(extra_master, 1));
 
-    g_assert_true(default_master->base_io.container == &default_io);
-    g_assert_true(default_master->cascade_slave->base_io.container ==
+    g_assert_true(i8259_pic_get_chip(default_master, 0)->base_io.container ==
                   &default_io);
-    g_assert_true(extra_master->base_io.container == &extra_io);
-    g_assert_true(extra_master->cascade_slave->base_io.container == &extra_io);
+    g_assert_true(i8259_pic_get_chip(default_master, 1)->base_io.container ==
+                  &default_io);
+    g_assert_true(i8259_pic_get_chip(extra_master, 0)->base_io.container ==
+                  &extra_io);
+    g_assert_true(i8259_pic_get_chip(extra_master, 1)->base_io.container ==
+                  &extra_io);
 
     isa_bus_register_input_irqs(default_bus, default_irqs);
     g_assert_true(isa_get_irq(NULL, 5) == default_irqs[5]);
