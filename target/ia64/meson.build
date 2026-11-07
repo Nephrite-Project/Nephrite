@@ -55,6 +55,7 @@ ia64_system_ss.add(files(
   'ia32/excp_helper.c',
   'ia32/system_helper.c',
   'ia32/transition_helper.c',
+  'ia32/x86-ext-stubs.c',
   'machine.c',
   'rse-migration.c',
 ))

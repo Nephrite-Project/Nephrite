@@ -1656,7 +1656,7 @@ static void gen_CALL(DisasContext *s, X86DecodedInsn *decode)
     /* Architectural LBRs leave out a CALL to the next instruction. */
     s->lbr_type = decode->immediate ? X86_LBR_NEAR_REL_CALL : X86_LBR_NONE;
     gen_branch_rel(s, s->dflag, decode->immediate);
-    gen_jmp_rel(s, s->dflag, decode->immediate, 0);
+    gen_jmp_rel(s, s->dflag, decode->immediate, 0, true);
 }
 
 static void gen_CALL_m(DisasContext *s, X86DecodedInsn *decode)
@@ -1665,6 +1665,7 @@ static void gen_CALL_m(DisasContext *s, X86DecodedInsn *decode)
     gen_call_push(s, true);
     s->lbr_type = X86_LBR_NEAR_IND_CALL;
     gen_jmp_m(s, decode);
+    X86_GEN_TAKEN_BRANCH(s);
 }
 
 static void gen_CALLF(DisasContext *s, X86DecodedInsn *decode)
@@ -2633,6 +2634,17 @@ static void gen_INSERTQ_r(DisasContext *s, X86DecodedInsn *decode)
 
 static void gen_INT(DisasContext *s, X86DecodedInsn *decode)
 {
+#if X86_IA32_SYSTEM_ENV
+    /*
+     * The Itanium system environment takes INT n as an IA_32_Interrupt
+     * intercept to the IA-64 OS, with no IA-32 interrupt redirection
+     * bitmap; in virtual-8086 mode only IOPL decides whether it faults.
+     */
+    if (VM86(s) && IOPL(s) < 3) {
+        gen_exception_gpf(s);
+        return;
+    }
+#else
     /*
      * In virtual-8086 mode IOPL, VME, and the interrupt redirection
      * bitmap decide where it goes.
@@ -2645,6 +2657,7 @@ static void gen_INT(DisasContext *s, X86DecodedInsn *decode)
         s->base.is_jmp = DISAS_EOB_ONLY;
         return;
     }
+#endif
     gen_interrupt(s, decode->immediate);
 }
 

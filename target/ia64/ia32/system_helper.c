@@ -293,7 +293,8 @@ void HELPER(write_crN)(CPUX86State *xenv, int reg, target_ulong value)
     ia32_instruction_intercept(xenv);
 }
 
-void HELPER(svm_check_intercept)(CPUX86State *xenv, uint32_t type)
+void HELPER(svm_check_intercept)(CPUX86State *xenv, uint32_t type,
+                                 uint64_t info)
 {
 }
 

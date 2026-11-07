@@ -3467,7 +3467,7 @@ static void do_xrstor_component(X86Access *ac, int i, target_ulong addr,
             env->pkru = 0;
         }
         if (env->pkru != old_pkru) {
-            CPUState *cs = env_cpu(env);
+            CPUState *cs = env_cpu(X86_CPU_ARCH_ENV(env));
             tlb_flush(cs);
         }
         break;

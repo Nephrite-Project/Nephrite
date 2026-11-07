@@ -124,6 +124,17 @@ static void ia32_system_descriptor_check(CPUX86State *xenv,
     }
 }
 
+static G_GNUC_UNUSED uint8_t ia32_supervisor_ldub(CPUX86State *xenv,
+                                                  vaddr addr,
+                                                  uintptr_t retaddr)
+{
+    CPUIA64State *env = IA32_ARCH_ENV(xenv);
+
+    addr = (uint32_t)addr;
+    ia32_supervisor_access_prepare(xenv, addr, 1, MMU_DATA_LOAD, retaddr);
+    return cpu_ldub_mmuidx_ra(env, addr, IA32_MMU_IDX(xenv), retaddr);
+}
+
 static uint16_t ia32_supervisor_lduw(CPUX86State *xenv, vaddr addr,
                                      uintptr_t retaddr)
 {
@@ -212,6 +223,9 @@ static G_GNUC_UNUSED void ia32_supervisor_stq(CPUX86State *xenv, vaddr addr,
     ia32_stack_stl((env), (addr), (val), (ra))
 #define cpu_stq_le_mmuidx_ra(env, addr, val, idx, ra) \
     ia32_stack_stq((env), (addr), (val), (ra))
+/* Only the TSS's interrupt redirection bitmap is read by the byte. */
+#define cpu_ldub_mmuidx_ra(env, addr, idx, ra) \
+    ia32_supervisor_ldub((env), (addr), (ra))
 #define cpu_lduw_le_mmuidx_ra(env, addr, idx, ra) \
     ia32_stack_lduw((env), (addr), (ra))
 #define cpu_ldl_le_mmuidx_ra(env, addr, idx, ra) \

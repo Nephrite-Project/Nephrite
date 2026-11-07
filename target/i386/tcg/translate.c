@@ -5225,16 +5225,19 @@ static void i386_tr_insn_start(DisasContextBase *dcbase, CPUState *cpu)
  */
 static bool ibt_landing_pad(DisasContext *s, CPUX86State *env)
 {
+    CPUArchState *fetch_env = X86_TRANSLATOR_ENV(env);
     vaddr pc = s->base.pc_next;
-    uint8_t b = translator_ldub(env, &s->base, pc);
+    uint8_t b = translator_ldub(fetch_env, &s->base, pc);
 
     if (b == 0xcc || b == 0xf1) {
         return true;
     }
-    return b == 0xf3 && translator_ldub(env, &s->base, pc + 1) == 0x0f &&
-           translator_ldub(env, &s->base, pc + 2) == 0x1e &&
-           translator_ldub(env, &s->base, pc + 3) == (CODE64(s) ? 0xfa : 0xfb);
+    return b == 0xf3 && translator_ldub(fetch_env, &s->base, pc + 1) == 0x0f &&
+           translator_ldub(fetch_env, &s->base, pc + 2) == 0x1e &&
+           translator_ldub(fetch_env, &s->base, pc + 3) ==
+               (CODE64(s) ? 0xfa : 0xfb);
 }
+
 #endif
 
 static void i386_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)

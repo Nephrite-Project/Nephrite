@@ -1295,7 +1295,7 @@ static void test_hp_i2000_default_usb_input(void)
 
         if (qdict_get_bool(mouse, "current")) {
             g_assert_cmpstr(qdict_get_str(mouse, "name"), ==,
-                            "QEMU HID Tablet");
+                            "Nephrite HID Tablet");
             g_assert_true(qdict_get_bool(mouse, "absolute"));
             current_tablet = true;
         }

@@ -96,7 +96,7 @@ static void assert_ps2_input(QTestState *qts)
 {
     g_assert_cmpuint(count_input_devices(qts, "/machine", "ps2-kbd"), ==, 1);
     g_assert_cmpuint(count_input_devices(qts, "/machine", "ps2-mouse"), ==, 1);
-    assert_pointer(qts, "QEMU PS/2 Mouse", false);
+    assert_pointer(qts, "Nephrite PS/2 Mouse", false);
 }
 
 static void test_usb_mouse(gconstpointer opaque)
@@ -105,12 +105,12 @@ static void test_usb_mouse(gconstpointer opaque)
     QTestState *qts = input_start(machine->name, "");
 
     assert_usb_input(qts, 1, 0, 1);
-    assert_pointer(qts, "QEMU HID Tablet", true);
+    assert_pointer(qts, "Nephrite HID Tablet", true);
     qtest_quit(qts);
 
     qts = input_start(machine->name, "-use-usb-mouse-instead-of-tablet");
     assert_usb_input(qts, 1, 1, 0);
-    assert_pointer(qts, "QEMU HID Mouse", false);
+    assert_pointer(qts, "Nephrite HID Mouse", false);
     qtest_quit(qts);
 
     qts = input_start(machine->name,

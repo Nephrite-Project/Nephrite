@@ -905,7 +905,7 @@ void HELPER(ia32_check_disabled_fp)(CPUIA64State *env, uint32_t fp_instruction)
     }
 }
 
-G_NORETURN void HELPER(icebp)(CPUX86State *xenv)
+G_NORETURN void HELPER(icebp)(CPUX86State *xenv, uint32_t insn_len)
 {
     ia64_ia32_raise_intercept(xenv, IA64_IA32_INTERCEPT_INSTRUCTION, 0, 0);
 }

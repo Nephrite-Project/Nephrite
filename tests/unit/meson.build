@@ -621,10 +621,10 @@ if 'ia64-softmmu' in target_dirs
   ]
     test('test-ia64-tcg-' + group,
          python,
-         depends: emulators['qemu-system-ia64'],
+         depends: emulators['nephrite-system-ia64'],
          args: [
            files('ia64/test_tcg_group.py'),
-           meson.project_build_root() / 'qemu-system-ia64',
+           meson.project_build_root() / 'nephrite-system-ia64',
            '--group', group,
          ],
          protocol: 'tap',
@@ -634,23 +634,23 @@ if 'ia64-softmmu' in target_dirs
 
   test('test-ia64-cli',
        python,
-       depends: emulators['qemu-system-ia64'],
+       depends: emulators['nephrite-system-ia64'],
        args: [
          files('ia64/test_cli.py'),
-         meson.project_build_root() / 'qemu-system-ia64',
+         meson.project_build_root() / 'nephrite-system-ia64',
        ],
        protocol: 'tap',
        timeout: 30,
        suite: ['unit', 'ia64'])
 
-  ia64_gdbstub_deps = [emulators['qemu-system-ia64']]
+  ia64_gdbstub_deps = [emulators['nephrite-system-ia64']]
   ia64_gdbstub_args = [
     files('ia64/test_gdbstub.py'),
-    meson.project_build_root() / 'qemu-system-ia64',
+    meson.project_build_root() / 'nephrite-system-ia64',
   ]
   if have_tools
     ia64_gdbstub_deps += [qemu_img]
-    ia64_gdbstub_args += [meson.project_build_root() / 'qemu-img']
+    ia64_gdbstub_args += [meson.project_build_root() / 'nephrite-img']
   endif
   test('test-ia64-gdbstub',
        python,
