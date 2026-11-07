@@ -1794,7 +1794,7 @@ static inline uint64_t ia64_va_canonicalize(const CPUIA64State *env,
 #ifdef CONFIG_USER_ONLY
 #include "user-vaddr.h"
 
-/* linux-user entry points into the CPU model (target/ia64/user.c). */
+/* linux-user and bsd-user entry points into the CPU model (user.c). */
 void ia64_user_set_gr(CPUIA64State *env, uint32_t reg, uint64_t value);
 bool ia64_user_gr_nat(const CPUIA64State *env, uint32_t reg);
 void ia64_user_set_gr_nat(CPUIA64State *env, uint32_t reg, bool nat);
@@ -1813,6 +1813,8 @@ uint64_t ia64_user_read_ar(CPUIA64State *env, uint32_t ar);
 void ia64_user_write_ar(CPUIA64State *env, uint32_t ar, uint64_t value);
 bool ia64_user_frame_complete(const CPUIA64State *env);
 uint64_t ia64_user_cover(CPUIA64State *env);
+uint64_t ia64_user_get_cfm(const CPUIA64State *env);
+void ia64_user_restart_backing_store(CPUIA64State *env, uint64_t bsp);
 uint64_t ia64_user_uncovered_bsp(const CPUIA64State *env, uint64_t cfm);
 void ia64_user_uncover(CPUIA64State *env, uint64_t cfm);
 void ia64_user_get_fr(const CPUIA64State *env, uint32_t reg,

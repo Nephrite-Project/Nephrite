@@ -197,6 +197,20 @@ uint64_t ia64_user_cover(CPUIA64State *env)
     return cfm;
 }
 
+uint64_t ia64_user_get_cfm(const CPUIA64State *env)
+{
+    return ia64_rse_current_cfm(env);
+}
+
+/*
+ * An empty backing store at bsp, as after loadrs with RSC.loadrs = 0 and
+ * mov ar.bspstore = bsp: the current frame stays, nothing is dirty.
+ */
+void ia64_user_restart_backing_store(CPUIA64State *env, uint64_t bsp)
+{
+    ia64_rse_restart_backing_store(env, bsp);
+}
+
 uint64_t ia64_user_uncovered_bsp(const CPUIA64State *env, uint64_t cfm)
 {
     return ia64_rse_bsp_below(env->ar_bsp, cfm & IA64_CFM_SOF_MASK);
