@@ -149,12 +149,17 @@ Intel VMX, which QEMU's TCG does not have:
 
 AMD SVM, completing what QEMU's TCG has:
 
+* VM_CR's LOCK and SVMDIS, and SVM-Lock's SVM_KEY MSR, with which STGI and
+  SKINIT need no EFER.SVME.
 * FRED virtualization (AMD64 FRED Virtualization 69191 rev. 1.10): VMRUN
   and #VMEXIT switch the FRED MSRs but IA32_FRED_RSP0, with their checks,
   and VMRUN checks FRED guests' rings; events injected into FRED guests
   take their event data, the nested-exception bit, and the INT1 and
   SYSCALL types; EXITINTINFO has its FRED form, with EXITINTDATA; and
   intercepted #DBs give their event data in EXITINFO2.
+* Register dumps show VM_CR, host or guest mode, the host save area, the
+  last VMCB, GIF, the nested page tables, G_PAT, and the bus lock threshold
+  count.
 
 Processor features:
 
