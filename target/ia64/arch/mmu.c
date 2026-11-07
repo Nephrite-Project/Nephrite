@@ -901,24 +901,20 @@ static int ia64_tlb_select_tc_slot(IA64TlbEntry *tlb, uint16_t capacity,
     return -1;
 }
 
-static bool ia64_cache_replaced_tr(CPUIA64State *env, IA64TlbEntry *tlb,
-                                   uint16_t *cnt, uint16_t capacity,
-                                   uint16_t *next_replace,
-                                   uint16_t *pending_count,
-                                   const IA64TlbEntry *old_tr, bool is_ifetch)
+/*
+ * Copy a translation into a TC slot chosen by normal TC replacement (never a
+ * TR).  Used for a replaced TR, and for a TC displaced from the array index
+ * an itr names.
+ */
+static bool ia64_cache_tlb_copy(CPUIA64State *env, IA64TlbEntry *tlb,
+                                uint16_t *cnt, uint16_t capacity,
+                                uint16_t *next_replace,
+                                uint16_t *pending_count,
+                                const IA64TlbEntry *old_tr, bool is_ifetch)
 {
     uint32_t micro_generation;
     int slot;
 
-    if (!old_tr->valid || !old_tr->is_tr) {
-        return false;
-    }
-
-    /*
-     * Replacing a TR slot does not purge the previous translation from the
-     * processor TLBs.  Model that architected behavior as a TC copy, which
-     * remains until normal TC replacement or an explicit ptr purge.
-     */
     slot = ia64_tlb_select_tc_slot(tlb, capacity, next_replace, old_tr->va,
                                    old_tr->rid);
     if (slot < 0) {
@@ -946,6 +942,25 @@ static bool ia64_cache_replaced_tr(CPUIA64State *env, IA64TlbEntry *tlb,
         *cnt = slot + 1;
     }
     return true;
+}
+
+static bool ia64_cache_replaced_tr(CPUIA64State *env, IA64TlbEntry *tlb,
+                                   uint16_t *cnt, uint16_t capacity,
+                                   uint16_t *next_replace,
+                                   uint16_t *pending_count,
+                                   const IA64TlbEntry *old_tr, bool is_ifetch)
+{
+    if (!old_tr->valid || !old_tr->is_tr) {
+        return false;
+    }
+
+    /*
+     * Replacing a TR slot does not purge the previous translation from the
+     * processor TLBs.  Model that architected behavior as a TC copy, which
+     * remains until normal TC replacement or an explicit ptr purge.
+     */
+    return ia64_cache_tlb_copy(env, tlb, cnt, capacity, next_replace,
+                               pending_count, old_tr, is_ifetch);
 }
 
 static void ia64_mmu_check_virtualization(CPUIA64State *env, uint64_t raw,
@@ -1026,6 +1041,19 @@ void ia64_mmu_itr_insert(CPUIA64State *env, uint64_t pte, uint64_t slot_reg,
 
     ia64_purge_tc_entries(env, tlb, capacity, cnt, pending_count, va, ps, rid,
                           is_data, NULL, NULL);
+
+    /*
+     * TRs and TCs share this array, but architecturally they are separate:
+     * an itr purges only the TCs that overlap the new translation.  A TC that
+     * merely occupies the array index the itr names (and survived the purge
+     * above) must stay in the TLB, so move it to another TC slot once the TR
+     * is in place.  Dropping it can fault code running with psr.ic=0 (e.g.
+     * a kernel inserting a TR from the very page that TC maps).
+     */
+    IA64TlbEntry displaced_tc = tlb[slot];
+    bool have_displaced_tc = displaced_tc.valid && !displaced_tc.is_tr &&
+                             !displaced_tc.pending_purge;
+
     if (old_tr.valid && !old_tr.is_tr) {
         ia64_qemu_tlb_flush_entry(env, &old_tr, is_data);
     }
@@ -1057,6 +1085,13 @@ void ia64_mmu_itr_insert(CPUIA64State *env, uint64_t pte, uint64_t slot_reg,
         *cnt = slot + 1;
     }
     ia64_tlb_bump_slot_generation(env, !is_data, slot);
+    if (have_displaced_tc) {
+        /* tlb[slot] is a TR now, so TC replacement cannot pick it again. */
+        if (!ia64_cache_tlb_copy(env, tlb, cnt, capacity, next_replace,
+                                 pending_count, &displaced_tc, !is_data)) {
+            ia64_qemu_tlb_flush_entry(env, &displaced_tc, is_data);
+        }
+    }
     ia64_assert_pending_purge_counts(env);
     qemu_log_mask(CPU_LOG_MMU,
                   "ia64 itr.%c slot=%u va=0x%016" PRIx64 " rid=0x%06" PRIx32
