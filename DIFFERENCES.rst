@@ -84,6 +84,10 @@ Names and packaging
 * QEMU's Read the Docs configuration is gone, as is the release container
   (``scripts/build_release_container.sh``), which built QEMU's releases
   from QEMU's repository.
+* The source tarball has every crate of the Rust workspace, which
+  ``scripts/make-release`` takes from their wraps; QEMU lists the crates by
+  hand, and its list had fallen behind them, so that building its tarball
+  with Rust needed downloads.
 * ``scripts/checkpatch.pl`` refuses all trailers that credit AI tools, with
   QEMU's ``AI-used-for`` among them, as Nephrite does not use them, though
   the tools are welcome. It checks ``Fixes:`` tags against the branch that it
