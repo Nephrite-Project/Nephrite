@@ -21,6 +21,15 @@ Names and packaging
   ``nephrite-elf2dmp``, ``nephrite-pr-helper``, ``nephrite-vmsr-helper``,
   and, in libexec, ``nephrite-bridge-helper`` and
   ``nephrite-vhost-user-gpu``.
+* Data, modules, configuration, and documentation live under directories
+  named ``nephrite`` (``share/nephrite``, ``lib/nephrite``,
+  ``/etc/nephrite``, ``share/doc/nephrite``); the man pages, translations
+  (the ``nephrite`` gettext domain), icons, desktop entry, systemtap
+  tapsets and probes (``nephrite.*``), the UST and DTrace providers of
+  trace events (``nephrite``, so that LTTng's events are
+  ``nephrite:<event>``), and the plugin header
+  (``include/nephrite/qemu-plugin.h``) are Nephrite's too, so that
+  Nephrite and QEMU install side by side.
 * The system emulators read ``/etc/nephrite/nephrite.conf`` as they start,
   where QEMU's read ``/etc/qemu/qemu.conf``.
 * User mode looks for the guest's libraries under
