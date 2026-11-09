@@ -89,10 +89,25 @@ Names and packaging
   devices' descriptions, say Nephrite, as do the HTTP clients' and
   servers' names (curl's ``User-Agent``, the WebSocket ``Server``) and
   the version that usbredir announces.
+* What guests show of the emulated hardware names Nephrite: the product
+  names of disks and drives (``Nephrite HARDDISK`` and ``Nephrite
+  DVD-ROM`` on IDE, ``Nephrite DISK`` and ``Nephrite CD-ROM`` on SCSI,
+  ``Nephrite NVMe Ctrl``), the USB devices' manufacturer and product
+  strings (``Nephrite USB Tablet``), the virtio input devices' names, the
+  EDID's monitor name (``Nephrite``), the x86 CPU models' brand strings
+  (``Nephrite Virtual CPU version 2.5+``, and ``Nephrite TCG CPU version
+  2.5+`` for TCG's ``max``), user mode's ``/proc/cpuinfo``, vvfat's
+  default volume label, ``NEPHRITE``, and the boot loader name that
+  Multiboot kernels get, ``nephrite``, as well as the partition name that
+  sPAPR's virtual SCSI adapters report. Vendor
+  identifiers, such as the SCSI vendor ``QEMU`` and the USB vendor ID
+  46F4h, stay QEMU's.
 * The ``wav`` audio backend writes ``nephrite.wav`` unless it is told
   otherwise, user mode's core dumps are ``nephrite_*.core``, and Nephrite
   enters itself as the creator of the VHDX images that it makes, where
   QEMU's are ``qemu.wav``, ``qemu_*.core``, and QEMU.
+* The input devices that ``query-mice`` and ``info mice`` list take
+  Nephrite's name, such as ``Nephrite PS/2 Mouse``.
 * The monitor's command that runs a ``nephrite-io`` command on a block
   device is ``nephrite-io``, and QMP's is ``x-nephrite-io``, where QEMU's
   are ``qemu-io`` and ``x-qemu-io``.

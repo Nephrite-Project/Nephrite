@@ -26,7 +26,7 @@ static int open_cpuinfo(CPUArchState *cpu_env, int fd)
         dprintf(fd, "hart\t\t: %d\n", i);
         dprintf(fd, "isa\t\t: %s\n", isa_string);
         dprintf(fd, "mmu\t\t: %s\n", mmu);
-        dprintf(fd, "uarch\t\t: qemu\n\n");
+        dprintf(fd, "uarch\t\t: nephrite\n\n");
     }
 
     g_free(isa_string);

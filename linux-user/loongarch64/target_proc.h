@@ -42,7 +42,7 @@ static int open_cpuinfo(CPUArchState *cpu_env, int fd)
         dprintf(fd, "core\t\t\t: %d\n", n);
         dprintf(fd, "global_id\t\t: %d\n", n);
         dprintf(fd, "CPU Family\t\t: Loongson-%dbit\n", is_64bit ? 64 : 32);
-        dprintf(fd, "Model Name\t\t: QEMU_user-v" QEMU_VERSION "\n");
+        dprintf(fd, "Model Name\t\t: Nephrite_user-v" NEPHRITE_VERSION "\n");
         dprintf(fd, "PRID\t\t\t: %s (%08x)\n",
                     ser_id == PRID_SERIES_LA464 ? "LA464" :
                     ser_id == PRID_SERIES_LA132 ? "LA132" : "Unknown",

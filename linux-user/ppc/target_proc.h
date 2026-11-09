@@ -80,7 +80,7 @@ static int open_cpuinfo(CPUArchState *cpu_env, int fd)
 
     dprintf(fd, "timebase\t: 1000000000\n");
     dprintf(fd, "platform\t: pSeries\n");
-    dprintf(fd, "model\t\t: IBM pSeries (QEMU user v" QEMU_VERSION ")\n");
+    dprintf(fd, "model\t\t: IBM pSeries (Nephrite user v" NEPHRITE_VERSION ")\n");
     dprintf(fd, "machine\t\t: CHRP IBM pSeries\n");
 
     return 0;

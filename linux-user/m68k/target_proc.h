@@ -10,7 +10,7 @@
 
 static int open_hardware(CPUArchState *cpu_env, int fd)
 {
-    dprintf(fd, "Model:\t\tqemu-m68k\n");
+    dprintf(fd, "Model:\t\tnephrite-m68k\n");
     return 0;
 }
 #define HAVE_ARCH_PROC_HARDWARE
@@ -51,7 +51,7 @@ static int open_cpuinfo(CPUArchState *cpu_env, int fd)
                 "MMU:\t\t%s\n"
                 "FPU:\t\t%s\n"
                 "Clocking:\t%.1fMHz\n"
-                "Model:\t\tQEMU user v" QEMU_VERSION "\n",
+                "Model:\t\tNephrite user v" NEPHRITE_VERSION "\n",
                 cpu, cpu, fpu, freq_mhz);
     /* dropped BogoMips and Calibration for now */
 
