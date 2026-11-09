@@ -96,6 +96,9 @@ Names and packaging
   configurations, ``scripts/gitdm``, and the documentation of QEMU's patch
   submission, pull request, trivial patch, maintainer, and stable
   processes.
+* QEMU's code of conduct, conflict resolution, code provenance, and
+  AI-generated content policies are not Nephrite's, which has none of its
+  own yet.
 * ``scripts/checkpatch.pl`` refuses all trailers that credit AI tools, with
   QEMU's ``AI-used-for`` among them, as Nephrite does not use them, though
   the tools are welcome. It checks ``Fixes:`` tags against the branch that it
