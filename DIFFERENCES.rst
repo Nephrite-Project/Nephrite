@@ -86,6 +86,14 @@ Names and packaging
 * ``xen-event-list`` and ``info xen-event-list`` give ``nephrite`` as the
   remote domain of the Xen event channels bound to the emulator, where
   QEMU's give ``qemu``.
+* QEMU's names stay where guests, drivers, management tools, or existing
+  configurations depend on them: device and CPU model names and IDs, and
+  the fw_cfg signature.
+* The programs read ``NEPHRITE_*`` environment variables where QEMU's read
+  ``QEMU_*`` ones: user mode's, such as ``NEPHRITE_LD_PREFIX`` and
+  ``NEPHRITE_CPU``, ``NEPHRITE_MODULE_DIR``, the smartcard devices' debug
+  variables, SDL's logging hint, and the state that CPR passes across an
+  exec.
 * VNC's and SPICE's SASL authentication take the application name
   ``nephrite``, so that their configuration is
   ``/etc/sasl2/nephrite.conf``, of which ``nephrite.sasl`` is a sample.
