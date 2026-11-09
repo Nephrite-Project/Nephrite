@@ -31,6 +31,12 @@ Names and packaging
   search ``share/qemu-firmware``.
 * Taps run ``<sysconfdir>/nephrite-ifup`` and ``nephrite-ifdown`` by
   default, where QEMU's run ``qemu-ifup`` and ``qemu-ifdown``.
+* The systemd units in ``contrib/systemd`` start Nephrite's programs, and
+  those of the guest agent and the persistent reservation and RAPL MSR
+  helpers are named after Nephrite, as are the helpers' default sockets
+  and PID files and the directory where Nephrite looks for the modules of
+  an upgraded installation (``/var/run/nephrite``), so that its helpers
+  run next to QEMU's.
 * The build's static libraries take Nephrite's name
   (``libnephriteutil.a``, ``libnephrite-<target>.a``, and the like), as
   does the import library that Windows plugins link against,
@@ -47,6 +53,12 @@ Names and packaging
   both ("Nephrite emulator version 0.8.0, based on QEMU 11.2.0"), and
   QMP's version member is ``nephrite``, with Nephrite's version, where
   QEMU's is ``qemu``. The machine types keep QEMU's versions.
+* The guest agent serves the ``org.nephrite.guest_agent.0`` channel, reads
+  ``nephrite-ga.conf``, and keeps its PID file, its Windows state
+  directory, service, and event source, and its VSS provider under
+  Nephrite's names, with COM and VSS identities of their own. Its Windows
+  installer is a product of its own, which installs next to QEMU's agent,
+  and ``guest-info`` reports Nephrite's version.
 * Each release of QEMU that Nephrite is based on has a branch, such as
   ``qemu-11.2.0``, with Nephrite's commits on top of QEMU's, and the newest
   is the default one (``docs/devel/branches.rst``).
