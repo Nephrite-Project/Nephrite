@@ -318,7 +318,7 @@ dbus_display_complete(UserCreatable *uc, Error **errp)
 
     if (dd->bus) {
         g_dbus_object_manager_server_set_connection(dd->server, dd->bus);
-        g_bus_own_name_on_connection(dd->bus, "org.qemu",
+        g_bus_own_name_on_connection(dd->bus, "org.nephrite",
                                      G_BUS_NAME_OWNER_FLAGS_NONE,
                                      NULL, NULL, NULL, NULL);
     }
@@ -546,9 +546,9 @@ dbus_vc_parse(QemuOpts *opts, ChardevBackend *backend,
 
     if (name == NULL) {
         if (g_str_has_prefix(id, "compat_monitor")) {
-            name = "org.qemu.monitor.hmp.0";
+            name = "org.nephrite.monitor.hmp.0";
         } else if (g_str_has_prefix(id, "serial")) {
-            name = "org.qemu.console.serial.0";
+            name = "org.nephrite.console.serial.0";
         } else {
             name = "";
         }
