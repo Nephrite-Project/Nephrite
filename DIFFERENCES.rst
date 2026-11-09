@@ -29,6 +29,8 @@ Names and packaging
 * The system emulators search ``share/nephrite-firmware`` for firmware
   unless configure's ``--firmwarepath`` says otherwise, where QEMU's
   search ``share/qemu-firmware``.
+* PSK TLS clients send the username ``nephrite`` unless they are given
+  one, where QEMU's send ``qemu``.
 * Taps run ``<sysconfdir>/nephrite-ifup`` and ``nephrite-ifdown`` by
   default, where QEMU's run ``qemu-ifup`` and ``qemu-ifdown``.
 * The systemd units in ``contrib/systemd`` start Nephrite's programs, and
