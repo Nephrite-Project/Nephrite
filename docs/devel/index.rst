@@ -9,14 +9,13 @@ modifying QEMU's source code.
 QEMU is a large and mature project with a number of complex subsystems
 that can be overwhelming to understand. The development documentation
 is not comprehensive but hopefully presents enough to get you started.
-If there are areas that are unclear please reach out either via the
-`IRC channel or mailing list <https://www.qemu.org/contribute/>`__ and
-hopefully we can improve the documentation for future developers.
+If there are areas that are unclear please `open an issue
+<https://github.com/Nephrite-Project/Nephrite/issues>`__ and hopefully we
+can improve the documentation for future developers.
 
 All developers will want to familiarise themselves with
-:ref:`development_process` and how the community interacts. Please pay
-particular attention to the :ref:`coding-style` and
-:ref:`submitting-a-patch` sections to avoid common pitfalls.
+:ref:`development_process`. Please pay particular attention to the
+:ref:`coding-style` section to avoid common pitfalls.
 
 If you wish to implement a new hardware model you will want to read
 through the :ref:`qom` documentation to understand how QEMU's object

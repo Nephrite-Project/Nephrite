@@ -91,6 +91,11 @@ Names and packaging
   ``scripts/make-release`` takes from their wraps; QEMU lists the crates by
   hand, and its list had fallen behind them, so that building its tarball
   with Rust needed downloads.
+* QEMU's mailing-list tooling is gone: ``MAINTAINERS`` and
+  ``scripts/get_maintainer.pl``, the patchew, git-publish, and b4
+  configurations, ``scripts/gitdm``, and the documentation of QEMU's patch
+  submission, pull request, trivial patch, maintainer, and stable
+  processes.
 * ``scripts/checkpatch.pl`` refuses all trailers that credit AI tools, with
   QEMU's ``AI-used-for`` among them, as Nephrite does not use them, though
   the tools are welcome. It checks ``Fixes:`` tags against the branch that it
