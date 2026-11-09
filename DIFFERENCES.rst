@@ -84,6 +84,9 @@ Names and packaging
 * QEMU's Read the Docs configuration is gone, as is the release container
   (``scripts/build_release_container.sh``), which built QEMU's releases
   from QEMU's repository.
+* Container builds use no registry unless ``REGISTRY`` or configure's
+  ``--container-registry`` names one; QEMU's pulled their layers from QEMU's
+  GitLab registry.
 * The source tarball has every crate of the Rust workspace, which
   ``scripts/make-release`` takes from their wraps; QEMU lists the crates by
   hand, and its list had fallen behind them, so that building its tarball
