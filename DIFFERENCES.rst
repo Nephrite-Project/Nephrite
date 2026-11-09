@@ -86,6 +86,9 @@ Names and packaging
 * ``xen-event-list`` and ``info xen-event-list`` give ``nephrite`` as the
   remote domain of the Xen event channels bound to the emulator, where
   QEMU's give ``qemu``.
+* VNC's and SPICE's SASL authentication take the application name
+  ``nephrite``, so that their configuration is
+  ``/etc/sasl2/nephrite.conf``, of which ``nephrite.sasl`` is a sample.
 * QEMU's CI is gone: its GitLab pipelines and the Cirrus CI and
   custom-runner jobs that they started, its Travis and Coverity Scan
   configurations, and the GitHub workflow that closed every pull request.
