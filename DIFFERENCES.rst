@@ -203,6 +203,9 @@ with fixes, among them:
 * The MP tables list the first logical CPU of each core rather than of
   each package; Windows NT 4.0 used to run on one processor of a
   multi-core package.
+* The standard VGA's video BIOS reaches the DISPI ports through the
+  device's I/O BAR where it has one, so that it has VBE modes behind a
+  bridge too.
 
 The images say ``-nephrite`` in their version, which SeaBIOS's banner
 shows. What ReBIOS's SeaBIOS adds for ReBIOS itself is built only into its
@@ -292,6 +295,10 @@ Processor features:
 Devices:
 
 * A ``vga-pci`` property for a 64-bit framebuffer BAR.
+* The standard VGA (``-device VGA``) also decodes the Bochs VBE DISPI ports
+  in an I/O BAR 4, laid out as at 1CEh, which reaches it behind a bridge,
+  where the legacy ports do not; ``dispi-io=off`` leaves the BAR out, as
+  machine types before 11.2 do.
 
 
 Bug fixes
