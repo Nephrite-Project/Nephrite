@@ -231,6 +231,16 @@ Intel VMX, which QEMU's TCG does not have:
   with the tertiary controls.
 * The monitor trap flag, the preemption timer, and the HLT, shutdown, and
   wait-for-SIPI activity states.
+* VMCS shadowing, TSC offsetting and scaling, PAUSE-loop exiting, RDRAND
+  and RDSEED exiting, the XSAVES/XRSTORS control, VM functions with EPTP
+  switching, page-modification logging, user wait and pause, the
+  IA32_PERF_GLOBAL_CTRL and CET load controls, the IA32_PKRS controls with
+  PKS, the IA32_BNDCFGS controls with MPX, the IA32_LBR_CTL controls with
+  architectural LBRs, IA32_SPEC_CTRL's virtualization and its loads on VM
+  entry and VM exit, the "prematurely busy shadow stack" VM-exit control,
+  the "enable MSR-list instructions" control with the MSR-data field, the
+  VM exits of the immediate forms of RDMSR and WRMSRNS and of URDMSR and
+  UWRMSR, and exception injection with or without error codes.
 * User interrupts: the guest UINV field, the "load UINV" and "clear UINV"
   controls, injected and virtual user-interrupt notifications, and
   SENDUIPI with APIC virtualization.
