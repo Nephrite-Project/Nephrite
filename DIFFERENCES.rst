@@ -219,6 +219,10 @@ Intel VMX, which QEMU's TCG does not have:
 
 * VMX operation and VMCS access, VMX non-root operation with the full
   VM-entry checks, VM exits, and VMX aborts.
+* The TPR shadow, the APIC-access page, APIC-register virtualization,
+  virtual-interrupt delivery, posted-interrupt processing, x2APIC
+  virtualization, and IPI virtualization and APIC-timer virtualization
+  with the tertiary controls.
 * The monitor trap flag, the preemption timer, and the HLT, shutdown, and
   wait-for-SIPI activity states.
 * User interrupts: the guest UINV field, the "load UINV" and "clear UINV"
