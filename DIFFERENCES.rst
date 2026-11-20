@@ -615,6 +615,9 @@ Known deviations and limits
   split; PAUSE-loop exiting runs at TCG's speed; XSAVES at CPL > 0 keeps the
   #NM and #GP order; MTF with BTF and TF reports BS as for non-branches.
 * SVM's PAUSE filter threshold counts cycles as the PMU does.
+* PMU: one cycle per instruction, no reference-cycles event, a simple
+  branch-miss model, the edge bit ignored, no freeze on PMI, and no PEBS
+  or LBR format.
 * FRED: SYSCALL under FRED does not need IA32_EFER.SCE, as the SDM's
   operation of SYSCALL has it. SVM keeps the FRED MSRs at the state-save
   area offsets of the APM's Table B-2, where the KVM patches AMD posted
