@@ -2003,6 +2003,14 @@ load_host:
     env->idt.limit = x86_ldl_phys(cs, env->vm_hsave + offsetof(struct vmcb,
                                                        save.idtr.limit));
 
+    /*
+     * #VMEXIT reloads the host's state, whatever the guest's (AMD64
+     * Architecture Programmer's Manual Volume 2, 24593 rev. 3.46, 15.6): the
+     * guest's EFER.LME must not have the host's CR0 taken for MOV to CR0
+     * enabling long mode, which, with the guest's CR4.PAE clear, would leave
+     * the guest's CR0 in place. The host's EFER, loaded after, sets LMA.
+     */
+    env->efer &= ~(MSR_EFER_LME | MSR_EFER_LMA);
     env->svm_loading_crs = true;
     cpu_x86_update_cr0(env, x86_ldq_phys(cs,
                                      env->vm_hsave + offsetof(struct vmcb,

@@ -567,6 +567,9 @@ AMD SVM (TCG):
 * VMMCALL takes its intercept in guests whose EFER.SVME is clear, where
   QEMU raised #UD.
 * A failing VMRUN leaves the guest's state in the VMCB alone.
+* #VMEXIT reloads the host's CR0 whatever the guest's EFER and CR4 held;
+  a guest with EFER.LME set and paging and CR4.PAE off left the host
+  running with the guest's CR0.
 * Under nested paging, the guest has a PAT of its own, G_PAT, which VMRUN
   checks and #VMEXIT saves; QEMU let the guest's PAT writes change the
   host's.
