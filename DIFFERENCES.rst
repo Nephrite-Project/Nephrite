@@ -596,6 +596,10 @@ Devices:
 * The AMD IOMMU has one MSI capability. It had a second, unused one, which
   drivers that take the last MSI capability they find programmed instead.
 * The AMD IOMMU reads every DTE again at INVALIDATE_IOMMU_ALL.
+* The AMD IOMMU halts its event log when the log overflows, setting
+  EventOverflow whatever EventIntEn holds, and logs again only once
+  EventLogEn goes from 0 to 1. QEMU set EventOverflow only with EventIntEn
+  set, and logged again once software cleared it.
 * HPET FSB interrupts go through the IOMMU, with the DMAR and IVRS entries
   that let guests remap them.
 * The I/O APIC's and the HPETs' interrupts carry the requester IDs that the

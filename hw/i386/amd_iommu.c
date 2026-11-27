@@ -292,19 +292,27 @@ static void amdvi_log_event(AMDVIState *s, uint64_t *evt)
     uint64_t le_evt[2];
     uint32_t evtlog_tail_next;
 
-    /* event logging not enabled */
-    if (!s->evtlog_enabled || amdvi_test_mask(s, AMDVI_MMIO_STATUS,
-        AMDVI_MMIO_STATUS_EVT_OVF)) {
+    /*
+     * Events are discarded while logging is off or halted, and while
+     * EventOverflow is set (AMD I/O Virtualization Technology (IOMMU)
+     * Specification 48882 rev. 3.11, MMIO Offset 2020h).
+     */
+    if (!s->evtlog_enabled ||
+        !amdvi_test_mask(s, AMDVI_MMIO_STATUS, AMDVI_MMIO_STATUS_EVT_RUN) ||
+        amdvi_test_mask(s, AMDVI_MMIO_STATUS, AMDVI_MMIO_STATUS_EVT_OVF)) {
         return;
     }
 
     evtlog_tail_next = get_next_eventlog_entry(s);
 
-    /* event log buffer full */
+    /*
+     * A full log sets EventOverflow and halts logging until EventLogEn goes
+     * from 0 to 1 (2.5.1); only the interrupt depends on EventIntEn.
+     */
     if (evtlog_tail_next == s->evtlog_head) {
-        /* generate overflow interrupt */
+        amdvi_assign_orq(s, AMDVI_MMIO_STATUS, AMDVI_MMIO_STATUS_EVT_OVF);
+        amdvi_assign_andq(s, AMDVI_MMIO_STATUS, ~AMDVI_MMIO_STATUS_EVT_RUN);
         if (s->evtlog_intr) {
-            amdvi_assign_orq(s, AMDVI_MMIO_STATUS, AMDVI_MMIO_STATUS_EVT_OVF);
             amdvi_generate_msi_interrupt(s);
         }
         return;
@@ -1683,6 +1691,7 @@ static uint64_t amdvi_mmio_read(void *opaque, hwaddr addr, unsigned size)
 static void amdvi_handle_control_write(AMDVIState *s)
 {
     unsigned long control = amdvi_readq(s, AMDVI_MMIO_CONTROL);
+    bool evtlog_was_enabled = s->evtlog_enabled;
     s->enabled = !!(control & AMDVI_MMIO_CONTROL_AMDVIEN);
 
     s->evtlog_enabled = s->enabled && !!(control &
@@ -1711,9 +1720,14 @@ static void amdvi_handle_control_write(AMDVIState *s)
     } else {
         amdvi_assign_andq(s, AMDVI_MMIO_STATUS, ~AMDVI_MMIO_STATUS_CMDBUF_RUN);
     }
-    if (s->evtlog_enabled) {
+    /*
+     * EventLogEn going from 0 to 1 clears EventOverflow and sets EventLogRun;
+     * writing 1 to it again has no effect (MMIO Offset 0018h).
+     */
+    if (s->evtlog_enabled && !evtlog_was_enabled) {
+        amdvi_assign_andq(s, AMDVI_MMIO_STATUS, ~AMDVI_MMIO_STATUS_EVT_OVF);
         amdvi_assign_orq(s, AMDVI_MMIO_STATUS, AMDVI_MMIO_STATUS_EVT_RUN);
-    } else {
+    } else if (!s->evtlog_enabled) {
         amdvi_assign_andq(s, AMDVI_MMIO_STATUS, ~AMDVI_MMIO_STATUS_EVT_RUN);
     }
     if (s->enabled && (control & AMDVI_MMIO_CONTROL_GALOGEN)) {
