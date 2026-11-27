@@ -730,6 +730,7 @@ typedef enum X86Seg {
 #define MSR_EFER_SVME  (1 << 12)
 #define MSR_EFER_LMSLE (1 << 13)
 #define MSR_EFER_FFXSR (1 << 14)
+#define MSR_EFER_INTWB (1 << 18)
 #define MSR_EFER_UAIE  (1 << 20)
 
 #define MSR_STAR                        0xc0000081
@@ -1474,6 +1475,8 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 #define CPUID_8000_0008_EBX_WBNOINVD    (1U << 9)
 /* Indirect Branch Prediction Barrier */
 #define CPUID_8000_0008_EBX_IBPB        (1U << 12)
+/* Interruptible WBINVD and WBNOINVD, which EFER.INTWB enables */
+#define CPUID_8000_0008_EBX_INT_WBINVD  (1U << 13)
 /* Indirect Branch Restricted Speculation */
 #define CPUID_8000_0008_EBX_IBRS        (1U << 14)
 /* Single Thread Indirect Branch Predictors */

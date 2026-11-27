@@ -1258,7 +1258,8 @@ void x86_cpu_vendor_words2str(char *dst, uint32_t vendor1,
 
 #define TCG_8000_0008_EBX  (CPUID_8000_0008_EBX_XSAVEERPTR | \
           CPUID_8000_0008_EBX_CLZERO | CPUID_8000_0008_EBX_EFER_LMSLE_MBZ | \
-          CPUID_8000_0008_EBX_WBNOINVD | CPUID_8000_0008_EBX_KERNEL_FEATURES | \
+          CPUID_8000_0008_EBX_WBNOINVD | CPUID_8000_0008_EBX_INT_WBINVD | \
+          CPUID_8000_0008_EBX_KERNEL_FEATURES | \
           TCG_8000_0008_EBX_SPEC_CTRL | TCG_8000_0008_EBX_INVLPGB | \
           TCG_8000_0008_EBX_RDPRU | TCG_8000_0008_EBX_IRPERF)
 
@@ -1685,7 +1686,7 @@ FeatureWordInfo feature_word_info[FEATURE_WORDS] = {
             "clzero", "irperf", "xsaveerptr", "invlpgb",
             "rdpru", NULL, NULL, NULL,
             NULL, "wbnoinvd", NULL, NULL,
-            "ibpb", NULL, "ibrs", "amd-stibp",
+            "ibpb", "int-wbinvd", "ibrs", "amd-stibp",
             NULL, "stibp-always-on", NULL, NULL,
             "efer-lmsle-mbz", "invlpgb-nested", NULL, NULL,
             "amd-ssbd", "virt-ssbd", "amd-no-ssb", NULL,

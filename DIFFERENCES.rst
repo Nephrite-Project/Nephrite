@@ -285,8 +285,9 @@ Processor features:
   AMD's CPUID override MSRs, AMD's breakpoint address masks, AMD's fast
   FXSAVE and FXRSTOR, AMD's OS-visible workaround MSRs, AMD's topology
   extensions, AMD's misaligned SSE mode, AMD's upper address ignore, AMD's
-  segment limit checks in 64-bit mode (EFER.LMSLE), CLZERO, IA32_MPERF and
-  IA32_APERF with AMD's read-only copies of them, and RDPRU.
+  segment limit checks in 64-bit mode (EFER.LMSLE), AMD's interruptible
+  WBINVD (``int-wbinvd``, EFER.INTWB), CLZERO, IA32_MPERF and IA32_APERF
+  with AMD's read-only copies of them, and RDPRU.
 * AMD's extended APIC space: the extended LVT entries, four or as many as
   the ``extapic-lvts`` CPU property asks for, up to eight (``max`` has
   eight), specific EOIs, and the interrupt enable registers, in xAPIC and
