@@ -659,6 +659,10 @@ User interface:
   when checking for screen edges. A window spanning multiple monitors no
   longer causes spurious pointer warps when the pointer is on a different
   monitor from most of the window.
+* Looking up a device's console, as ``input-send-event`` and the ``display``
+  properties of input devices do, passes over text consoles. QEMU aborted
+  at the first text console when the device named had no graphic console
+  before it, as with a device that is not a display.
 
 
 Behaviour changes
