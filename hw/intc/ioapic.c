@@ -174,6 +174,7 @@ static void ioapic_set_irq(void *opaque, int vector, int level)
     if (vector < IOAPIC_NUM_PINS) {
         uint32_t mask = 1 << vector;
         uint64_t entry = s->ioredtbl[vector];
+        bool rise = level && !(s->pin_level & mask);
 
         if (level) {
             s->pin_level |= mask;
@@ -192,9 +193,14 @@ static void ioapic_set_irq(void *opaque, int vector, int level)
                 s->irr &= ~mask;
             }
         } else {
-            /* According to the 82093AA manual, we must ignore edge requests
-             * if the input pin is masked. */
-            if (level && !(entry & IOAPIC_LVT_MASKED)) {
+            /*
+             * According to the 82093AA manual, we must ignore edge requests
+             * if the input pin is masked, and an edge-sensitive pin requests
+             * an interrupt at its rising edge only (82093AA datasheet
+             * 290566-001, 3.2.4), as Linux 7.3's KVM has it
+             * (arch/x86/kvm/ioapic.c, ioapic_set_irq()).
+             */
+            if (rise && !(entry & IOAPIC_LVT_MASKED)) {
                 s->irr |= mask;
                 ioapic_service(s);
             }
