@@ -290,6 +290,23 @@ AMD SVM, completing what QEMU's TCG has:
 
 Processor features:
 
+* PCID and INVPCID, INVLPGB and TLBSYNC, IA32_TSC_ADJUST and writable
+  IA32_TSC, the local APIC's TSC-deadline mode, whose deadline ``info
+  lapic`` shows, XSAVEC, XSAVES, XRSTORS, and IA32_XSS, LAM, LASS, WAITPKG
+  (UMONITOR, UMWAIT, TPAUSE, IA32_UMWAIT_CONTROL), CPUID faulting,
+  WRMSRNS, RDMSRLIST and WRMSRLIST with IA32_BARRIER, the immediate forms
+  of RDMSR and WRMSRNS, URDMSR and UWRMSR with IA32_USER_MSR_CTL (UWRMSR
+  always faults, as its one MSR, IA32_UARCH_MISC_CTL, comes with DOITM,
+  which TCG does not have), also in their EVEX forms with APX (all of
+  which raise #UD in SVM guest mode under the MSR intercept, as SVM has
+  no intercept for them), LKGS, the speculation control MSRs,
+  IA32_ARCH_CAPABILITIES,
+  AMD's CPUID override MSRs, AMD's breakpoint address masks, AMD's fast
+  FXSAVE and FXRSTOR, AMD's OS-visible workaround MSRs, AMD's topology
+  extensions, AMD's misaligned SSE mode, AMD's upper address ignore, AMD's
+  segment limit checks in 64-bit mode (EFER.LMSLE), AMD's interruptible
+  WBINVD (``int-wbinvd``, EFER.INTWB), CLZERO, IA32_MPERF and IA32_APERF
+  with AMD's read-only copies of them, and RDPRU.
 * AMD's extended APIC space: the extended LVT entries, four or as many as
   the ``extapic-lvts`` CPU property asks for, up to eight (``max`` has
   eight), specific EOIs, and the interrupt enable registers, in xAPIC and

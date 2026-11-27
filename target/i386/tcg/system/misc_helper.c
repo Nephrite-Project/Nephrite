@@ -588,6 +588,14 @@ uint64_t x86_efer_writable(CPUX86State *env)
     if (env->features[FEAT_8000_0021_EAX] & CPUID_8000_0021_EAX_UAI) {
         mask |= MSR_EFER_UAIE;
     }
+    /*
+     * Interruptible WBINVD and WBNOINVD, which TCG's, doing nothing, already
+     * are (AMD64 Architecture Programmer's Manual Volume 2, 24593 rev. 3.46,
+     * 3.1.7).
+     */
+    if (env->features[FEAT_8000_0008_EBX] & CPUID_8000_0008_EBX_INT_WBINVD) {
+        mask |= MSR_EFER_INTWB;
+    }
     return mask;
 }
 
