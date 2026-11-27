@@ -777,6 +777,7 @@ typedef enum X86Seg {
  * Volume 2, 24593 rev. 3.46, 15.30.1 and 15.31).
  */
 #define MSR_VM_CR                       0xc0010114
+#define MSR_VM_CR_R_INIT                (1ULL << 1)
 #define MSR_VM_CR_LOCK                  (1ULL << 3)
 #define MSR_VM_CR_SVMDIS                (1ULL << 4)
 #define MSR_VM_CR_DEFINED               0x1fULL
@@ -1851,6 +1852,7 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 #define EXCP12_MCHK     18
 #define EXCP14_VE       20
 #define EXCP15_CP       21
+#define EXCP1E_SX       30
 
 #define EXCP_VMEXIT     0x100 /* only for system emulation */
 #define EXCP_SYSCALL    0x101 /* only for user emulation */

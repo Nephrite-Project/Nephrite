@@ -10034,6 +10034,7 @@ const char *x86_exception_name(int excp)
         [EXCP12_MCHK]       = "MCHK",
         [EXCP14_VE]         = "VE",
         [EXCP15_CP]         = "CP",
+        [EXCP1E_SX]         = "SX",
         [EXCP_VMEXIT]       = "VMEXIT",
         [EXCP_SYSCALL]      = "SYSCALL",
         [EXCP_VSYSCALL]     = "VSYSCALL",

@@ -3235,12 +3235,13 @@ static bool vmx_injection_valid(CPUX86State *env)
     }
     /*
      * Without IA32_VMX_BASIC[56], exactly #DF, #TS, #NP, #SS, #GP, #PF, and
-     * #AC come with error codes: not #CP (Intel SDM 325462-093 Vol. 3C,
-     * 29.2.1.3).
+     * #AC come with error codes: not #CP, nor AMD's #SX, whose vector Intel
+     * reserves (Intel SDM 325462-093 Vol. 3C, 29.2.1.3).
      */
     if (!(env->features[FEAT_VMX_BASIC] & MSR_VMX_BASIC_ANY_ERRCODE) &&
         error != (!real && type == VMX_INTR_TYPE_HW_EXCEPTION &&
-                  vector != EXCP15_CP && exception_has_error_code(vector))) {
+                  vector != EXCP15_CP && vector != EXCP1E_SX &&
+                  exception_has_error_code(vector))) {
         return false;
     }
     if (error && (VMCS(ENTRY_EXCEPTION_ERROR) >> 16)) {

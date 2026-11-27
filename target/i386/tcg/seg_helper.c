@@ -974,6 +974,7 @@ int exception_has_error_code(int intno)
     case 14:
     case 17:
     case EXCP15_CP:
+    case EXCP1E_SX:
         return 1;
     }
     return 0;
