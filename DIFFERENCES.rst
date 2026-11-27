@@ -634,6 +634,10 @@ Devices:
   QEMU kept the request of a pin that went low while its entry was
   edge-triggered, and delivered it at every EOI once the entry was
   level-triggered again.
+* An edge-triggered I/O APIC input requests an interrupt at its rising edge
+  only, as the 82093AA's does. QEMU requested one at every raise of an input
+  that was high already, as the RTC makes at each period while its register C
+  goes unread.
 * The I/O APIC's and the HPETs' interrupts carry the requester IDs that the
   DMAR and IVRS give them, which VT-d checks against the source IDs of
   their interrupt remapping table entries.
