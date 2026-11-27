@@ -606,6 +606,10 @@ Devices:
   set, and logged again once software cleared it.
 * HPET FSB interrupts go through the IOMMU, with the DMAR and IVRS entries
   that let guests remap them.
+* The q35 machine's power management keeps PM1_EN's RTC_EN across resets,
+  as the ICH9's RTC well does, so that an RTC alarm the OS left enabled
+  wakes the machine from every sleep. QEMU cleared it at the reset that
+  waking from S3 makes.
 * The I/O APIC follows its input pins' levels whatever their entries'
   trigger modes, so that an entry made level-triggered sees its pin as it is.
   QEMU kept the request of a pin that went low while its entry was

@@ -252,9 +252,18 @@ const VMStateDescription vmstate_ich9_pm = {
 static void pm_reset(void *opaque)
 {
     ICH9LPCPMRegs *pm = opaque;
+    /*
+     * PM1_EN's RTC_EN is in the RTC well, which no reset clears but RTCRST#
+     * and a power button override (Intel ICH10 319973-003, 13.8.3.2).
+     */
+    uint16_t rtc_en = pm->acpi_regs.pm1.evt.en & ACPI_BITMASK_RT_CLOCK_ENABLE;
     ich9_pm_iospace_update(pm, 0);
 
     acpi_pm1_evt_reset(&pm->acpi_regs);
+    if (rtc_en) {
+        pm->acpi_regs.pm1.evt.en |= rtc_en;
+        qemu_system_wakeup_enable(QEMU_WAKEUP_REASON_RTC, true);
+    }
     acpi_pm1_cnt_reset(&pm->acpi_regs);
     acpi_pm_tmr_reset(&pm->acpi_regs);
     acpi_gpe_reset(&pm->acpi_regs);
