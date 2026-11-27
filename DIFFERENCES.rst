@@ -577,7 +577,8 @@ AMD SVM (TCG):
   SMEP.
 * SVM guest mode has MMU indexes of its own.
 * VMSAVE and VMLOAD virtualization is checked as the APM checks it.
-* INIT is held while GIF is clear.
+* INIT is held while GIF is clear, and becomes #SX with error code 1 where
+  VM_CR.R_INIT is set and no intercept takes it.
 * A guest's shutdown takes #VMEXIT only where the shutdown intercept is
   set; without it, the processor shuts down.
 * Machine checks take the #MC intercept, and in guests with CR4.MCE clear
@@ -773,8 +774,8 @@ Known deviations and limits
   and leaves IA32_PL0_SSP, for which the VMCB has no field, to the
   hypervisor.
 * Not implemented: AMD's IBS, and SKINIT, which raises #UD where it does
-  not exit. VM_CR's DPD, R_INIT, and DIS_A20M hold what software writes but
-  do nothing.
+  not exit. VM_CR's DPD and DIS_A20M hold what software writes but do
+  nothing.
 * Bus locks: OS bus-lock detection skips the implicit supervisor accesses
   of descriptor and paging-structure updates, as AMD's APM says and
   Intel's SDM does not; with CR0.CD set every locked access is a bus lock,

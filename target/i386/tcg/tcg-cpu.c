@@ -294,6 +294,15 @@ static void x86_cpu_exec_reset(CPUState *cs)
         cpu_reset_interrupt(cs, CPU_INTERRUPT_INIT);
         return;
     }
+    /*
+     * With VM_CR.R_INIT set, the INIT is no longer pending and becomes #SX
+     * with error code 1 (AMD64 Architecture Programmer's Manual Volume 2,
+     * 24593 rev. 3.46, 15.21.8, Table 15-12; 15.28).
+     */
+    if (env->vm_cr & MSR_VM_CR_R_INIT) {
+        cpu_reset_interrupt(cs, CPU_INTERRUPT_INIT);
+        raise_exception_err(env, EXCP1E_SX, 1);
+    }
     do_cpu_init(env_archcpu(env));
     cs->exception_index = EXCP_HALTED;
 }
