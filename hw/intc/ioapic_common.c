@@ -181,6 +181,24 @@ static void ioapic_print_info(InterruptStatsProvider *obj, GString *buf)
     ioapic_print_redtbl(buf, s);
 }
 
+static bool ioapic_pin_level_needed(void *opaque)
+{
+    IOAPICCommonState *s = opaque;
+
+    return s->pin_level != 0;
+}
+
+static const VMStateDescription vmstate_ioapic_pin_level = {
+    .name = "ioapic/pin_level",
+    .version_id = 1,
+    .minimum_version_id = 1,
+    .needed = ioapic_pin_level_needed,
+    .fields = (const VMStateField[]) {
+        VMSTATE_UINT32(pin_level, IOAPICCommonState),
+        VMSTATE_END_OF_LIST()
+    }
+};
+
 static const VMStateDescription vmstate_ioapic_common = {
     .name = "ioapic",
     .version_id = 3,
@@ -194,6 +212,10 @@ static const VMStateDescription vmstate_ioapic_common = {
         VMSTATE_UINT32_V(irr, IOAPICCommonState, 2),
         VMSTATE_UINT64_ARRAY(ioredtbl, IOAPICCommonState, IOAPIC_NUM_PINS),
         VMSTATE_END_OF_LIST()
+    },
+    .subsections = (const VMStateDescription * const []) {
+        &vmstate_ioapic_pin_level,
+        NULL
     }
 };
 

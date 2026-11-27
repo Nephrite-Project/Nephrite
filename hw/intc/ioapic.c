@@ -175,6 +175,11 @@ static void ioapic_set_irq(void *opaque, int vector, int level)
         uint32_t mask = 1 << vector;
         uint64_t entry = s->ioredtbl[vector];
 
+        if (level) {
+            s->pin_level |= mask;
+        } else {
+            s->pin_level &= ~mask;
+        }
         if (((entry >> IOAPIC_LVT_TRIGGER_MODE_SHIFT) & 1) ==
             IOAPIC_TRIGGER_LEVEL) {
             /* level triggered */
@@ -412,6 +417,19 @@ ioapic_mem_write(void *opaque, hwaddr addr, uint64_t val,
                 s->ioredtbl[index] &= IOAPIC_RW_BITS;
                 s->ioredtbl[index] |= ro_bits;
                 s->irq_eoi[index] = 0;
+                /*
+                 * A level-triggered entry sees the pin as it is, whatever the
+                 * entry saw while it was edge-triggered: a level asserted or
+                 * negated on a masked pin has no side effects (82093AA I/O
+                 * Advanced Programmable Interrupt Controller (IOAPIC)
+                 * datasheet 290566-001, 3.2.4).
+                 */
+                uint64_t entry = s->ioredtbl[index];
+                uint32_t mask = 1U << index;
+                if (((entry >> IOAPIC_LVT_TRIGGER_MODE_SHIFT) & 1) ==
+                    IOAPIC_TRIGGER_LEVEL) {
+                    s->irr = (s->irr & ~mask) | (s->pin_level & mask);
+                }
                 ioapic_fix_edge_remote_irr(&s->ioredtbl[index]);
                 ioapic_update_kvm_routes(s);
                 ioapic_service(s);
