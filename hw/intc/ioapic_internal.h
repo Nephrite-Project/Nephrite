@@ -102,6 +102,8 @@ struct IOAPICCommonState {
     uint8_t id;
     uint8_t ioregsel;
     uint32_t irr;
+    /* The input pins' levels, whatever their entries' trigger modes */
+    uint32_t pin_level;
     uint64_t ioredtbl[IOAPIC_NUM_PINS];
     Notifier machine_done;
     uint8_t version;

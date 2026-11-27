@@ -606,6 +606,11 @@ Devices:
   set, and logged again once software cleared it.
 * HPET FSB interrupts go through the IOMMU, with the DMAR and IVRS entries
   that let guests remap them.
+* The I/O APIC follows its input pins' levels whatever their entries'
+  trigger modes, so that an entry made level-triggered sees its pin as it is.
+  QEMU kept the request of a pin that went low while its entry was
+  edge-triggered, and delivered it at every EOI once the entry was
+  level-triggered again.
 * The I/O APIC's and the HPETs' interrupts carry the requester IDs that the
   DMAR and IVRS give them, which VT-d checks against the source IDs of
   their interrupt remapping table entries.
