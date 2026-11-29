@@ -527,6 +527,12 @@ int main(int argc, char **argv)
         /* MAX_RESERVED_VA + 1 is a large power of 2, so is aligned. */
         reserved_va = max_reserved_va;
     }
+#ifdef TARGET_DEFAULT_RESERVED_VA
+    else {
+        /* The target needs its whole guest address space reserved. */
+        reserved_va = max_reserved_va;
+    }
+#endif
     if (reserved_va != 0) {
         guest_addr_max = reserved_va;
     } else if (MIN(TARGET_VIRT_ADDR_SPACE_BITS, TARGET_ABI_BITS) <= 32) {

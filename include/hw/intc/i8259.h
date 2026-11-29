@@ -17,6 +17,14 @@ extern I8259PICState *isa_pic;
  * return an (allocated) array of 16 input IRQs.
  */
 qemu_irq *i8259_init(ISABus *bus, qemu_irq parent_irq_in);
+
+/*
+ * Create an emulated master/slave pair without changing the legacy isa_pic
+ * global.  If @pic is non-NULL, return the pair through it.
+ * The returned input array is allocated as for i8259_init().
+ */
+qemu_irq *i8259_init_pair(ISABus *bus, qemu_irq parent_irq_in,
+                          I8259PICState **pic);
 qemu_irq *kvm_i8259_init(ISABus *bus);
 qemu_irq *bhyve_i8259_init(ISABus *bus);
 int pic_get_output(I8259PICState *s);

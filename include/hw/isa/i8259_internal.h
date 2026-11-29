@@ -70,6 +70,9 @@ struct I8259CommonState {
 };
 
 void i8259_common_reset(I8259CommonState *cs);
+
+/* Return chip @index (0: primary, 1: secondary) of an i8259 pair. */
+I8259CommonState *i8259_pic_get_chip(I8259PICState *s, unsigned int index);
 void i8259_stat_update_irq(uint64_t *irq_levels, int *irq_counts,
                            int irq, int level);
 

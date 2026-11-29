@@ -280,6 +280,7 @@ class TestEnv(contextlib.AbstractContextManager['TestEnv']):
             ('aarch64', 'virt'),
             ('avr', 'mega2560'),
             ('hexagon', 'virt'),
+            ('ia64', 'ia64-vpc,nvram=none'),
             ('m68k', 'virt'),
             ('or1k', 'virt'),
             ('riscv32', 'virt'),

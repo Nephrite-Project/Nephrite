@@ -130,6 +130,7 @@ struct vhost_dev {
      * migration fails, vhost_migration_notify()
      */
     NotifierWithReturn migration_notifier;
+    bool external_writer_active;
     bool log_enabled;
     uint64_t log_size;
     Error *migration_blocker;

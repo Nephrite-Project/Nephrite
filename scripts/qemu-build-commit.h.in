@@ -1,0 +1,1 @@
+#define QEMU_BUILD_COMMIT "@VCS_TAG@"

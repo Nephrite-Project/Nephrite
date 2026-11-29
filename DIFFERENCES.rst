@@ -193,6 +193,26 @@ shows. What ReBIOS's SeaBIOS adds for ReBIOS itself is built only into its
 CSM images, not into these.
 
 
+IA-64
+=====
+
+Nephrite has an IA-64 (Itanium) target, from the qemu-system-ia64
+project, which QEMU does not have:
+
+* ``nephrite-system-ia64``, with the HP i2000, zx2000, zx6000, and rx2660
+  machines and an IA-64 virtual PC (``ia64-vpc``), their chipsets and
+  devices, an EFI firmware of its own in ``roms/ia64-firmware``, which
+  needs an ``ia64-linux-gnu-`` cross compiler to build, and the IA-32
+  execution engine of Madison processors, which runs on the x86 TCG front
+  end.
+* ``nephrite-ia64``, which runs IA-64 Linux programs, and on FreeBSD
+  hosts IA-64 FreeBSD programs.
+* For these, the series also changes devices and code that other targets
+  share: the i8259 pair can have more than one instance, the ATI and VGA
+  emulation have more features, and there is an NVIDIA Quadro2 card,
+  among others.
+
+
 New x86 features (TCG)
 ======================
 

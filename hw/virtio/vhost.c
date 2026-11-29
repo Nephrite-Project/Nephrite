@@ -29,6 +29,7 @@
 #include "migration/qemu-file-types.h"
 #include "system/dma.h"
 #include "system/memory.h"
+#include "system/physmem.h"
 #include "system/ramblock.h"
 #include "system/system.h"
 #include "trace.h"
@@ -1868,6 +1869,7 @@ int vhost_dev_init(struct vhost_dev *hdev, void *opaque,
     hdev->log_size = 0;
     hdev->log_enabled = false;
     hdev->started = false;
+    hdev->external_writer_active = false;
     memory_listener_register(&hdev->memory_listener, &address_space_memory);
     hdev->exit_notifier.notify = vhost_exit_notify;
     qemu_add_exit_notifier(&hdev->exit_notifier);
@@ -1939,6 +1941,10 @@ void vhost_dev_cleanup(struct vhost_dev *hdev)
          */
         vhost_dev_try_release_owner(hdev, "cleanup");
         hdev->vhost_ops->vhost_cleanup(hdev);
+    }
+    if (hdev->external_writer_active) {
+        physical_memory_write_external_end();
+        hdev->external_writer_active = false;
     }
     assert(!hdev->log);
 
@@ -2339,6 +2345,8 @@ int vhost_dev_start(struct vhost_dev *hdev, VirtIODevice *vdev, bool vrings)
         VHOST_OPS_DEBUG(r, "vhost_set_mem_table failed");
         goto fail_mem;
     }
+    physical_memory_write_external_begin();
+    hdev->external_writer_active = true;
     for (i = 0; i < hdev->nvqs; ++i) {
         r = vhost_virtqueue_start(hdev,
                                   vdev,
@@ -2431,6 +2439,10 @@ fail_vq:
     }
 
 fail_mem:
+    if (hdev->external_writer_active) {
+        physical_memory_write_external_end();
+        hdev->external_writer_active = false;
+    }
     if (vhost_dev_has_iommu(hdev)) {
         memory_listener_unregister(&hdev->iommu_listener);
     }
@@ -2484,6 +2496,10 @@ static int do_vhost_dev_stop(struct vhost_dev *hdev, VirtIODevice *vdev,
     }
     vhost_stop_config_intr(hdev);
     vhost_log_put(hdev, true);
+    if (hdev->external_writer_active) {
+        physical_memory_write_external_end();
+        hdev->external_writer_active = false;
+    }
     hdev->started = false;
     vdev->vhost_started = false;
     hdev->vdev = NULL;
