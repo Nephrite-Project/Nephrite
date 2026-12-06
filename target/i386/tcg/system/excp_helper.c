@@ -1480,7 +1480,8 @@ static void svm_fetch_insn_bytes(CPUX86State *env, MMUAccessType access_type,
         if (env->hflags & HF_CS64_MASK) {
             addr = env->segs[R_CS].base + eip;
         } else {
-            eip = env->hflags & HF_CS32_MASK ? (uint32_t)eip : (uint16_t)eip;
+            /* 32 bits wide in a 16-bit code segment too: svm_next_rip(). */
+            eip = (uint32_t)eip;
             if (eip > env->segs[R_CS].limit) {
                 break;
             }
