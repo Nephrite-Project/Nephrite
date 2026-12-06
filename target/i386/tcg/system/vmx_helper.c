@@ -468,24 +468,35 @@ static const uint16_t vmcs_fields[] = {
 QEMU_BUILD_BUG_ON(ARRAY_SIZE(vmcs_fields) > VMX_VMCS_SLOTS);
 QEMU_BUILD_BUG_ON(VMCS_FIELDS_OFFSET + 8 * VMX_VMCS_SLOTS > 4096);
 
+/*
+ * One past the slot of each field by its width, type, and index, or 0, for
+ * VMLAUNCH, VMRESUME, and VM exits, which each access a hundred or so.
+ */
+#define VMCS_KEY_INDEX_BITS 6
+#define VMCS_KEY(e) \
+    ((VMCS_ENC_WIDTH(e) << 2 | VMCS_ENC_TYPE(e)) << VMCS_KEY_INDEX_BITS | \
+     VMCS_ENC_INDEX(e))
+
+static uint8_t vmcs_slots[16 << VMCS_KEY_INDEX_BITS];
+
+QEMU_BUILD_BUG_ON(ARRAY_SIZE(vmcs_fields) > UINT8_MAX);
+
+static void __attribute__((constructor)) vmcs_slots_init(void)
+{
+    for (int i = 0; i < ARRAY_SIZE(vmcs_fields); i++) {
+        assert(VMCS_ENC_INDEX(vmcs_fields[i]) < 1 << VMCS_KEY_INDEX_BITS);
+        vmcs_slots[VMCS_KEY(vmcs_fields[i])] = i + 1;
+    }
+}
+
 /* The slot of a field by its encoding, with bit 0 clear, or -1. */
 static int vmcs_slot(uint32_t encoding)
 {
-    int lo = 0, hi = ARRAY_SIZE(vmcs_fields) - 1;
-
-    while (lo <= hi) {
-        int mid = (lo + hi) / 2;
-
-        if (vmcs_fields[mid] == encoding) {
-            return mid;
-        }
-        if (vmcs_fields[mid] < encoding) {
-            lo = mid + 1;
-        } else {
-            hi = mid - 1;
-        }
+    if (encoding & ~0x6ffeu ||
+        VMCS_ENC_INDEX(encoding) >= 1 << VMCS_KEY_INDEX_BITS) {
+        return -1;
     }
-    return -1;
+    return vmcs_slots[VMCS_KEY(encoding)] - 1;
 }
 
 /* The highest index of a field, which IA32_VMX_VMCS_ENUM reports. */
