@@ -1725,7 +1725,13 @@ static bool svm_exit_saves_next_rip(uint64_t exit_code)
     }
 }
 
-/* The RIP a trap after the current instruction would push. */
+/*
+ * The RIP a trap after the current instruction would push. EIP advances
+ * from one instruction boundary to the next in a 16-bit code segment too
+ * (Intel SDM 325462-093 Vol. 1, 3.5), only control transfers of 16-bit
+ * operand size clearing its upper half (Vol. 2A, JMP), and outside 64-bit
+ * mode it is 32 bits wide.
+ */
 target_ulong svm_next_rip(CPUX86State *env)
 {
     target_ulong next = env->eip + env->svm_insn_len;
@@ -1733,7 +1739,7 @@ target_ulong svm_next_rip(CPUX86State *env)
     if (env->hflags & HF_CS64_MASK) {
         return next;
     }
-    return env->hflags & HF_CS32_MASK ? (uint32_t)next : (uint16_t)next;
+    return (uint32_t)next;
 }
 
 void cpu_vmexit(CPUX86State *env, uint64_t exit_code, uint64_t exit_info_1,
