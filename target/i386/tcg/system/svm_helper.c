@@ -27,6 +27,54 @@
 #include "system/runstate.h"
 #include "tcg/helper-tcg.h"
 
+/*
+ * The VMCB, the host save area, and the I/O and MSR permission maps: through
+ * the vCPU's TLB with the physical MMU index, as svm_load_seg() reads them,
+ * rather than an address space lookup at every access, which each VMRUN and
+ * #VMEXIT, with a hundred or so, and each I/O or MSR access in guest mode
+ * would pay.
+ */
+static inline uint64_t svm_ldq(CPUX86State *env, hwaddr addr)
+{
+    return cpu_ldq_le_mmuidx_ra(env, addr, MMU_PHYS_IDX, 0);
+}
+
+static inline uint32_t svm_ldl(CPUX86State *env, hwaddr addr)
+{
+    return cpu_ldl_le_mmuidx_ra(env, addr, MMU_PHYS_IDX, 0);
+}
+
+static inline uint32_t svm_lduw(CPUX86State *env, hwaddr addr)
+{
+    return cpu_lduw_le_mmuidx_ra(env, addr, MMU_PHYS_IDX, 0);
+}
+
+static inline uint32_t svm_ldub(CPUX86State *env, hwaddr addr)
+{
+    return cpu_ldub_mmuidx_ra(env, addr, MMU_PHYS_IDX, 0);
+}
+
+static inline void svm_stq(CPUX86State *env, hwaddr addr, uint64_t val)
+{
+    cpu_stq_le_mmuidx_ra(env, addr, val, MMU_PHYS_IDX, 0);
+}
+
+static inline void svm_stl(CPUX86State *env, hwaddr addr, uint32_t val)
+{
+    cpu_stl_le_mmuidx_ra(env, addr, val, MMU_PHYS_IDX, 0);
+}
+
+static inline void svm_stw(CPUX86State *env, hwaddr addr, uint32_t val)
+{
+    cpu_stw_le_mmuidx_ra(env, addr, val, MMU_PHYS_IDX, 0);
+}
+
+static inline void svm_stb(CPUX86State *env, hwaddr addr, uint32_t val)
+{
+    cpu_stb_mmuidx_ra(env, addr, val, MMU_PHYS_IDX, 0);
+}
+
+
 /* Secure Virtual Machine helpers */
 
 /* Sets GIF; an INIT that the clear GIF held is pending again. */
@@ -144,30 +192,28 @@ static bool svm_pause_threshold(CPUX86State *env)
  */
 static void svm_save_cet(CPUX86State *env, hwaddr addr)
 {
-    CPUState *cs = env_cpu(env);
 
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.s_cet), env->s_cet);
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.ssp), env->guest_ssp);
+    svm_stq(env, addr + offsetof(struct vmcb, save.s_cet), env->s_cet);
+    svm_stq(env, addr + offsetof(struct vmcb, save.ssp), env->guest_ssp);
 #ifdef TARGET_X86_64
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.isst_addr),
+    svm_stq(env, addr + offsetof(struct vmcb, save.isst_addr),
                  env->int_ssp_table);
 #endif
 }
 
 static bool svm_load_cet(CPUX86State *env, hwaddr addr)
 {
-    CPUState *cs = env_cpu(env);
-    uint64_t s_cet = x86_ldq_phys(cs, addr + offsetof(struct vmcb, save.s_cet));
+    uint64_t s_cet = svm_ldq(env, addr + offsetof(struct vmcb, save.s_cet));
     int i;
 
     if (!x86_cet_msr_valid(env, MSR_IA32_S_CET, s_cet)) {
         return false;
     }
     env->s_cet = s_cet;
-    env->guest_ssp = x86_la_adjust(env, x86_ldq_phys(cs, addr +
+    env->guest_ssp = x86_la_adjust(env, svm_ldq(env, addr +
                                    offsetof(struct vmcb, save.ssp)));
 #ifdef TARGET_X86_64
-    env->int_ssp_table = x86_la_adjust(env, x86_ldq_phys(cs, addr +
+    env->int_ssp_table = x86_la_adjust(env, svm_ldq(env, addr +
                                        offsetof(struct vmcb, save.isst_addr)));
 #endif
     for (i = 0; i < 4; i++) {
@@ -284,15 +330,14 @@ static bool svm_fred_ring_valid(CPUX86State *env, int ring)
  */
 static void svm_store_lbr(CPUX86State *env, hwaddr addr)
 {
-    CPUState *cs = env_cpu(env);
 
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.dbgctl), env->debugctl);
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.br_from),
+    svm_stq(env, addr + offsetof(struct vmcb, save.dbgctl), env->debugctl);
+    svm_stq(env, addr + offsetof(struct vmcb, save.br_from),
                  env->lbr_from);
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.br_to), env->lbr_to);
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.last_excp_from),
+    svm_stq(env, addr + offsetof(struct vmcb, save.br_to), env->lbr_to);
+    svm_stq(env, addr + offsetof(struct vmcb, save.last_excp_from),
                  env->lbr_int_from);
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.last_excp_to),
+    svm_stq(env, addr + offsetof(struct vmcb, save.last_excp_to),
                  env->lbr_int_to);
 }
 
@@ -304,53 +349,50 @@ static void svm_store_lbr(CPUX86State *env, hwaddr addr)
  */
 static void svm_pmc_read(CPUX86State *env, hwaddr addr, uint64_t *regs)
 {
-    CPUState *cs = env_cpu(env);
 
     for (int i = 0; i < 12; i++) {
-        regs[i] = x86_ldq_phys(cs, addr + offsetof(struct vmcb,
+        regs[i] = svm_ldq(env, addr + offsetof(struct vmcb,
                                                    save.perf_ctl_ctr[i]));
     }
-    regs[12] = x86_ldq_phys(cs, addr + offsetof(struct vmcb,
+    regs[12] = svm_ldq(env, addr + offsetof(struct vmcb,
                                                 save.instr_retired_ctr));
-    regs[13] = x86_ldq_phys(cs, addr + offsetof(struct vmcb,
+    regs[13] = svm_ldq(env, addr + offsetof(struct vmcb,
                                                 save.perf_ctr_global_sts));
-    regs[14] = x86_ldq_phys(cs, addr + offsetof(struct vmcb,
+    regs[14] = svm_ldq(env, addr + offsetof(struct vmcb,
                                                 save.perf_ctr_global_ctl));
 }
 
 static void svm_pmc_write(CPUX86State *env, hwaddr addr,
                           const uint64_t *regs)
 {
-    CPUState *cs = env_cpu(env);
 
     for (int i = 0; i < 12; i++) {
-        x86_stq_phys(cs, addr + offsetof(struct vmcb, save.perf_ctl_ctr[i]),
+        svm_stq(env, addr + offsetof(struct vmcb, save.perf_ctl_ctr[i]),
                      regs[i]);
     }
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.instr_retired_ctr),
+    svm_stq(env, addr + offsetof(struct vmcb, save.instr_retired_ctr),
                  regs[12]);
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.perf_ctr_global_sts),
+    svm_stq(env, addr + offsetof(struct vmcb, save.perf_ctr_global_sts),
                  regs[13]);
-    x86_stq_phys(cs, addr + offsetof(struct vmcb, save.perf_ctr_global_ctl),
+    svm_stq(env, addr + offsetof(struct vmcb, save.perf_ctr_global_ctl),
                  regs[14]);
 }
 
 static void svm_load_lbr(CPUX86State *env, hwaddr addr)
 {
-    CPUState *cs = env_cpu(env);
 
-    env->debugctl = x86_ldq_phys(cs, addr + offsetof(struct vmcb,
+    env->debugctl = svm_ldq(env, addr + offsetof(struct vmcb,
                                                      save.dbgctl)) &
                     x86_debugctl_bits(env);
     if (env->debugctl & DEBUGCTL_BLD) {
         x86_bus_lock_watch(env);
     }
-    env->lbr_from = x86_ldq_phys(cs, addr + offsetof(struct vmcb,
+    env->lbr_from = svm_ldq(env, addr + offsetof(struct vmcb,
                                                      save.br_from));
-    env->lbr_to = x86_ldq_phys(cs, addr + offsetof(struct vmcb, save.br_to));
-    env->lbr_int_from = x86_ldq_phys(cs, addr + offsetof(struct vmcb,
+    env->lbr_to = svm_ldq(env, addr + offsetof(struct vmcb, save.br_to));
+    env->lbr_int_from = svm_ldq(env, addr + offsetof(struct vmcb,
                                                          save.last_excp_from));
-    env->lbr_int_to = x86_ldq_phys(cs, addr + offsetof(struct vmcb,
+    env->lbr_int_to = svm_ldq(env, addr + offsetof(struct vmcb,
                                                        save.last_excp_to));
 }
 
@@ -364,7 +406,6 @@ static void svm_load_lbr(CPUX86State *env, hwaddr addr)
 static void svm_vmrun_avic(CPUX86State *env, SVMStateCache *c,
                            uint32_t clean, uintptr_t retaddr)
 {
-    CPUState *cs = env_cpu(env);
     uint64_t high = ~MAKE_64BIT_MASK(0, env_archcpu(env)->phys_bits);
 
     env->svm_avic = (env->features[FEAT_SVM] & CPUID_SVM_AVIC) &&
@@ -380,16 +421,16 @@ static void svm_vmrun_avic(CPUX86State *env, SVMStateCache *c,
      */
     if (!(clean & SVM_CLEAN_AVIC)) {
         c->avic_vapic_bar =
-            x86_ldq_phys(cs, env->vm_vmcb +
+            svm_ldq(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.avic_vapic_bar));
         c->avic_backing_page =
-            x86_ldq_phys(cs, env->vm_vmcb +
+            svm_ldq(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.avic_backing_page));
         c->avic_logical_id =
-            x86_ldq_phys(cs, env->vm_vmcb +
+            svm_ldq(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.avic_logical_id));
         c->avic_physical_id =
-            x86_ldq_phys(cs, env->vm_vmcb +
+            svm_ldq(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.avic_physical_id));
     }
     if (!env->svm_avic) {
@@ -471,7 +512,7 @@ static X86GuestTLBTag svm_tlb_tag(CPUX86State *env, uint32_t asid)
 static void svm_vmrun_tlb(CPUX86State *env, uint32_t asid)
 {
     CPUState *cs = env_cpu(env);
-    uint8_t tlb_ctl = x86_ldub_phys(cs, env->vm_vmcb +
+    uint8_t tlb_ctl = svm_ldub(env, env->vm_vmcb +
                                     offsetof(struct vmcb, control.tlb_ctl));
     X86GuestTLBTag tag = svm_tlb_tag(env, asid);
     bool flush = false;
@@ -553,7 +594,6 @@ static inline bool virtual_gif_enabled(CPUX86State *env)
 static bool virtual_vm_load_save_enabled(CPUX86State *env, uint64_t exit_code,
                                          uintptr_t retaddr)
 {
-    CPUState *cs = env_cpu(env);
     uint64_t lbr_ctl, host_efer;
     uint16_t host_cs_attrib;
 
@@ -561,14 +601,14 @@ static bool virtual_vm_load_save_enabled(CPUX86State *env, uint64_t exit_code,
         !(env->features[FEAT_SVM] & CPUID_SVM_V_VMSAVE_VMLOAD)) {
         return false;
     }
-    lbr_ctl = x86_ldq_phys(cs, env->vm_vmcb +
+    lbr_ctl = svm_ldq(env, env->vm_vmcb +
                            offsetof(struct vmcb, control.lbr_ctl));
     if (!(lbr_ctl & V_VMLOAD_VMSAVE_ENABLED_MASK)) {
         return false;
     }
-    host_efer = x86_ldq_phys(cs, env->vm_hsave +
+    host_efer = svm_ldq(env, env->vm_hsave +
                              offsetof(struct vmcb, save.efer));
-    host_cs_attrib = x86_lduw_phys(cs, env->vm_hsave +
+    host_cs_attrib = svm_lduw(env, env->vm_hsave +
                                    offsetof(struct vmcb, save.cs.attrib));
     if (!(env->hflags2 & HF2_NPT_MASK) || !(host_efer & MSR_EFER_LMA) ||
         !(host_cs_attrib & (DESC_L_MASK >> 12))) {
@@ -617,32 +657,32 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     env->db_movss = 0;
 
     /* save the current CPU state in the hsave page */
-    x86_stq_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.gdtr.base),
+    svm_stq(env, env->vm_hsave + offsetof(struct vmcb, save.gdtr.base),
              env->gdt.base);
-    x86_stl_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.gdtr.limit),
+    svm_stl(env, env->vm_hsave + offsetof(struct vmcb, save.gdtr.limit),
              env->gdt.limit);
 
-    x86_stq_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.idtr.base),
+    svm_stq(env, env->vm_hsave + offsetof(struct vmcb, save.idtr.base),
              env->idt.base);
-    x86_stl_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.idtr.limit),
+    svm_stl(env, env->vm_hsave + offsetof(struct vmcb, save.idtr.limit),
              env->idt.limit);
 
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.cr0), env->cr[0]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.cr2), env->cr[2]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.cr3), env->cr[3]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.cr4), env->cr[4]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.dr6), env->dr[6]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.dr7), env->dr[7]);
 
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.efer), env->efer);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.rflags),
              cpu_compute_eflags(env));
 
@@ -659,17 +699,17 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
                  env->vm_hsave + offsetof(struct vmcb, save.ds),
                  &env->segs[R_DS]);
 
-    x86_stq_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.rip),
+    svm_stq(env, env->vm_hsave + offsetof(struct vmcb, save.rip),
              env->eip + next_eip_addend);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.rsp), env->regs[R_ESP]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_hsave + offsetof(struct vmcb, save.rax), env->regs[R_EAX]);
     if (x86_has_shstk(env)) {
         svm_save_cet(env, env->vm_hsave);
     }
     env->svm_fred_virt =
-        svm_fred_virt_enabled(env, x86_ldq_phys(cs, env->vm_vmcb +
+        svm_fred_virt_enabled(env, svm_ldq(env, env->vm_vmcb +
                                                 offsetof(struct vmcb,
                                                          control.lbr_ctl)));
     if (env->svm_fred_virt) {
@@ -682,33 +722,33 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     /* load the interception bitmaps so we do not need to access the
        vmcb in svm mode */
     if (!(clean & SVM_CLEAN_I)) {
-        c->intercept = x86_ldq_phys(cs, env->vm_vmcb +
+        c->intercept = svm_ldq(env, env->vm_vmcb +
                                     offsetof(struct vmcb, control.intercept));
         c->intercept_vec5 =
-            x86_ldl_phys(cs, env->vm_vmcb +
+            svm_ldl(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.intercept_vec5));
         c->intercept_cr_read =
-            x86_lduw_phys(cs, env->vm_vmcb +
+            svm_lduw(env, env->vm_vmcb +
                           offsetof(struct vmcb, control.intercept_cr_read));
         c->intercept_cr_write =
-            x86_lduw_phys(cs, env->vm_vmcb +
+            svm_lduw(env, env->vm_vmcb +
                           offsetof(struct vmcb, control.intercept_cr_write));
         c->intercept_dr_read =
-            x86_lduw_phys(cs, env->vm_vmcb +
+            svm_lduw(env, env->vm_vmcb +
                           offsetof(struct vmcb, control.intercept_dr_read));
         c->intercept_dr_write =
-            x86_lduw_phys(cs, env->vm_vmcb +
+            svm_lduw(env, env->vm_vmcb +
                           offsetof(struct vmcb, control.intercept_dr_write));
         c->intercept_exceptions =
-            x86_ldl_phys(cs, env->vm_vmcb +
+            svm_ldl(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.intercept_exceptions));
-        c->tsc_offset = x86_ldq_phys(cs, env->vm_vmcb +
+        c->tsc_offset = svm_ldq(env, env->vm_vmcb +
                                      offsetof(struct vmcb, control.tsc_offset));
         c->pause_filter_thresh =
-            x86_lduw_phys(cs, env->vm_vmcb +
+            svm_lduw(env, env->vm_vmcb +
                           offsetof(struct vmcb, control.pause_filter_thresh));
         c->pause_filter_count =
-            x86_lduw_phys(cs, env->vm_vmcb +
+            svm_lduw(env, env->vm_vmcb +
                           offsetof(struct vmcb, control.pause_filter_count));
     }
     env->svm_pause_filter_thresh = c->pause_filter_thresh;
@@ -725,7 +765,7 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
      */
     if (env->features[FEAT_SVM] & CPUID_SVM_V_SPEC_CTRL) {
         env->svm_host_spec_ctrl = env->spec_ctrl;
-        env->spec_ctrl = x86_ldq_phys(cs, env->vm_vmcb +
+        env->spec_ctrl = svm_ldq(env, env->vm_vmcb +
                                       offsetof(struct vmcb, save.spec_ctrl));
     }
     /*
@@ -735,7 +775,7 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
      */
     if (env->features[FEAT_SVM] & CPUID_SVM_BUS_LOCK_THRESHOLD) {
         env->svm_bus_lock_counter =
-            x86_lduw_phys(cs, env->vm_vmcb +
+            svm_lduw(env, env->vm_vmcb +
                           offsetof(struct vmcb, control.bus_lock_counter));
         if (env->intercept_vec5 &
             (1 << (SVM_EXIT_BUSLOCK - SVM_EXIT_INVLPGB))) {
@@ -753,26 +793,26 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     /* The guest's interrupt shadow, as STI's, which FRED tells apart. */
     env->hflags &= ~HF_INHIBIT_IRQ_MASK;
     env->shadow_movss = false;
-    if (x86_ldl_phys(cs, env->vm_vmcb +
+    if (svm_ldl(env, env->vm_vmcb +
                 offsetof(struct vmcb, control.int_state)) &
                  SVM_INTERRUPT_SHADOW_MASK) {
         env->hflags |= HF_INHIBIT_IRQ_MASK;
     }
 
-    nested_ctl = x86_ldq_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+    nested_ctl = svm_ldq(env, env->vm_vmcb + offsetof(struct vmcb,
                                                           control.nested_ctl));
     if (!(clean & SVM_CLEAN_ASID)) {
-        c->asid = x86_ldl_phys(cs, env->vm_vmcb +
+        c->asid = svm_ldl(env, env->vm_vmcb +
                                offsetof(struct vmcb, control.asid));
     }
     asid = c->asid;
 
     if (!(clean & SVM_CLEAN_IOPM)) {
         c->msrpm_base_pa =
-            x86_ldq_phys(cs, env->vm_vmcb +
+            svm_ldq(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.msrpm_base_pa));
         c->iopm_base_pa =
-            x86_ldq_phys(cs, env->vm_vmcb +
+            svm_ldq(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.iopm_base_pa));
     }
     env->svm_msrpm_base = c->msrpm_base_pa & ~0xfffULL;
@@ -797,9 +837,9 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     }
 
     if (!(clean & SVM_CLEAN_NP)) {
-        c->nested_cr3 = x86_ldq_phys(cs, env->vm_vmcb +
+        c->nested_cr3 = svm_ldq(env, env->vm_vmcb +
                                      offsetof(struct vmcb, control.nested_cr3));
-        c->g_pat = x86_ldq_phys(cs, env->vm_vmcb +
+        c->g_pat = svm_ldq(env, env->vm_vmcb +
                                 offsetof(struct vmcb, save.g_pat));
     }
     if (nested_ctl & SVM_NPT_ENABLED) {
@@ -875,10 +915,10 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
      */
     if ((nested_ctl & SVM_NPT_GAAT) &&
         (env->features[FEAT_8000_000A_ECX] & CPUID_SVM_ECX_GAAT)) {
-        env->svm_gaatp = x86_ldq_phys(cs, env->vm_vmcb +
+        env->svm_gaatp = svm_ldq(env, env->vm_vmcb +
                                       offsetof(struct vmcb, control.gaatp));
         env->svm_gaat_prefix =
-            x86_ldl_phys(cs, env->vm_vmcb +
+            svm_ldl(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.gaat_prefix_width)) &
             0x3f;
         if (!(nested_ctl & SVM_NPT_ENABLED) ||
@@ -904,13 +944,13 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     env->tsc_offset = c->tsc_offset;
 
     if (!(clean & SVM_CLEAN_CRX)) {
-        c->cr0 = x86_ldq_phys(cs, env->vm_vmcb +
+        c->cr0 = svm_ldq(env, env->vm_vmcb +
                               offsetof(struct vmcb, save.cr0));
-        c->cr3 = x86_ldq_phys(cs, env->vm_vmcb +
+        c->cr3 = svm_ldq(env, env->vm_vmcb +
                               offsetof(struct vmcb, save.cr3));
-        c->cr4 = x86_ldq_phys(cs, env->vm_vmcb +
+        c->cr4 = svm_ldq(env, env->vm_vmcb +
                               offsetof(struct vmcb, save.cr4));
-        c->efer = x86_ldq_phys(cs, env->vm_vmcb +
+        c->efer = svm_ldq(env, env->vm_vmcb +
                                offsetof(struct vmcb, save.efer));
     }
     new_cr0 = c->cr0;
@@ -930,7 +970,7 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
         cpu_vmexit(env, SVM_EXIT_ERR, 0, GETPC());
     }
     /* clear exit_info_2 so we behave like the real hardware */
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, control.exit_info_2), 0);
 
     env->svm_loading_crs = true;
@@ -939,14 +979,14 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     cpu_x86_update_cr3(env, new_cr3);
     env->svm_loading_crs = false;
     if (!(clean & SVM_CLEAN_CR2)) {
-        c->cr2 = x86_ldq_phys(cs, env->vm_vmcb +
+        c->cr2 = svm_ldq(env, env->vm_vmcb +
                               offsetof(struct vmcb, save.cr2));
     }
     env->cr[2] = c->cr2;
     if (!(clean & SVM_CLEAN_TPR)) {
-        c->int_ctl = x86_ldl_phys(cs, env->vm_vmcb +
+        c->int_ctl = svm_ldl(env, env->vm_vmcb +
                                   offsetof(struct vmcb, control.int_ctl));
-        c->int_vector = x86_ldl_phys(cs, env->vm_vmcb +
+        c->int_vector = svm_ldl(env, env->vm_vmcb +
                                      offsetof(struct vmcb, control.int_vector));
     }
     env->int_ctl = c->int_ctl;
@@ -969,7 +1009,7 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
 
     cpu_load_efer(env, c->efer);
     env->eflags = 0;
-    cpu_load_eflags(env, x86_ldq_phys(cs,
+    cpu_load_eflags(env, svm_ldq(env,
                                   env->vm_vmcb + offsetof(struct vmcb,
                                                           save.rflags)),
                     ~(CC_O | CC_S | CC_Z | CC_A | CC_P | CC_C | DF_MASK));
@@ -993,12 +1033,12 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     env->idt = c->idt;
     env->gdt = c->gdt;
 
-    env->eip = x86_ldq_phys(cs,
+    env->eip = svm_ldq(env,
                         env->vm_vmcb + offsetof(struct vmcb, save.rip));
 
-    env->regs[R_ESP] = x86_ldq_phys(cs,
+    env->regs[R_ESP] = svm_ldq(env,
                                 env->vm_vmcb + offsetof(struct vmcb, save.rsp));
-    env->regs[R_EAX] = x86_ldq_phys(cs,
+    env->regs[R_EAX] = svm_ldq(env,
                                 env->vm_vmcb + offsetof(struct vmcb, save.rax));
     if (x86_has_shstk(env) && !svm_load_cet(env, env->vm_vmcb)) {
         cpu_vmexit(env, SVM_EXIT_ERR, 0, GETPC());
@@ -1012,7 +1052,7 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
         cpu_vmexit(env, SVM_EXIT_ERR, 0, GETPC());
     }
     if ((env->cr[4] & CR4_FRED_MASK) &&
-        (!svm_fred_ring_valid(env, x86_ldub_phys(cs, env->vm_vmcb +
+        (!svm_fred_ring_valid(env, svm_ldub(env, env->vm_vmcb +
                                                  offsetof(struct vmcb,
                                                           save.cpl))) ||
          !svm_fred_ring_valid(env, (env->segs[R_SS].flags >> DESC_DPL_SHIFT) &
@@ -1021,9 +1061,9 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     }
 
     if (!(clean & SVM_CLEAN_DRX)) {
-        c->dr7 = x86_ldq_phys(cs, env->vm_vmcb +
+        c->dr7 = svm_ldq(env, env->vm_vmcb +
                               offsetof(struct vmcb, save.dr7));
-        c->dr6 = x86_ldq_phys(cs, env->vm_vmcb +
+        c->dr6 = svm_ldq(env, env->vm_vmcb +
                               offsetof(struct vmcb, save.dr6));
     }
     new_dr7 = c->dr7;
@@ -1056,7 +1096,7 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     }
 
     if ((env->features[FEAT_SVM] & CPUID_SVM_LBRV) &&
-        (x86_ldq_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+        (svm_ldq(env, env->vm_vmcb + offsetof(struct vmcb,
                                                   control.lbr_ctl)) &
          LBR_CTL_ENABLE_MASK)) {
         svm_store_lbr(env, env->vm_hsave);
@@ -1084,10 +1124,10 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
      */
     if ((env->features[FEAT_SVM] & CPUID_SVM_PMCVIRT) &&
         x86_pmu_enabled(env) &&
-        (x86_ldq_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+        (svm_ldq(env, env->vm_vmcb + offsetof(struct vmcb,
                                                   control.lbr_ctl)) &
          PMC_VIRT_ENABLE_MASK)) {
-        uint64_t virt_ext = x86_ldq_phys(cs, env->vm_vmcb +
+        uint64_t virt_ext = svm_ldq(env, env->vm_vmcb +
                                          offsetof(struct vmcb,
                                                   control.lbr_ctl));
         uint64_t guest[15], host[15];
@@ -1100,12 +1140,12 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
         if (env->svm_pmc_filter) {
             for (int i = 0; i < 6; i++) {
                 env->svm_pmc_allowed[i] =
-                    x86_ldq_phys(cs, env->vm_vmcb +
+                    svm_ldq(env, env->vm_vmcb +
                                  offsetof(struct vmcb,
                                           control.allowed_perf_ctl[i]));
             }
             env->svm_pmc_allowed_mask =
-                x86_ldq_phys(cs, env->vm_vmcb +
+                svm_ldq(env, env->vm_vmcb +
                              offsetof(struct vmcb,
                                       control.allowed_perf_ctl_mask));
             if (!x86_pmu_amd_allowed(env, guest)) {
@@ -1142,14 +1182,14 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
     }
 
     /* maybe we need to inject an event */
-    event_inj = x86_ldl_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+    event_inj = svm_ldl(env, env->vm_vmcb + offsetof(struct vmcb,
                                                  control.event_inj));
     if (event_inj & SVM_EVTINJ_VALID) {
         uint8_t vector = event_inj & SVM_EVTINJ_VEC_MASK;
         uint32_t type = event_inj & SVM_EVTINJ_TYPE_MASK;
         bool fred = env->cr[4] & CR4_FRED_MASK;
         uint16_t valid_err = event_inj & SVM_EVTINJ_VALID_ERR;
-        uint32_t event_inj_err = x86_ldl_phys(cs, env->vm_vmcb +
+        uint32_t event_inj_err = svm_ldl(env, env->vm_vmcb +
                                           offsetof(struct vmcb,
                                                    control.event_inj_err));
 
@@ -1162,7 +1202,7 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
         target_ulong next_eip = env->eip;
 
         if (env->features[FEAT_SVM] & CPUID_SVM_NRIPSAVE) {
-            next_eip = x86_ldq_phys(cs, env->vm_vmcb +
+            next_eip = svm_ldq(env, env->vm_vmcb +
                                     offsetof(struct vmcb, control.next_rip));
         }
         env->svm_event_injected = true;
@@ -1182,7 +1222,7 @@ void HELPER(vmrun)(CPUX86State *env, int aflag, int next_eip_addend)
                 cpu_vmexit(env, SVM_EXIT_ERR, 0, GETPC());
             }
             env->svm_event_data =
-                x86_ldq_phys(cs, env->vm_vmcb +
+                svm_ldq(env, env->vm_vmcb +
                              offsetof(struct vmcb, control.event_inj_data));
             env->vmx.fred_inject = true;
             env->vmx.fred_inject_data = env->svm_event_data;
@@ -1523,7 +1563,6 @@ static bool svm_pause_exits(CPUX86State *env)
 void cpu_svm_check_intercept_param(CPUX86State *env, uint32_t type,
                                    uint64_t param, uintptr_t retaddr)
 {
-    CPUState *cs = env_cpu(env);
 
     if (likely(!(env->hflags & HF_GUEST_MASK))) {
         return;
@@ -1562,7 +1601,7 @@ void cpu_svm_check_intercept_param(CPUX86State *env, uint32_t type,
             t1 = 0;
             break;
         }
-        if (x86_ldub_phys(cs, addr + t1) & ((1 << param) << t0)) {
+        if (svm_ldub(env, addr + t1) & ((1 << param) << t0)) {
             cpu_vmexit(env, type, param, retaddr);
         }
         return;
@@ -1578,7 +1617,7 @@ void cpu_svm_check_intercept_param(CPUX86State *env, uint32_t type,
      */
     if (type == SVM_EXIT_EXCP_BASE + EXCP01_DB &&
         (env->cr[4] & CR4_FRED_MASK)) {
-        x86_stq_phys(cs, env->vm_vmcb +
+        svm_stq(env, env->vm_vmcb +
                      offsetof(struct vmcb, control.exit_info_2),
                      env->db_event);
     }
@@ -1679,8 +1718,6 @@ void cpu_svm_check_smi_intercept(CPUX86State *env)
 void HELPER(svm_check_io)(CPUX86State *env, uint32_t port, uint32_t param,
                          uint32_t next_eip_addend)
 {
-    CPUState *cs = env_cpu(env);
-
     if (env->vmx.nonroot) {
         x86_vmx_check_io(env, port, param, GETPC());
         return;
@@ -1693,9 +1730,9 @@ void HELPER(svm_check_io)(CPUX86State *env, uint32_t port, uint32_t param,
         uint64_t addr = env->svm_iopm_base;
         uint16_t mask = (1 << ((param >> 4) & 7)) - 1;
 
-        if (x86_lduw_phys(cs, addr + port / 8) & (mask << (port & 7))) {
+        if (svm_lduw(env, addr + port / 8) & (mask << (port & 7))) {
             /* next env->eip */
-            x86_stq_phys(cs,
+            svm_stq(env,
                      env->vm_vmcb + offsetof(struct vmcb, control.exit_info_2),
                      env->eip + next_eip_addend);
             cpu_vmexit(env, SVM_EXIT_IOIO, param | (port << 16), GETPC());
@@ -1757,7 +1794,7 @@ void cpu_vmexit(CPUX86State *env, uint64_t exit_code, uint64_t exit_info_1,
     }
 
     if (env->features[FEAT_SVM] & CPUID_SVM_NRIPSAVE) {
-        x86_stq_phys(cs,
+        svm_stq(env,
                      env->vm_vmcb + offsetof(struct vmcb, control.next_rip),
                      svm_exit_saves_next_rip(exit_code) ?
                      svm_next_rip(env) : 0);
@@ -1773,10 +1810,10 @@ void cpu_vmexit(CPUX86State *env, uint64_t exit_code, uint64_t exit_info_1,
         uint8_t count = page_fault && env->svm_insn_bytes_valid ?
                         env->svm_insn_fetched : 0;
 
-        x86_stb_phys(cs, env->vm_vmcb + offsetof(struct vmcb, control.insn_len),
+        svm_stb(env, env->vm_vmcb + offsetof(struct vmcb, control.insn_len),
                      count);
         for (int i = 0; i < count; i++) {
-            x86_stb_phys(cs, env->vm_vmcb +
+            svm_stb(env, env->vm_vmcb +
                          offsetof(struct vmcb, control.insn_bytes) + i,
                          env->svm_insn_bytes[i]);
         }
@@ -1786,15 +1823,15 @@ void cpu_vmexit(CPUX86State *env, uint64_t exit_code, uint64_t exit_info_1,
     qemu_log_mask(CPU_LOG_TB_IN_ASM, "vmexit(%08x, %016" PRIx64 ", %016"
                   PRIx64 ", " TARGET_FMT_lx ")!\n",
                   (uint32_t)exit_code, exit_info_1,
-                  x86_ldq_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+                  svm_ldq(env, env->vm_vmcb + offsetof(struct vmcb,
                                                    control.exit_info_2)),
                   env->eip);
 
     cs->exception_index = EXCP_VMEXIT;
-    x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, control.exit_code),
+    svm_stq(env, env->vm_vmcb + offsetof(struct vmcb, control.exit_code),
              exit_code);
 
-    x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+    svm_stq(env, env->vm_vmcb + offsetof(struct vmcb,
                                              control.exit_info_1), exit_info_1);
 
     /* remove any pending exception */
@@ -1807,7 +1844,7 @@ void cpu_vmexit(CPUX86State *env, uint64_t exit_code, uint64_t exit_info_1,
 void do_vmexit(CPUX86State *env)
 {
     CPUState *cs = env_cpu(env);
-    bool vmrun_failed = x86_ldq_phys(cs, env->vm_vmcb +
+    bool vmrun_failed = svm_ldq(env, env->vm_vmcb +
                                      offsetof(struct vmcb, control.exit_code))
                         == (uint64_t)SVM_EXIT_ERR;
     bool npt = env->hflags2 & HF2_NPT_MASK;
@@ -1823,12 +1860,12 @@ void do_vmexit(CPUX86State *env)
     }
 
     if (env->hflags & HF_INHIBIT_IRQ_MASK) {
-        x86_stl_phys(cs,
+        svm_stl(env,
                  env->vm_vmcb + offsetof(struct vmcb, control.int_state),
                  SVM_INTERRUPT_SHADOW_MASK);
         env->hflags &= ~HF_INHIBIT_IRQ_MASK;
     } else {
-        x86_stl_phys(cs,
+        svm_stl(env,
                  env->vm_vmcb + offsetof(struct vmcb, control.int_state), 0);
     }
 
@@ -1846,34 +1883,34 @@ void do_vmexit(CPUX86State *env)
                  env->vm_vmcb + offsetof(struct vmcb, save.ds),
                  &env->segs[R_DS]);
 
-    x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.gdtr.base),
+    svm_stq(env, env->vm_vmcb + offsetof(struct vmcb, save.gdtr.base),
              env->gdt.base);
-    x86_stl_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.gdtr.limit),
+    svm_stl(env, env->vm_vmcb + offsetof(struct vmcb, save.gdtr.limit),
              env->gdt.limit);
 
-    x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.idtr.base),
+    svm_stq(env, env->vm_vmcb + offsetof(struct vmcb, save.idtr.base),
              env->idt.base);
-    x86_stl_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.idtr.limit),
+    svm_stl(env, env->vm_vmcb + offsetof(struct vmcb, save.idtr.limit),
              env->idt.limit);
 
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.efer), env->efer);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.cr0), env->cr[0]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.cr2), env->cr[2]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.cr3), env->cr[3]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.cr4), env->cr[4]);
     /* With nested paging, G_PAT is part of the guest's paging state. */
     if (npt) {
-        x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.g_pat),
+        svm_stq(env, env->vm_vmcb + offsetof(struct vmcb, save.g_pat),
                      env->svm_gpat);
     }
     /* A #VMEXIT during a virtual NMI's delivery saves it unblocked. */
     if (svm_vnmi_enabled(env)) {
-        uint32_t event_inj = x86_ldl_phys(cs, env->vm_vmcb +
+        uint32_t event_inj = svm_ldl(env, env->vm_vmcb +
                                           offsetof(struct vmcb,
                                                    control.event_inj));
 
@@ -1882,28 +1919,28 @@ void do_vmexit(CPUX86State *env)
             env->int_ctl &= ~V_NMI_BLOCKING_MASK;
         }
     }
-    x86_stl_phys(cs,
+    svm_stl(env,
              env->vm_vmcb + offsetof(struct vmcb, control.int_ctl), env->int_ctl);
     /* #VMEXIT saves the guest's IA32_SPEC_CTRL, as V_SPEC_CTRL has it. */
     if (env->features[FEAT_SVM] & CPUID_SVM_V_SPEC_CTRL) {
-        x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.spec_ctrl),
+        svm_stq(env, env->vm_vmcb + offsetof(struct vmcb, save.spec_ctrl),
                      env->spec_ctrl);
         env->spec_ctrl = env->svm_host_spec_ctrl;
     }
     /* #VMEXIT writes back the bus lock threshold count. */
     if (env->features[FEAT_SVM] & CPUID_SVM_BUS_LOCK_THRESHOLD) {
-        x86_stw_phys(cs, env->vm_vmcb +
+        svm_stw(env, env->vm_vmcb +
                      offsetof(struct vmcb, control.bus_lock_counter),
                      env->svm_bus_lock_counter);
     }
 
-    x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.rflags),
+    svm_stq(env, env->vm_vmcb + offsetof(struct vmcb, save.rflags),
              cpu_compute_eflags(env));
-    x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.rip),
+    svm_stq(env, env->vm_vmcb + offsetof(struct vmcb, save.rip),
              env->eip);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.rsp), env->regs[R_ESP]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.rax), env->regs[R_EAX]);
     if (x86_has_shstk(env)) {
         svm_save_cet(env, env->vm_vmcb);
@@ -1911,11 +1948,11 @@ void do_vmexit(CPUX86State *env)
     if (env->svm_fred_virt) {
         svm_save_fred(env, env->vm_vmcb);
     }
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.dr7), env->dr[7]);
-    x86_stq_phys(cs,
+    svm_stq(env,
              env->vm_vmcb + offsetof(struct vmcb, save.dr6), env->dr[6]);
-    x86_stb_phys(cs, env->vm_vmcb + offsetof(struct vmcb, save.cpl),
+    svm_stb(env, env->vm_vmcb + offsetof(struct vmcb, save.cpl),
              env->hflags & HF_CPL_MASK);
     if (env->svm_lbr_virt) {
         svm_store_lbr(env, env->vm_vmcb);
@@ -1999,14 +2036,14 @@ load_host:
     env->svm_avic = false;
     env->svm_x2avic = false;
 
-    env->gdt.base  = x86_ldq_phys(cs, env->vm_hsave + offsetof(struct vmcb,
+    env->gdt.base  = svm_ldq(env, env->vm_hsave + offsetof(struct vmcb,
                                                        save.gdtr.base));
-    env->gdt.limit = x86_ldl_phys(cs, env->vm_hsave + offsetof(struct vmcb,
+    env->gdt.limit = svm_ldl(env, env->vm_hsave + offsetof(struct vmcb,
                                                        save.gdtr.limit));
 
-    env->idt.base  = x86_ldq_phys(cs, env->vm_hsave + offsetof(struct vmcb,
+    env->idt.base  = svm_ldq(env, env->vm_hsave + offsetof(struct vmcb,
                                                        save.idtr.base));
-    env->idt.limit = x86_ldl_phys(cs, env->vm_hsave + offsetof(struct vmcb,
+    env->idt.limit = svm_ldl(env, env->vm_hsave + offsetof(struct vmcb,
                                                        save.idtr.limit));
 
     /*
@@ -2018,11 +2055,11 @@ load_host:
      */
     env->efer &= ~(MSR_EFER_LME | MSR_EFER_LMA);
     env->svm_loading_crs = true;
-    cpu_x86_update_cr0(env, x86_ldq_phys(cs,
+    cpu_x86_update_cr0(env, svm_ldq(env,
                                      env->vm_hsave + offsetof(struct vmcb,
                                                               save.cr0)) |
                        CR0_PE_MASK);
-    cpu_x86_update_cr4(env, x86_ldq_phys(cs,
+    cpu_x86_update_cr4(env, svm_ldq(env,
                                      env->vm_hsave + offsetof(struct vmcb,
                                                               save.cr4)));
 
@@ -2030,13 +2067,13 @@ load_host:
      * Resets the current ASID register to zero, the host's, whose
      * translations the guest's never displaced.
      */
-    cpu_x86_update_cr3(env, x86_ldq_phys(cs,
+    cpu_x86_update_cr3(env, svm_ldq(env,
                                      env->vm_hsave + offsetof(struct vmcb,
                                                               save.cr3)));
     env->svm_loading_crs = false;
     /* we need to set the efer after the crs so the hidden flags get
        set properly */
-    cpu_load_efer(env, x86_ldq_phys(cs, env->vm_hsave + offsetof(struct vmcb,
+    cpu_load_efer(env, svm_ldq(env, env->vm_hsave + offsetof(struct vmcb,
                                                          save.efer)));
     /*
      * A host with PAE paging gets the PDPTE registers from the PDPEs at its
@@ -2051,7 +2088,7 @@ load_host:
 
     /* Completion of the VMRUN instruction clears the host EFLAGS.RF bit.  */
     env->eflags = 0;
-    cpu_load_eflags(env, x86_ldq_phys(cs,
+    cpu_load_eflags(env, svm_ldq(env,
                                   env->vm_hsave + offsetof(struct vmcb,
                                                            save.rflags)),
                     ~(CC_O | CC_S | CC_Z | CC_A | CC_P | CC_C | DF_MASK |
@@ -2066,11 +2103,11 @@ load_host:
     svm_load_seg_cache(env, MMU_PHYS_IDX,
                        env->vm_hsave + offsetof(struct vmcb, save.ds), R_DS);
 
-    env->eip = x86_ldq_phys(cs,
+    env->eip = svm_ldq(env,
                         env->vm_hsave + offsetof(struct vmcb, save.rip));
-    env->regs[R_ESP] = x86_ldq_phys(cs, env->vm_hsave +
+    env->regs[R_ESP] = svm_ldq(env, env->vm_hsave +
                                 offsetof(struct vmcb, save.rsp));
-    env->regs[R_EAX] = x86_ldq_phys(cs, env->vm_hsave +
+    env->regs[R_EAX] = svm_ldq(env, env->vm_hsave +
                                 offsetof(struct vmcb, save.rax));
     if (x86_has_shstk(env)) {
         svm_load_cet(env, env->vm_hsave);
@@ -2084,34 +2121,34 @@ load_host:
         }
     }
 
-    env->dr[6] = x86_ldq_phys(cs,
+    env->dr[6] = svm_ldq(env,
                           env->vm_hsave + offsetof(struct vmcb, save.dr6));
 
     /* Disables all breakpoints in the host DR7 register. */
     cpu_x86_update_dr7(env,
-             x86_ldq_phys(cs,
+             svm_ldq(env,
                           env->vm_hsave + offsetof(struct vmcb, save.dr7)) & ~0xff);
 
     /* other setups */
-    x86_stl_phys(cs,
+    svm_stl(env,
              env->vm_vmcb + offsetof(struct vmcb, control.exit_int_info),
-             x86_ldl_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+             svm_ldl(env, env->vm_vmcb + offsetof(struct vmcb,
                                               control.event_inj)));
-    x86_stl_phys(cs,
+    svm_stl(env,
              env->vm_vmcb + offsetof(struct vmcb, control.exit_int_info_err),
-             x86_ldl_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+             svm_ldl(env, env->vm_vmcb + offsetof(struct vmcb,
                                               control.event_inj_err)));
     /* EXITINTDATA: the FRED event data of the event EXITINTINFO reports. */
     if (env->features[FEAT_7_1_EAX] & CPUID_7_1_EAX_FRED) {
-        bool valid = x86_ldl_phys(cs, env->vm_vmcb +
+        bool valid = svm_ldl(env, env->vm_vmcb +
                                   offsetof(struct vmcb, control.event_inj)) &
                      SVM_EVTINJ_VALID;
 
-        x86_stq_phys(cs, env->vm_vmcb +
+        svm_stq(env, env->vm_vmcb +
                      offsetof(struct vmcb, control.exit_int_data),
                      valid ? env->svm_event_data : 0);
     }
-    x86_stl_phys(cs,
+    svm_stl(env,
              env->vm_vmcb + offsetof(struct vmcb, control.event_inj), 0);
 
     env->hflags2 &= ~HF2_GIF_MASK;
@@ -2269,13 +2306,13 @@ bool x86_svm_smm_leave(CPUX86State *env, const SVMSmmSaved *saved)
     if (g->hflags2 & HF2_NPT_MASK) {
         env->svm_gpat = saved->gpat;
     }
-    x86_stq_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.efer),
+    svm_stq(env, env->vm_hsave + offsetof(struct vmcb, save.efer),
                  saved->host_efer);
-    x86_stq_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.cr4),
+    svm_stq(env, env->vm_hsave + offsetof(struct vmcb, save.cr4),
                  saved->host_cr4);
-    x86_stq_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.cr3),
+    svm_stq(env, env->vm_hsave + offsetof(struct vmcb, save.cr3),
                  saved->host_cr3);
-    x86_stq_phys(cs, env->vm_hsave + offsetof(struct vmcb, save.cr0),
+    svm_stq(env, env->vm_hsave + offsetof(struct vmcb, save.cr0),
                  saved->host_cr0);
 
     env->intercept = g->intercept;
