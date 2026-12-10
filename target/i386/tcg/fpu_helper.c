@@ -3726,6 +3726,27 @@ uint64_t HELPER(xgetbv)(CPUX86State *env, uint32_t ecx)
     raise_exception_ra(env, EXCP0D_GPF, GETPC());
 }
 
+/*
+ * The checks of XSETBV that come before its VM exit and SVM's intercept:
+ * the #UD where CR4.OSXSAVE is clear, which comes before either, as Linux
+ * 7.3's KVM has it (arch/x86/kvm/x86.c, kvm_emulate_xsetbv()), and in VMX
+ * non-root operation the #GP outside CPL 0, as faults based on privilege
+ * level come before VM exits (Intel SDM 325462-093 Vol. 3C, 27.1.1).  SVM's
+ * intercept comes before that #GP (arch/x86/kvm/svm/svm.c,
+ * x86_intercept_map[]).
+ */
+void HELPER(xsetbv_check)(CPUX86State *env)
+{
+    if (!(env->cr[4] & CR4_OSXSAVE_MASK)) {
+        raise_exception_ra(env, EXCP06_ILLOP, GETPC());
+    }
+#ifndef CONFIG_USER_ONLY
+    if (env->vmx.nonroot && (env->hflags & HF_CPL_MASK) != 0) {
+        raise_exception_err_ra(env, EXCP0D_GPF, 0, GETPC());
+    }
+#endif
+}
+
 void HELPER(xsetbv)(CPUX86State *env, uint32_t ecx, uint64_t mask)
 {
     uint32_t dummy, ena_lo, ena_hi;
