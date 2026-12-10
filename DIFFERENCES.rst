@@ -490,6 +490,9 @@ Processor emulation (TCG):
 * VMX instructions raise #UD in compatibility mode, before their VM exit
   in VMX non-root operation: VMXON, VMCLEAR, VMPTRLD, and VMPTRST did
   nothing there, and INVEPT and INVVPID exited.
+* XSETBV raises #UD where CR4.OSXSAVE is clear before its VM exit and
+  SVM's intercept, and #GP outside CPL 0 before its VM exit, where both
+  came after them; SVM's intercept still comes before the #GP.
 * SMIs put CR4.VMXE aside, which is reserved in SMM, and RSM restores it,
   shutting down where the state-save area sets it, and sets the CR0 and
   CR4 bits that VMX operation fixes, as the SDM's default treatment of SMIs
