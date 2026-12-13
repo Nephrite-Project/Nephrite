@@ -105,6 +105,13 @@ typedef struct VGACommonState {
                         int *pheight);
     PortioList vga_port_list;
     PortioList vbe_port_list;
+    /* A PCI VGA's legacy window and ports (vga_pci_legacy_init()) */
+    MemoryRegion legacy_mem;
+    MemoryRegion legacy_io;
+    MemoryRegion legacy_window;
+    MemoryRegion legacy_io_lo;
+    MemoryRegion legacy_io_hi;
+    MemoryRegion legacy_vbe;
     /* bochs vbe state */
     uint16_t vbe_index;
     uint16_t vbe_regs[VBE_DISPI_INDEX_NB];
@@ -167,6 +174,9 @@ static inline int c6_to_8(int v)
 bool vga_common_init(VGACommonState *s, Object *obj, Error **errp);
 void vga_init(VGACommonState *s, Object *obj, MemoryRegion *address_space,
               MemoryRegion *address_space_io, bool init_vga_ports);
+void vga_pci_legacy_init(VGACommonState *s, Object *obj, PCIDevice *dev);
+void vga_init_pci(VGACommonState *s, Object *obj, PCIDevice *dev,
+                  bool init_vga_ports);
 MemoryRegion *vga_init_io(VGACommonState *s, Object *obj,
                           const MemoryRegionPortio **vga_ports,
                           const MemoryRegionPortio **vbe_ports);

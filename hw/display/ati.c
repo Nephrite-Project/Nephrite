@@ -1094,8 +1094,7 @@ static void ati_vga_realize(PCIDevice *dev, Error **errp)
     if (!vga_common_init(vga, OBJECT(s), errp)) {
         return;
     }
-    vga_init(vga, OBJECT(s), pci_address_space(dev),
-             pci_address_space_io(dev), true);
+    vga_init_pci(vga, OBJECT(s), dev, true);
     vga->con = qemu_graphic_console_create(DEVICE(s), 0, s->vga.hw_ops, vga);
     if (s->cursor_guest_mode) {
         vga->cursor_invalidate = ati_cursor_invalidate;

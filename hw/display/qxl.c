@@ -2310,12 +2310,11 @@ static void qxl_realize_primary(PCIDevice *dev, Error **errp)
         error_propagate(errp, local_err);
         return;
     }
-    vga_init(vga, OBJECT(dev),
-             pci_address_space(dev), pci_address_space_io(dev), false);
+    vga_init_pci(vga, OBJECT(dev), dev, false);
     portio_list_init(&qxl->vga_port_list, OBJECT(dev), qxl_vga_portio_list,
                      vga, "vga");
     portio_list_set_flush_coalesced(&qxl->vga_port_list);
-    portio_list_add(&qxl->vga_port_list, pci_address_space_io(dev), 0x3b0);
+    portio_list_add(&qxl->vga_port_list, &vga->legacy_io, 0x3b0);
     qxl->have_vga = true;
 
     vga->con = qemu_graphic_console_create(DEVICE(dev), 0, &qxl_ops, qxl);

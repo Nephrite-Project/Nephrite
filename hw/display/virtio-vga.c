@@ -110,8 +110,7 @@ static void virtio_vga_base_realize(VirtIOPCIProxy *vpci_dev, Error **errp)
     if (!vga_common_init(vga, OBJECT(vpci_dev), errp)) {
         return;
     }
-    vga_init(vga, OBJECT(vpci_dev), pci_address_space(&vpci_dev->pci_dev),
-             pci_address_space_io(&vpci_dev->pci_dev), true);
+    vga_init_pci(vga, OBJECT(vpci_dev), &vpci_dev->pci_dev, true);
     pci_register_bar(&vpci_dev->pci_dev, 0,
                      PCI_BASE_ADDRESS_MEM_PREFETCH, &vga->vram);
 
