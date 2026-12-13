@@ -209,6 +209,7 @@ static void aspeed_pcie_rc_realize(DeviceState *dev, Error **errp)
                                      aspeed_pcie_rc_set_irq,
                                      aspeed_pcie_rc_map_irq, rc, &rc->mmio,
                                      &rc->io, 0, 4, TYPE_PCIE_BUS);
+    pci_bus_drop_master_abort(pci->bus);
     pci->bus->flags |= PCI_BUS_EXTENDED_CONFIG_SPACE;
 
    /*

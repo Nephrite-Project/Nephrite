@@ -297,6 +297,13 @@ typedef void (*pci_bus_fn)(PCIBus *b, void *opaque);
 typedef void *(*pci_bus_ret_fn)(PCIBus *b, void *opaque);
 
 bool pci_bus_is_express(const PCIBus *bus);
+/* Whether MR is what a root bus has where no device decodes an address. */
+bool pci_is_master_abort_region(const MemoryRegion *mr);
+/*
+ * For a host bridge whose window onto a root bus's memory space completes by
+ * itself, and without an error, what no device decodes there.
+ */
+void pci_bus_drop_master_abort(PCIBus *bus);
 
 void pci_root_bus_init(PCIBus *bus, size_t bus_size, DeviceState *parent,
                        const char *name,

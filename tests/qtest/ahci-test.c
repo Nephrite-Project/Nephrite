@@ -82,6 +82,7 @@ static void verify_state(AHCIQState *ahci, uint64_t hba_old)
 {
     int i, j;
     uint32_t ahci_fingerprint;
+    uint32_t ports;
     uint64_t hba_base;
     AHCICommandHeader cmd;
 
@@ -101,7 +102,12 @@ static void verify_state(AHCIQState *ahci, uint64_t hba_old)
     g_assert_cmphex(ahci_rreg(ahci, AHCI_CAP), ==, ahci->cap);
     g_assert_cmphex(ahci_rreg(ahci, AHCI_CAP2), ==, ahci->cap2);
 
+    /* Only the ports that the HBA implements have registers. */
+    ports = ahci_rreg(ahci, AHCI_PI);
     for (i = 0; i < 32; i++) {
+        if (!(ports & (1u << i))) {
+            continue;
+        }
         g_assert_cmphex(ahci_px_rreg(ahci, i, AHCI_PX_FB), ==,
                         ahci->port[i].fb);
         g_assert_cmphex(ahci_px_rreg(ahci, i, AHCI_PX_CLB), ==,

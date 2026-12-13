@@ -21,6 +21,7 @@
 #include "system/memory.h"
 #include "system/address-spaces.h"
 #include "hw/core/cpu.h"
+#include "hw/pci/pci.h"
 
 #include "trace.h"
 
@@ -262,6 +263,28 @@ static int qigvm_handler(QIgvm *ctx, IgvmVariableHeaderType raw_type,
     return -1;
 }
 
+/*
+ * What is in the way of memory at the address, but for PCI memory space that no
+ * device decodes, which any memory goes in front of.
+ */
+static MemoryRegionSection qigvm_find_memory(uint64_t addr, uint64_t size)
+{
+    uint64_t offset = 0;
+
+    while (offset < size) {
+        MemoryRegionSection mrs = memory_region_find(
+            get_system_memory(), addr + offset, size - offset);
+
+        if (!mrs.mr || !pci_is_master_abort_region(mrs.mr)) {
+            return mrs;
+        }
+        offset = mrs.offset_within_address_space + int128_get64(mrs.size) -
+                 addr;
+        memory_region_unref(mrs.mr);
+    }
+    return (MemoryRegionSection) { .mr = NULL };
+}
+
 static void *qigvm_prepare_memory(QIgvm *ctx, uint64_t addr, uint64_t size,
                                   int region_identifier, Error **errp)
 {
@@ -270,8 +293,7 @@ static void *qigvm_prepare_memory(QIgvm *ctx, uint64_t addr, uint64_t size,
     Int128 gpa_region_size;
     g_autofree char *region_name = NULL;
     uint32_t flags = 0;
-    MemoryRegionSection mrs =
-        memory_region_find(get_system_memory(), addr, size);
+    MemoryRegionSection mrs = qigvm_find_memory(addr, size);
 
     if (mrs.mr) {
         if (!memory_region_is_ram(mrs.mr)) {

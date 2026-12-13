@@ -696,6 +696,40 @@ bool pci_bus_bypass_iommu(PCIBus *bus)
     return host_bridge->bypass_iommu;
 }
 
+/*
+ * What no device decodes in a root bus's memory space ends in a Master-Abort,
+ * which a PC's host bridge completes with all ones on a read and drops on a
+ * write (PCI Local Bus Specification 3.0, 3.3.3.1). A device's DMA there still
+ * fails. Under every device, so that what the machine has under the bus's
+ * space, as RAM under the legacy VGA window, stays hidden behind it.
+ */
+static MemTxResult master_abort_read(void *opaque, hwaddr addr, uint64_t *data,
+                                     unsigned size, MemTxAttrs attrs)
+{
+    *data = size >= 8 ? UINT64_MAX : MAKE_64BIT_MASK(0, size * 8);
+    return MEMTX_DECODE_ERROR;
+}
+
+static MemTxResult master_abort_write(void *opaque, hwaddr addr,
+                                      uint64_t data, unsigned size,
+                                      MemTxAttrs attrs)
+{
+    return MEMTX_DECODE_ERROR;
+}
+
+static const MemoryRegionOps master_abort_ops = {
+    .read_with_attrs = master_abort_read,
+    .write_with_attrs = master_abort_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 1, .max_access_size = 8, .unaligned = true },
+    .impl = { .min_access_size = 1, .max_access_size = 8, .unaligned = true },
+};
+
+bool pci_is_master_abort_region(const MemoryRegion *mr)
+{
+    return mr->ops == &master_abort_ops;
+}
+
 static void pci_root_bus_internal_init(PCIBus *bus, DeviceState *parent,
                                        MemoryRegion *mem, MemoryRegion *io,
                                        uint8_t devfn_min)
@@ -706,6 +740,19 @@ static void pci_root_bus_internal_init(PCIBus *bus, DeviceState *parent,
     bus->address_space_mem = mem;
     bus->address_space_io = io;
     bus->flags |= PCI_BUS_IS_ROOT;
+    /*
+     * No host bridge directs accesses to a confidential guest's private memory
+     * elsewhere: what is under the bus's space shows, as a TD's firmware, which
+     * accepts all of the first MiB, expects.
+     */
+    if (mem && !(current_machine &&
+                 machine_require_guest_memfd_private(current_machine))) {
+        memory_region_init_io(&bus->master_abort_mem, OBJECT(bus),
+                              &master_abort_ops, bus, "pci-master-abort",
+                              memory_region_size(mem));
+        memory_region_add_subregion_overlap(mem, 0, &bus->master_abort_mem,
+                                            INT_MIN);
+    }
 
     /* host bridge */
     QLIST_INIT(&bus->child);
@@ -713,8 +760,17 @@ static void pci_root_bus_internal_init(PCIBus *bus, DeviceState *parent,
     pci_host_bus_register(parent);
 }
 
+void pci_bus_drop_master_abort(PCIBus *bus)
+{
+    if (memory_region_is_mapped(&bus->master_abort_mem)) {
+        memory_region_del_subregion(bus->address_space_mem,
+                                    &bus->master_abort_mem);
+    }
+}
+
 static void pci_bus_uninit(PCIBus *bus)
 {
+    pci_bus_drop_master_abort(bus);
     pci_host_bus_unregister(BUS(bus)->parent);
 }
 

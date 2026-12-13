@@ -67,6 +67,11 @@ void msi_notify(PCIDevice *dev, unsigned int vector)
     g_assert_not_reached();
 }
 
+bool pci_is_master_abort_region(const MemoryRegion *mr)
+{
+    return false;
+}
+
 /* Required by target/i386/kvm.c */
 bool msi_is_masked(const PCIDevice *dev, unsigned vector)
 {

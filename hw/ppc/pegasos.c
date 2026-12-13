@@ -195,7 +195,8 @@ static void pegasos_init(MachineState *machine)
         prom_addr += PROM_SIZE;
     }
     memory_region_init_rom(rom, NULL, "rom", PROM_SIZE, &error_fatal);
-    memory_region_add_subregion(get_system_memory(), prom_addr, rom);
+    /* A window to PCI memory space, which has all addresses, may be there. */
+    memory_region_add_subregion_overlap(get_system_memory(), prom_addr, rom, 1);
     sz = load_elf(filename, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                   ELFDATA2MSB, PPC_ELF_MACHINE, 0, 0);
     if (sz <= 0) {
