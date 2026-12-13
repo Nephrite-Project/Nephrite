@@ -652,6 +652,11 @@ Devices:
 
 Memory and KVM:
 
+* What no device decodes in the PCI memory space reads all ones, as a PC's
+  host bridge completes a read that ends in a Master-Abort (PCI Local Bus
+  Specification 3.0, 3.3.3.1), and writes there are dropped; devices' DMA
+  there still fails. RAM under the PCI space stays hidden there: q35 and
+  the PC showed low RAM in the legacy VGA window where no VGA decoded it.
 * Device writes to RAM that a section maps read-only, as write-protected
   PAM segments map the shadowed BIOS and option ROMs, fail as writes to a
   ROM do, as the memory controller does not store them either (Intel 3

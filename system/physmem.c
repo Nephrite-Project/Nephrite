@@ -2961,16 +2961,14 @@ static MemTxResult subpage_read(void *opaque, hwaddr addr, uint64_t *data,
                                 unsigned len, MemTxAttrs attrs)
 {
     subpage_t *subpage = opaque;
-    uint8_t buf[8];
+    uint8_t buf[8] = { 0 };
     MemTxResult res;
 
     trace_subpage_read(subpage, len, addr);
     res = flatview_read(subpage->fv, addr + subpage->base, attrs, buf, len);
-    if (res) {
-        return res;
-    }
+    /* A failed read still completes with its data, as a Master-Abort's. */
     *data = ldn_p(buf, len);
-    return MEMTX_OK;
+    return res;
 }
 
 static MemTxResult subpage_write(void *opaque, hwaddr addr,
