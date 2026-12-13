@@ -1252,13 +1252,12 @@ static const GraphicHwOps vmsvga_ops = {
     .text_update = vmsvga_text_update,
 };
 
-static void vmsvga_init(DeviceState *dev, struct vmsvga_state_s *s,
-                        MemoryRegion *address_space, MemoryRegion *io)
+static void vmsvga_init(PCIDevice *dev, struct vmsvga_state_s *s)
 {
     s->scratch_size = SVGA_SCRATCH_SIZE;
     s->scratch = g_malloc(s->scratch_size * 4);
 
-    s->vga.con = qemu_graphic_console_create(dev, 0, &vmsvga_ops, s);
+    s->vga.con = qemu_graphic_console_create(DEVICE(dev), 0, &vmsvga_ops, s);
 
     s->fifo_size = SVGA_FIFO_SIZE;
     memory_region_init_ram(&s->fifo_ram, NULL, "vmsvga.fifo", s->fifo_size,
@@ -1266,7 +1265,7 @@ static void vmsvga_init(DeviceState *dev, struct vmsvga_state_s *s,
     s->fifo_ptr = memory_region_get_ram_ptr(&s->fifo_ram);
 
     vga_common_init(&s->vga, OBJECT(dev), &error_fatal);
-    vga_init(&s->vga, OBJECT(dev), address_space, io, true);
+    vga_init_pci(&s->vga, OBJECT(dev), dev, true);
     vmstate_register_any(NULL, &vmstate_vga_common, &s->vga);
     s->new_depth = 32;
 }
@@ -1328,8 +1327,7 @@ static void pci_vmsvga_realize(PCIDevice *dev, Error **errp)
     memory_region_set_flush_coalesced(&s->io_bar);
     pci_register_bar(dev, 0, PCI_BASE_ADDRESS_SPACE_IO, &s->io_bar);
 
-    vmsvga_init(DEVICE(dev), &s->chip,
-                pci_address_space(dev), pci_address_space_io(dev));
+    vmsvga_init(dev, &s->chip);
 
     pci_register_bar(dev, 1, PCI_BASE_ADDRESS_MEM_PREFETCH,
                      &s->chip.vga.vram);

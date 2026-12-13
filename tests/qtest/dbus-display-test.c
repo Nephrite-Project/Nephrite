@@ -7,6 +7,9 @@
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
 #include "libqtest.h"
+#include "libqos/pci-pc.h"
+#include "hw/pci/pci_ids.h"
+#include "hw/pci/pci_regs.h"
 #include "qobject/qdict.h"
 #include "qobject/qstring.h"
 #include "ui/dbus-display1.h"
@@ -389,6 +392,25 @@ test_dbus_console_settle(TestDBusConsoleRegister *test)
 }
 
 static void
+vga_decode(QPCIDevice *dev, int devfn, void *data)
+{
+    if (qpci_config_readw(dev, PCI_CLASS_DEVICE) == PCI_CLASS_DISPLAY_VGA) {
+        qpci_device_enable(dev);
+    }
+    g_free(dev);
+}
+
+/* The VGA answers at its legacy ports once its decoding is on. */
+static void
+vga_enable(QTestState *qts)
+{
+    QPCIBus *pcibus = qpci_new_pc(qts, NULL);
+
+    qpci_device_foreach(pcibus, -1, -1, vga_decode, NULL);
+    qpci_free_pc(pcibus);
+}
+
+static void
 vga_crtc_write(QTestState *qts, uint8_t index, uint8_t value)
 {
     qtest_outb(qts, 0x3d4, index);
@@ -407,6 +429,7 @@ test_dbus_display_text_resize(void)
     test_dbus_console_register(qts, conn, &test);
 
     /* VGA text mode, 80x25 cells of 9x16 pixels: 720x400 */
+    vga_enable(qts);
     qtest_outb(qts, 0x3c2, 0x67);       /* CRTC at 0x3d4 */
     vga_crtc_write(qts, 0x01, 0x4f);    /* 80 columns */
     vga_crtc_write(qts, 0x07, 0x02);    /* bit 8 of the vertical display end */

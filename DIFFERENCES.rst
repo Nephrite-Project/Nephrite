@@ -632,6 +632,13 @@ Devices:
   at 03C0 with the flip-flop either way. They read 0 with it in the data
   state, so Windows 3.1's standard mode, which saves the register on
   switching away from a DOS session, blanked the screen on switching back.
+* The PCI VGAs (``VGA``, ``cirrus-vga``, ``ati-vga``, ``qxl-vga``,
+  ``virtio-vga``, and ``vmware-svga``) answer at the legacy VGA window at
+  A0000h and ports at 3B0h-3BBh and 3C0h-3DFh only while their command
+  registers' Memory or I/O Space Enable bit is set, as all of a PCI
+  device's decoding (PCI Local Bus Specification 3.0, 6.2.2). They
+  answered there with both clear, so that another VGA on the same bus that
+  an OS routed the ranges to did not get them.
 * Port 92h is 00h after a reset, its A20 gate included, which it kept.
 * A20 is masked only while both port 92h's FAST_A20 and the keyboard
   controller's A20GATE are 0, as the chipset combines them, and for every

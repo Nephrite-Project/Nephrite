@@ -262,8 +262,7 @@ static void pci_std_vga_realize(PCIDevice *dev, Error **errp)
     if (!vga_common_init(s, OBJECT(dev), errp)) {
         return;
     }
-    vga_init(s, OBJECT(dev), pci_address_space(dev), pci_address_space_io(dev),
-             true);
+    vga_init_pci(s, OBJECT(dev), dev, true);
 
     s->con = qemu_graphic_console_create(DEVICE(dev), 0, s->hw_ops, s);
 

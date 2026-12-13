@@ -2959,8 +2959,9 @@ static void pci_cirrus_vga_realize(PCIDevice *dev, Error **errp)
     if (!vga_common_init(&s->vga, OBJECT(dev), errp)) {
         return;
     }
-    cirrus_init_common(s, OBJECT(dev), device_id, 1, pci_address_space(dev),
-                       pci_address_space_io(dev));
+    vga_pci_legacy_init(&s->vga, OBJECT(dev), dev);
+    cirrus_init_common(s, OBJECT(dev), device_id, 1, &s->vga.legacy_mem,
+                       &s->vga.legacy_io);
     s->vga.con = qemu_graphic_console_create(DEVICE(dev), 0, s->vga.hw_ops, &s->vga);
 
     /* setup PCI */
