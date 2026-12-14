@@ -86,6 +86,8 @@ static const char *names[] = {
 #define LSI_SIST1_STO     0x04
 #define LSI_SIST1_SBMC    0x10
 
+#define LSI_STEST3_CSF    0x02
+
 #define LSI_SOCL_IO       0x01
 #define LSI_SOCL_CD       0x02
 #define LSI_SOCL_MSG      0x04
@@ -114,6 +116,8 @@ static const char *names[] = {
 #define LSI_CTEST2_CM     0x10
 #define LSI_CTEST2_CIO    0x20
 #define LSI_CTEST2_DDIR   0x80
+
+#define LSI_CTEST3_CLF    0x04
 
 #define LSI_CTEST5_BL2    0x04
 #define LSI_CTEST5_DDIR   0x08
@@ -1921,7 +1925,8 @@ static void lsi_reg_writeb(LSIState *s, int offset, uint8_t val)
         s->ctest2 = val & LSI_CTEST2_PCICIE;
         break;
     case 0x1b: /* CTEST3 */
-        s->ctest3 = val & 0x0f;
+        /* CLF resets itself once the DMA FIFO is clear, as ours always is. */
+        s->ctest3 = val & 0x0f & ~LSI_CTEST3_CLF;
         break;
     CASE_SET_REG32(temp, 0x1c)
     case 0x21: /* CTEST4 */
@@ -2027,7 +2032,14 @@ static void lsi_reg_writeb(LSIState *s, int offset, uint8_t val)
             qemu_log_mask(LOG_UNIMP,
                           "lsi_scsi: SCSI FIFO test mode not implemented\n");
         }
-        s->stest3 = val;
+        /*
+         * CSF empties the SCSI FIFO, clearing SSTAT0's full bits, and resets
+         * itself.
+         */
+        if (val & LSI_STEST3_CSF) {
+            s->sstat0 &= ~(LSI_SSTAT0_ILF | LSI_SSTAT0_ORF | LSI_SSTAT0_OLF);
+        }
+        s->stest3 = val & ~LSI_STEST3_CSF;
         break;
     case 0x56: /* CCNTL0 */
         s->ccntl0 = val;
