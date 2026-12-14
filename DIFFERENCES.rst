@@ -649,6 +649,11 @@ Devices:
   toggleCarry its data toggle.
 * OHCI resumes a suspended root hub port at a write of ClearSuspendStatus,
   which it ignored.
+* The LSI SCSI controllers' Clear DMA FIFO (CTEST3's CLF) and Clear SCSI
+  FIFO (STEST3's CSF) bits reset themselves once set, as the LSI53C810A
+  Technical Manual Version 2.1 (DB14-000168-00, 5-32 and 5-64) has them.
+  They stayed set, so that Linux 1.1's NCR 53C7,8xx driver, which waits for
+  them to clear, hung.
 
 Memory and KVM:
 
