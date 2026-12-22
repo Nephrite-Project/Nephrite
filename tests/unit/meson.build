@@ -84,6 +84,7 @@ if have_block
     'test-crypto-aes-xts': [crypto],
     'test-crypto-p384': [crypto],
     'test-crypto-p521': [crypto],
+    'test-crypto-rsa-oaep': [crypto],
     'test-crypto-cipher': [crypto],
     'test-crypto-akcipher': [crypto],
     'test-crypto-secret': [crypto, keyutils],
