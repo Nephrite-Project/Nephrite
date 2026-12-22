@@ -295,6 +295,81 @@ Live migration is not yet implemented for PEF guests.  For
 consistency, Nephrite currently prevents migration if the PEF feature is
 enabled, whether or not the guest has actually entered secure mode.
 
+Under TCG
+^^^^^^^^^
+
+With ``-accel tcg``, Nephrite emulates the Ultravisor too, on any host, for
+work on operating systems and tools that have to run in secure mode. The
+processor has to be a POWER9 or a later one::
+
+  $ nephrite-system-ppc64 -nodefaults -accel tcg -cpu power10 -smp 2 -m 2G \
+      -object pef-guest,id=pef0 \
+      -machine pseries,confidential-guest-support=pef0 \
+      -kernel vmlinux -initrd secure-initrd \
+      -append "root=/dev/vda console=hvc0 svm=on swiotlb=force" \
+      -drive if=none,id=disk0,file=disk.img,format=raw \
+      -device virtio-blk-pci,drive=disk0,iommu_platform=on,disable-legacy=on \
+      -display none -serial mon:stdio
+
+.. warning::
+
+   **Nothing is protected.** The guest's memory and registers are plain data
+   in Nephrite's process, and the machine's wrapping key is a constant in its
+   source that is the same everywhere. A guest that enters secure mode here
+   shows that software can make and use ESM blobs, and says nothing about who
+   can read the guest.
+
+The guest's initrd brings the ESM blob, by which the Ultravisor checks the
+guest, in a cpio archive of its own before the initrd proper. ``svm-tool``
+(https://github.com/open-power/svm-tools) makes it, for the wrapping key that
+``scripts/ppc-emulated-wrapping-key.py`` writes. On a host that is not a POWER
+one, it needs ``CROSS_COMPILE`` to be the prefix of a GNU ``objcopy`` for
+powerpc64le::
+
+  $ ppc-emulated-wrapping-key.py wrapping-key.pem
+  $ svm-tool esm generate -p owner.pub -s owner.key
+  $ cat > blob.yml << EOF
+  - origin:
+      pubkey: owner.pub
+      seckey: owner.key
+  - recipient:
+      pubkey: wrapping-key.pem
+  - digest:
+      args: root=/dev/vda console=hvc0 svm=on swiotlb=force
+      initramfs: initrd
+      kernel: vmlinux
+  EOF
+  $ mkdir -p opt/ibm/pef
+  $ svm-tool esm make -b opt/ibm/pef/esmb.fdt -y blob.yml
+  $ find opt | cpio -o -H newc > blob.cpio
+  $ cat blob.cpio initrd > secure-initrd
+
+A guest finds what it would on a machine that has an Ultravisor:
+
+* The kernel asks for secure mode by the ultracall ``UV_ESM``. The guest gets
+  it where the blob is for this machine, and its RTAS, kernel, initrd, and
+  command line are those that the blob has the digests of; its kernel then
+  starts anew. Otherwise, the guest does not become a secure one, for which
+  Linux stops it. Nephrite prints what was wrong.
+* Only guests that use the radix MMU can enter secure mode.
+* The guest's pages are its own until it shares them, and they are cleared
+  whenever that changes. What reads them from outside, devices as well as the
+  monitor's ``pmemsave``, gets them encrypted. The Ultravisor does not take
+  back a page that was written from outside: the guest stops with an error
+  where it next accesses it. ``-d guest_errors`` reports both kinds of
+  accesses. The GDB stub and the monitor's commands that take virtual
+  addresses see the guest's memory, as an aid that no real machine gives.
+* The other ultracalls are those to share and unshare pages and to read the
+  files that are attached to the blob, once and in order. Those that are for
+  hypervisors are refused.
+* Resets leave secure mode, and the next boot asks for it again.
+
+Two limits are Linux's own, on real machines as well. It makes its bounce
+buffers before it knows that it needs them (as of Linux 6.4 and 7.3), so its
+command line needs ``swiotlb=force``. And it does not bounce the transfers of
+the virtual SCSI adapter, which the machine has by default: a secure guest
+needs ``-nodefaults`` and virtio devices with ``iommu_platform=on``.
+
 
 Maintainer contact information
 ==============================

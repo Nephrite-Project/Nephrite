@@ -49,5 +49,5 @@ Other mechanisms may be supported in future.
 
 SEV guests and TDs also run under TCG, without the hardware and without its
 protection (see :doc:`i386/confidential-tcg`), as do Realms of Arm's
-Confidential Compute Architecture (see :doc:`arm/realms`) and protected guests
-of s390x.
+Confidential Compute Architecture (see :doc:`arm/realms`), protected guests of
+s390x, and secure guests of POWER.
