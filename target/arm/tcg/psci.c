@@ -24,6 +24,7 @@
 #include "system/runstate.h"
 #include "internals.h"
 #include "arm-powerctl.h"
+#include "pkvm.h"
 #include "realm.h"
 #include "target/arm/multiprocessing.h"
 #include "target/arm/trace.h"
@@ -73,7 +74,8 @@ void arm_handle_psci_call(ARMCPU *cpu)
     int32_t ret = 0;
     int i;
 
-    if (arm_realm && arm_realm_smc(cpu)) {
+    if ((arm_realm && arm_realm_smc(cpu)) ||
+        (arm_pkvm && arm_pkvm_hvc(cpu))) {
         return;
     }
 

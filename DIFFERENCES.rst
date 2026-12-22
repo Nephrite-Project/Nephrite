@@ -375,6 +375,10 @@ New Arm features (TCG)
   (``docs/system/arm/realms.rst``): the Realm Services Interface 1.0 and PSCI by
   SMC, Protected and Unprotected addresses, the measurements, and
   attestation tokens.
+* Protected guests of pKVM on the ``virt`` machine, by the ``pkvm-guest`` object,
+  on any host, without any protection (``docs/system/arm/pkvm.rst``): the
+  hypercalls that share memory, the restricted processor, and a pool for DMA in
+  the device tree.
 
 
 New s390x features (TCG)

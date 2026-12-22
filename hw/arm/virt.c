@@ -35,6 +35,7 @@
 #include "qemu/target-info.h"
 #include "monitor/qdev.h"
 #include "hw/core/sysbus.h"
+#include "hw/arm/pkvm.h"
 #include "hw/arm/realm.h"
 #include "hw/arm/boot.h"
 #include "hw/arm/virt.h"
@@ -1787,6 +1788,36 @@ static void create_virtio_devices(const VirtMachineState *vms)
     }
 }
 
+/*
+ * The devices of a protected guest reach only what it shares: the guest takes
+ * a pool for their DMA from its RAM, and shares that.
+ */
+static void fdt_add_restricted_dma_pool(const VirtMachineState *vms)
+{
+    static const char pool[] = "/reserved-memory/restricted-dma-pool";
+    void *fdt = MACHINE(vms)->fdt;
+    uint32_t phandle = qemu_fdt_alloc_phandle(fdt);
+
+    qemu_fdt_add_subnode(fdt, "/reserved-memory");
+    qemu_fdt_setprop_cell(fdt, "/reserved-memory", "#address-cells", 2);
+    qemu_fdt_setprop_cell(fdt, "/reserved-memory", "#size-cells", 2);
+    qemu_fdt_setprop(fdt, "/reserved-memory", "ranges", NULL, 0);
+    qemu_fdt_add_subnode(fdt, pool);
+    qemu_fdt_setprop_string(fdt, pool, "compatible", "restricted-dma-pool");
+    qemu_fdt_setprop_u64(fdt, pool, "size", 64 * MiB);
+    qemu_fdt_setprop_u64(fdt, pool, "alignment", 64 * KiB);
+    qemu_fdt_setprop_cell(fdt, pool, "phandle", phandle);
+
+    qemu_fdt_setprop_cell(fdt, vms->pciehb_nodename, "memory-region", phandle);
+    for (int i = 0; i < vms->virtio_transports; i++) {
+        g_autofree char *node = g_strdup_printf(
+            "/virtio_mmio@%" PRIx64, vms->memmap[VIRT_MMIO].base +
+            i * vms->memmap[VIRT_MMIO].size);
+
+        qemu_fdt_setprop_cell(fdt, node, "memory-region", phandle);
+    }
+}
+
 #define VIRT_FLASH_SECTOR_SIZE (256 * KiB)
 
 static PFlashCFI01 *virt_flash_create1(VirtMachineState *vms,
@@ -2927,10 +2958,24 @@ static void machvirt_init(MachineState *machine)
         armcpu = ARM_CPU(cpuobj);
 
         pa_bits = arm_pamax(armcpu);
+        if (arm_machine_is_pkvm(machine)) {
+            pa_bits = MIN(pa_bits, ARM_PKVM_PA_BITS);
+        }
 
         object_unref(cpuobj);
 
         virt_set_memmap(vms, pa_bits);
+    }
+
+    if (arm_machine_is_pkvm(machine)) {
+        if (vms->secure || vms->virt || vms->mte) {
+            error_report("mach-virt: a protected guest has neither EL3, EL2, "
+                         "nor MTE");
+            exit(1);
+        }
+        if (vms->gic_version == VIRT_GIC_VERSION_NOSEL) {
+            vms->gic_version = VIRT_GIC_VERSION_3;
+        }
     }
 
     if (arm_machine_is_realm(machine)) {
@@ -2972,6 +3017,12 @@ static void machvirt_init(MachineState *machine)
     if (firmware_loaded && arm_machine_is_realm(machine)) {
         error_report("mach-virt: a Realm cannot run from flash: its firmware "
                      "has to be one that -kernel loads");
+        exit(1);
+    }
+
+    if (firmware_loaded && arm_machine_is_pkvm(machine)) {
+        error_report("mach-virt: a protected guest cannot run from flash: its "
+                     "firmware has to be one that -kernel loads");
         exit(1);
     }
 
@@ -3096,6 +3147,10 @@ static void machvirt_init(MachineState *machine)
             object_property_set_bool(cpuobj, "sme", false, NULL);
         }
 
+        if (arm_machine_is_pkvm(machine)) {
+            arm_pkvm_restrict_cpu(ARM_CPU(cpuobj));
+        }
+
         if (vmc->no_kvm_steal_time &&
             object_property_find(cpuobj, "kvm-steal-time")) {
             object_property_set_bool(cpuobj, "kvm-steal-time", false, NULL);
@@ -3191,6 +3246,10 @@ static void machvirt_init(MachineState *machine)
                        arm_pamax(ARM_CPU(first_cpu)));
     }
 
+    if (arm_machine_is_pkvm(machine)) {
+        arm_pkvm_init(machine, vms->memmap[VIRT_MEM].base);
+    }
+
     memory_region_add_subregion(sysmem, vms->memmap[VIRT_MEM].base,
                                 machine->ram);
 
@@ -3276,6 +3335,10 @@ static void machvirt_init(MachineState *machine)
      * no backend is created the transport will just sit harmlessly idle.
      */
     create_virtio_devices(vms);
+
+    if (arm_machine_is_pkvm(machine)) {
+        fdt_add_restricted_dma_pool(vms);
+    }
 
     vms->fw_cfg = create_fw_cfg(vms, &address_space_memory);
     rom_set_fw(vms->fw_cfg);

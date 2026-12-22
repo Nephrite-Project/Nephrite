@@ -1320,6 +1320,7 @@
     'monitor-hmp',
     'monitor-qmp',
     'pef-guest',
+    'pkvm-guest',
     { 'name': 'pr-manager-helper',
       'if': 'CONFIG_LINUX' },
     'qtest',

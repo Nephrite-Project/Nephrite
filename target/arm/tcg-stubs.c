@@ -10,6 +10,7 @@
 #include "qemu/osdep.h"
 #include "cpu.h"
 #include "internals.h"
+#include "hw/arm/pkvm.h"
 #include "hw/arm/realm.h"
 
 void write_v7m_exception(CPUARMState *env, uint32_t new_exc)
@@ -29,6 +30,21 @@ bool arm_machine_is_realm(MachineState *ms)
 }
 
 void arm_realm_init(MachineState *ms, hwaddr base, hwaddr highest, int pa_bits)
+{
+    g_assert_not_reached();
+}
+
+bool arm_machine_is_pkvm(MachineState *ms)
+{
+    return false;
+}
+
+void arm_pkvm_restrict_cpu(ARMCPU *cpu)
+{
+    g_assert_not_reached();
+}
+
+void arm_pkvm_init(MachineState *ms, hwaddr base)
 {
     g_assert_not_reached();
 }
