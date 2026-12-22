@@ -36,6 +36,7 @@
 #include "mmu-radix64.h"
 #include "mmu-booke.h"
 #include "exec/helper-proto.h"
+#include "accel/tcg/confidential.h"
 #include "accel/tcg/cpu-ldst.h"
 
 /* #define FLUSH_ALL_TLBS */
@@ -1364,12 +1365,17 @@ bool ppc_cpu_tlb_fill(CPUState *cs, vaddr eaddr, int size,
 {
     PowerPCCPU *cpu = POWERPC_CPU(cs);
     hwaddr raddr;
+    MemTxAttrs attrs = ppc_cpu_memattrs(&cpu->env);
     int page_size, prot;
 
     if (ppc_xlate(cpu, eaddr, access_type, &raddr,
                   &page_size, &prot, mmu_idx, !probe)) {
-        tlb_set_page(cs, eaddr & TARGET_PAGE_MASK, raddr & TARGET_PAGE_MASK,
-                     prot, mmu_idx, 1UL << page_size);
+        if (attrs.confidential) {
+            tcg_exported_ram_access(cs, raddr, retaddr);
+        }
+        tlb_set_page_with_attrs(cs, eaddr & TARGET_PAGE_MASK,
+                                raddr & TARGET_PAGE_MASK, attrs, prot,
+                                mmu_idx, 1UL << page_size);
         return true;
     }
     if (probe) {

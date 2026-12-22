@@ -327,14 +327,15 @@ static bool ppc_radix64_is_valid_level(int level, int psize, uint64_t nls)
     return ret;
 }
 
-static int ppc_radix64_next_level(AddressSpace *as, vaddr eaddr,
+static int ppc_radix64_next_level(CPUPPCState *env, vaddr eaddr,
                                   uint64_t *pte_addr, uint64_t *nls,
                                   int *psize, uint64_t *pte, int *fault_cause)
 {
     uint64_t index, mask, nlb, pde;
 
     /* Read page <directory/table> entry from guest address space */
-    pde = ldq_phys(as, *pte_addr);
+    pde = address_space_ldq_be(env_cpu(env)->as, *pte_addr,
+                               ppc_cpu_memattrs(env), NULL);
     if (!(pde & R_PTE_VALID)) {         /* Invalid Entry */
         *fault_cause |= DSISR_NOPTE;
         return 1;
@@ -361,7 +362,7 @@ static int ppc_radix64_next_level(AddressSpace *as, vaddr eaddr,
     return 0;
 }
 
-static int ppc_radix64_walk_tree(AddressSpace *as, vaddr eaddr,
+static int ppc_radix64_walk_tree(CPUPPCState *env, vaddr eaddr,
                                  uint64_t base_addr, uint64_t nls,
                                  hwaddr *raddr, int *psize, uint64_t *pte,
                                  int *fault_cause, hwaddr *pte_addr)
@@ -390,7 +391,7 @@ static int ppc_radix64_walk_tree(AddressSpace *as, vaddr eaddr,
             return 1;
         }
 
-        ret = ppc_radix64_next_level(as, eaddr, pte_addr, &nls, psize, &pde,
+        ret = ppc_radix64_next_level(env, eaddr, pte_addr, &nls, psize, &pde,
                                      fault_cause);
         if (ret) {
             return ret;
@@ -452,7 +453,7 @@ static int ppc_radix64_partition_scoped_xlate(PowerPCCPU *cpu,
 
     *h_page_size = PRTBE_R_GET_RTS(pate.dw0);
     /* No valid pte or access denied due to protection */
-    if (ppc_radix64_walk_tree(CPU(cpu)->as, g_raddr, pate.dw0 & PRTBE_R_RPDB,
+    if (ppc_radix64_walk_tree(&cpu->env, g_raddr, pate.dw0 & PRTBE_R_RPDB,
                               pate.dw0 & PRTBE_R_RPDS, h_raddr, h_page_size,
                               &pte, &fault_cause, &pte_addr) ||
         ppc_radix64_check_prot(cpu, access_type, pte,
@@ -551,7 +552,8 @@ static int ppc_radix64_process_scoped_xlate(PowerPCCPU *cpu,
     prtbe_addr = prtb + offset;
 
     if (vhyp_flat_addressing(cpu)) {
-        prtbe0 = ldq_phys(cs->as, prtbe_addr);
+        prtbe0 = address_space_ldq_be(cs->as, prtbe_addr,
+                                      ppc_cpu_memattrs(env), NULL);
     } else {
         /*
          * Process table addresses are subject to partition-scoped
@@ -594,7 +596,7 @@ static int ppc_radix64_process_scoped_xlate(PowerPCCPU *cpu,
         /*
          * Can treat process table addresses as real addresses
          */
-        ret = ppc_radix64_walk_tree(cs->as, eaddr & R_EADDR_MASK, base_addr,
+        ret = ppc_radix64_walk_tree(env, eaddr & R_EADDR_MASK, base_addr,
                                     nls, g_raddr, g_page_size, &pte,
                                     &fault_cause, &pte_addr);
         if (ret) {
@@ -631,7 +633,7 @@ static int ppc_radix64_process_scoped_xlate(PowerPCCPU *cpu,
                 fault_cause |= DSISR_R_BADCONFIG;
                 ret = 1;
             } else {
-                ret = ppc_radix64_next_level(cs->as, eaddr & R_EADDR_MASK,
+                ret = ppc_radix64_next_level(env, eaddr & R_EADDR_MASK,
                                              &h_raddr, &nls, g_page_size,
                                              &pte, &fault_cause);
             }

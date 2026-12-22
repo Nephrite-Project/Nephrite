@@ -373,7 +373,7 @@ static void powerpc_set_excp_state(PowerPCCPU *cpu, target_ulong vector,
 {
     CPUPPCState *env = &cpu->env;
 
-    assert((msr & env->msr_mask) == msr);
+    assert((msr & (env->msr_mask | R_MSR_S_MASK)) == msr);
 
     /*
      * We don't use hreg_store_msr here as already have treated any
@@ -1420,10 +1420,11 @@ static void powerpc_excp_books(PowerPCCPU *cpu, int excp)
     msr = env->msr & ~0x783f0000ULL;
 
     /*
-     * new interrupt handler msr preserves HV and ME unless explicitly
+     * new interrupt handler msr preserves HV, S, and ME unless explicitly
      * overridden
      */
-    new_msr = env->msr & (((target_ulong)1 << MSR_ME) | MSR_HVB);
+    new_msr = env->msr & (((target_ulong)1 << MSR_ME) | MSR_HVB |
+                          R_MSR_S_MASK);
 
     /*
      * check for special resume at 0x100 from doze/nap/sleep/winkle on
@@ -1542,6 +1543,20 @@ static void powerpc_excp_books(PowerPCCPU *cpu, int excp)
         break;
     case POWERPC_EXCP_SYSCALL:   /* System call exception                    */
         lev = env->error_code;
+
+        /* ULTRACALL */
+        if (lev == 2 && books_vhyp_handles_hcall(cpu) &&
+            cpu->vhyp_class->ultracall) {
+            dump_hcall(env);
+            env->nip += 4;
+            if (cpu->vhyp_class->ultracall(cpu->vhyp, cpu)) {
+                powerpc_reset_excp_state(cpu);
+                qemu_plugin_vcpu_hostcall_cb(env_cpu(env), last_pc);
+                return;
+            }
+            env->nip -= 4;
+        }
+        lev &= 1;
 
         if (lev == 1 && cpu->vhyp) {
             dump_hcall(env);
