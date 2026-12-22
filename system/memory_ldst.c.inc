@@ -41,6 +41,12 @@ uint64_t glue(address_space_ldm_internal, SUFFIX)(ARG1_DECL, MemOp mop,
 
         /* I/O case */
         r = memory_region_dispatch_read(mr, addr1, &val, mop, attrs);
+    } else if (memory_region_guarded(mr, addr1, size, attrs, NULL)) {
+        uint8_t buf[8];
+
+        mr->ram_block->guard_ops->read(mr->ram_block, addr1, buf, size);
+        val = ldm_p(buf, mop);
+        r = MEMTX_OK;
     } else {
         /* RAM case */
         fuzz_dma_read_cb(addr, size, mr);
@@ -83,6 +89,12 @@ void glue(address_space_stm_internal, SUFFIX)(ARG1_DECL, MemOp mop,
     if (l < size || !memory_access_is_direct(mr, true, attrs)) {
         release_lock |= prepare_mmio_access(mr);
         r = memory_region_dispatch_write(mr, addr1, val, mop, attrs);
+    } else if (memory_region_guarded(mr, addr1, size, attrs, NULL)) {
+        uint8_t buf[8];
+
+        stm_p(buf, mop, val);
+        mr->ram_block->guard_ops->write(mr->ram_block, addr1, buf, size);
+        r = MEMTX_OK;
     } else {
         /* RAM case */
         stm_p(qemu_map_ram_ptr(mr->ram_block, addr1), mop, val);

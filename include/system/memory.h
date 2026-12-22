@@ -2736,6 +2736,38 @@ static inline bool memory_access_is_direct(const MemoryRegion *mr,
     return true;
 }
 
+/* Whether any RAM block has guarded pages (RAMGuardOps). */
+extern bool ram_guard_in_use;
+
+hwaddr memory_region_guard_run(const MemoryRegion *mr, hwaddr addr, hwaddr len,
+                               bool *guarded);
+
+/**
+ * memory_region_guarded: whether an access to RAM meets guarded pages
+ *
+ * Returns whether the first page of the access is guarded from it.
+ *
+ * @mr: the memory region being accessed, which is RAM or ROM
+ * @addr: address within that region
+ * @len: length of the access
+ * @attrs: memory transaction attributes
+ * @run: where not NULL, the bytes of the access that this holds for
+ */
+static inline bool memory_region_guarded(const MemoryRegion *mr, hwaddr addr,
+                                         hwaddr len, MemTxAttrs attrs,
+                                         hwaddr *run)
+{
+    bool guarded = false;
+
+    if (unlikely(ram_guard_in_use) && !attrs.confidential) {
+        len = memory_region_guard_run(mr, addr, len, &guarded);
+    }
+    if (run) {
+        *run = len;
+    }
+    return guarded;
+}
+
 /**
  * address_space_read: read from an address space.
  *
@@ -2766,7 +2798,8 @@ MemTxResult address_space_read(const AddressSpace *as, hwaddr addr,
             fv = address_space_to_flatview(as);
             l = len;
             mr = flatview_translate(fv, addr, &addr1, &l, false, attrs);
-            if (len == l && memory_access_is_direct(mr, false, attrs)) {
+            if (len == l && memory_access_is_direct(mr, false, attrs) &&
+                likely(!ram_guard_in_use)) {
                 ptr = qemu_map_ram_ptr(mr->ram_block, addr1);
                 qemu_ram_move(buf, ptr, len);
             } else {

@@ -69,7 +69,13 @@ typedef struct MemTxAttrs {
      */
     bool unspecified;
 
-    uint8_t _reserved1;
+    /*
+     * A confidential guest's own access to the memory it keeps to itself,
+     * which reaches guarded pages of RAM as they are (RAMGuardOps).
+     */
+    uint8_t confidential:1;
+
+    uint8_t _reserved1:7;
     uint16_t _reserved2;
 } MemTxAttrs;
 
