@@ -52,6 +52,90 @@ tests += {
   }
 }
 
+# Bare SEV, SEV-ES, and SEV-SNP guests, as firmware of their own.
+sev_cflags = ['-nostdlib',
+              '-ffreestanding',
+              '-fno-pic', '-no-pie', '-static',
+              '-fno-stack-protector',
+              '-fcf-protection=none',
+              '-mno-red-zone', '-mgeneral-regs-only',
+              '-Wa,--noexecstack',
+              '-I', minilib_dir, minilib_printf,
+              files('sev-boot.S')[0], files('sev-lib.c')[0],
+              '-Wl,-T', files('sev-boot.ld')[0],
+              '-Wl,--oformat=binary',
+              '-Wl,--no-warn-rwx-segments',
+              '-Wl,--build-id=none']
+sev_snp = 'sev-snp-guest,id=sev0,cbitpos=51,reduced-phys-bits=1'
+sev_args = ['-machine', 'q35,confidential-guest-support=sev0',
+            '-m', '64', '-smp', '2', '-display', 'none', '-vga', 'none',
+            '-nodefaults', '-no-reboot',
+            '-device', 'isa-debugcon,chardev=stdio',
+            '-chardev', 'stdio,id=stdio',
+            '-device', 'isa-debug-exit,iobase=0xf4,iosize=0x4']
+expect_output = find_program('./expect-output.py')
+
+# The source, what its executable's name ends in with the flags that it takes,
+# the processor, the guest object's options, and the line to wait for.
+sev_tests = [
+  ['sev-snp-rmp.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', '', '^PASS'],
+  ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', '', '^PASS'],
+]
+
+# What the processor lacks, the guest is not launched with.
+sev_tests += [
+  ['sev-snp-rmp.c', '', [], 'EPYC-Rome', '', 'has no SEV-SNP'],
+  ['sev-snp-rmp.c', '', [], 'EPYC-Milan', ',secure-tsc=on',
+   'needs a processor with Secure TSC'],
+  ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', ',secure-tsc=on', '^PASS'],
+]
+
+# Which MSRs are the guest's own, and what is an instruction where.
+sev_tests += [
+  ['sev-pvalidate.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-msr.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-msr.c', '', [], 'EPYC-Genoa', '', '^PASS'],
+  ['sev-string.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev'],
+]
+
+# VMSAs that VMRUN refuses: how each is spoilt, and what for.
+foreach name, how: {
+  'svme': ['vmsa[VMSA_EFER]&=~EFER_SVME', 'EFER.SVME'],
+  'efer': ['vmsa[VMSA_EFER]|=2', 'reserved bit of EFER'],
+  'cr0-high': ['vmsa[VMSA_CR0]|=1ULL<<40', 'CR0.63:32'],
+  'cr0-nw': ['vmsa[VMSA_CR0]|=1<<29', 'CR0.NW'],
+  'cr4': ['vmsa[VMSA_CR4]|=1ULL<<31', 'reserved bit of CR4'],
+  'cr4-pae': ['vmsa[VMSA_CR4]&=~0x20ULL', 'without CR4.PAE'],
+  'dr6': ['vmsa[VMSA_DR6]|=1ULL<<32', 'DR6'],
+  'dr7': ['vmsa[VMSA_DR7]|=1ULL<<32', 'DR7'],
+  'cs': ['segment(VMSA_CS,24,0xe9b)', 'CS.L and CS.D'],
+  'u-cet': ['vmsa[VMSA_U_CET]=0x40', 'U_CET'],
+  'xcr0': ['vmsa[VMSA_XCR0]=0', 'XCR0'],
+}
+  sev_tests += [['sev-snp-vmsa.c', '-' + name, ['-DVMSA_BREAK=' + how[0]],
+                 'EPYC-Milan', '',
+                 'VMRUN refuses the VMSA .*: .*' + how[1]]]
+endforeach
+
+sev_built = []
+foreach t: sev_tests
+  exe = fs.stem(t[0]) + t[1]
+  setup = {
+    'test_name': exe + '-' + t[3] + t[4].replace(',', '-').replace('=', '-'),
+    'qemu_args': sev_args + ['-cpu', t[3], '-object', sev_snp + t[4], '-bios'],
+    'wrapper': [expect_output, t[5]]
+  }
+  if t[1] != ''
+    setup += {'exe_name': exe}
+  endif
+  if exe not in sev_built
+    setup += {'cflags': sev_cflags + t[2]}
+    sev_built += exe
+  endif
+  tests += {t[0]: setup}
+endforeach
+
 if 'nephrite-system-x86_64' in emulators
   tcg_tests += {
     'x86_64-softmmu': {

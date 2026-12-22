@@ -38,7 +38,16 @@
 /* TSC handling */
 uint64_t cpu_get_tsc(CPUX86State *env)
 {
-    return cpus_get_elapsed_ticks();
+    uint64_t tsc = cpus_get_elapsed_ticks();
+
+    /* A confidential guest can have a rate of its own. */
+    if (unlikely(env->coco.tsc_scale)) {
+        uint64_t low, high;
+
+        mulu64(&low, &high, tsc, env->coco.tsc_scale);
+        tsc = (high << 32 | low >> 32) + env->coco.tsc_offset;
+    }
+    return tsc;
 }
 
 /*

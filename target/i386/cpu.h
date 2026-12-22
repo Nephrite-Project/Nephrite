@@ -785,6 +785,7 @@ typedef enum X86Seg {
 #define MSR_VM_HSAVE_PA                 0xc0010117
 #define MSR_AMD64_SEV_ES_GHCB           0xc0010130
 #define MSR_AMD64_SEV                   0xc0010131
+#define MSR_AMD64_GUEST_TSC_FREQ        0xc0010134
 #define MSR_SVM_KEY                     0xc0010118
 #define MSR_AMD64_AVIC_DOORBELL         0xc001011b
 
@@ -948,6 +949,7 @@ typedef enum FeatureWord {
     FEAT_8000_0007_EBX, /* CPUID[8000_0007].EBX */
     FEAT_8000_0007_EDX, /* CPUID[8000_0007].EDX */
     FEAT_8000_0008_EBX, /* CPUID[8000_0008].EBX */
+    FEAT_8000_001F_EAX, /* CPUID[8000_001F].EAX */
     FEAT_8000_0021_EAX, /* CPUID[8000_0021].EAX */
     FEAT_8000_0021_EBX, /* CPUID[8000_0021].EBX */
     FEAT_8000_0021_ECX, /* CPUID[8000_0021].ECX */
@@ -1541,6 +1543,18 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 
 /* Performance Monitoring Version 2 */
 #define CPUID_8000_0022_EAX_PERFMON_V2  (1U << 0)
+
+/*
+ * SEV's capabilities (AMD64 Architecture Programmer's Manual Volume 3, 24594
+ * rev. 3.39, E.4.17), but for SEV, SEV-ES, and SEV-SNP themselves, which the
+ * guest object decides.
+ */
+#define CPUID_8000_001F_EAX_VMPL          (1U << 5)
+#define CPUID_8000_001F_EAX_RMPQUERY      (1U << 6)
+#define CPUID_8000_001F_EAX_SECURE_TSC    (1U << 8)
+#define CPUID_8000_001F_EAX_TSC_AUX_VIRT  (1U << 9)
+#define CPUID_8000_001F_EAX_SME_COHERENT  (1U << 10)
+#define CPUID_8000_001F_EAX_DEBUG_SWAP    (1U << 14)
 
 #define CPUID_XSAVE_XSAVEOPT   (1U << 0)
 #define CPUID_XSAVE_XSAVEC     (1U << 1)
@@ -2768,6 +2782,7 @@ typedef struct X86CocoVCPU {
      */
     uint64_t c_bit;
     uint64_t s_bit;
+    uint8_t vmpl;
     /*
      * A page table entry lies where the walk cannot take it from: why, an
      * X86CocoResult, and where.
@@ -2776,11 +2791,17 @@ typedef struct X86CocoVCPU {
     bool walk_priv;
     int walk_result;
     uint64_t walk_gpa;
+    /* x86_coco_translate() asks the next TLB fill for the address alone. */
+    bool translate;
+    bool translated_priv;
+    uint64_t translated_gpa;
     /* The last access that was logged as one that never ends. */
     uint64_t retried;
     /* SEV_FEATURES, and MSR C001_0130h: the GHCB's address or a request. */
     uint64_t features;
     uint64_t ghcb;
+    /* The GHCB that a SEV-SNP guest registered. */
+    uint64_t ghcb_registered;
     /*
      * SEV-ES: INIT came, and only a SIPI goes on; the first one starts the
      * vCPU from its launch state, later ones end the AP reset hold it is in.
@@ -2788,6 +2809,19 @@ typedef struct X86CocoVCPU {
     bool wait_sipi;
     bool started;
     X86CocoHold hold;
+    /*
+     * SEV-SNP: no VMSA is there to run, and the one that the next INIT
+     * brings.
+     */
+    bool offline;
+    bool vmsa_pending;
+    uint64_t vmsa_gpa;
+    /*
+     * The guest's TSC against TCG's: an 8.32 fixed-point number, or 0 where
+     * they are the same, and what it is ahead.
+     */
+    uint64_t tsc_scale;
+    uint64_t tsc_offset;
 } X86CocoVCPU;
 
 typedef struct CPUArchState {

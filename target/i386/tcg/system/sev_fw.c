@@ -22,6 +22,7 @@
 #include "crypto/hash.h"
 #include "crypto/hmac.h"
 #include "exec/target_page.h"
+#include "kvm/cpuid.h"
 #include "crypto/p384.h"
 #include "sev.h"
 #include "system/memory.h"
@@ -132,10 +133,6 @@ static GArray *flash;
 
 bool sev_fw_init(bool snp, bool es, int cbitpos, Error **errp)
 {
-    if (snp) {
-        error_setg(errp, "TCG does not emulate SEV-SNP");
-        return false;
-    }
     fw.snp = snp;
     fw.es = es;
     fw.vmsa_features = 0;
@@ -147,6 +144,31 @@ bool sev_fw_init(bool snp, bool es, int cbitpos, Error **errp)
 void sev_fw_add_ram(RAMBlock *rb)
 {
     coco_sev_ram_add(rb);
+}
+
+void sev_fw_add_private_ram(RAMBlock *rb)
+{
+    coco_private_ram_add(rb);
+}
+
+int sev_fw_set_tsc_khz(uint32_t tsc_khz)
+{
+    x86_coco.tsc_khz = tsc_khz;
+    return 0;
+}
+
+int sev_fw_get_cpuid(CPUState *cs, struct kvm_cpuid2 *cpuid)
+{
+    g_autofree struct kvm_cpuid_entry2 *entries =
+        g_new0(struct kvm_cpuid_entry2, KVM_MAX_CPUID_ENTRIES);
+    uint32_t n = kvm_x86_build_cpuid(cpu_env(cs), entries, 0);
+
+    if (n > cpuid->nent) {
+        return -E2BIG;
+    }
+    memcpy(cpuid->entries, entries, n * sizeof(*entries));
+    cpuid->nent = n;
+    return 0;
 }
 
 static void sev_ld_update(const void *data, size_t len)
@@ -688,6 +710,10 @@ int sev_fw_guest_command(int cmd, void *data, int *error)
         return sev_attestation(data, error);
     case KVM_SEV_LAUNCH_MEASURE:
         return sev_launch_measure(data, error);
+    case KVM_SEV_SNP_LAUNCH_START:
+    case KVM_SEV_SNP_LAUNCH_UPDATE:
+    case KVM_SEV_SNP_LAUNCH_FINISH:
+        return snp_fw_command(cmd, data, error);
     case KVM_SEV_LAUNCH_FINISH:
         return 0;
     default:

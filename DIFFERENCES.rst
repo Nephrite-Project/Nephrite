@@ -376,6 +376,16 @@ Confidential guests, on any Linux host, without any protection
   views by the C-bit, #VC, VMGEXIT with version 2 of the GHCB protocol, and
   the firmware's launch commands with sessions, secrets, measurements, and
   attestation reports.
+* AMD SEV-SNP guests, by the ``sev-snp-guest`` object: the RMP with
+  PVALIDATE, RMPADJUST, RMPQUERY, and VMPL permissions, page state changes,
+  AP creation, the secrets and CPUID pages, Secure TSC, and the guest messages
+  for attestation reports and derived keys. ``scripts/snp-emulated-vcek.py``
+  checks such a report.
+* A SEV-SNP guest is not launched on the models of Family 17h, which have no
+  SEV-SNP, nor with ``secure-tsc=on`` on ``EPYC-Milan``, which has no Secure
+  TSC.
+* INS and OUTS are #UD in a SEV guest, and repeated string instructions and
+  MOVS that access a device end in #PF, as KVM cannot emulate them there.
 
 
 FreeBSD vmm accelerator

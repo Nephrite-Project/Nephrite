@@ -1580,7 +1580,7 @@ void x86_guest_tlb_forget(CPUX86State *env)
 static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
                           MemTxAttrs *attrs, vaddr addr,
                           MMUAccessType access_type, int mmu_idx, bool probe,
-                          uintptr_t retaddr)
+                          bool translate, uintptr_t retaddr)
 {
     X86CocoAccess a = {
         .gpa = out->paddr & ~env->coco.s_bit,
@@ -1593,6 +1593,11 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
     };
     X86CocoResult r;
 
+    if (unlikely(translate)) {
+        env->coco.translated_gpa = a.gpa;
+        env->coco.translated_priv = a.priv;
+        return false;
+    }
     r = coco_mem_access(env, &a);
     if (r == COCO_ACCESS_CONVERT && !probe) {
         /*
@@ -1608,9 +1613,18 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
     attrs->cc_cross = a.attrs.cc_cross;
     out->paddr = a.gpa;
     out->prot = a.prot;
-    if (r == COCO_ACCESS_OK ||
-        ((r == COCO_ACCESS_MMIO || r == COCO_ACCESS_ROM) &&
-         env->coco.type == X86_COCO_SEV)) {
+    if (r == COCO_ACCESS_OK) {
+        return true;
+    }
+    if ((r == COCO_ACCESS_MMIO || r == COCO_ACCESS_ROM) &&
+        env->coco.type == X86_COCO_SEV) {
+        if (!probe && mmu_idx != MMU_PHYS_IDX &&
+            access_type != MMU_INST_FETCH) {
+            x86_sev_emulate_access(env, addr, access_type == MMU_DATA_STORE,
+                                   retaddr);
+            /* The next access is another one to emulate. */
+            out->page_size = 1;
+        }
         return true;
     }
     if (mmu_idx == MMU_PHYS_IDX) {
@@ -1640,7 +1654,16 @@ bool x86_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
     CPUX86State *env = cpu_env(cs);
     TranslateResult out;
     TranslateFault err;
-    bool ok;
+    bool ok, translate = false;
+
+    /*
+     * x86_coco_translate() asks this fill alone, which a fault can end
+     * without a return to it; the walk's own fills are not the ones it asks.
+     */
+    if (unlikely(env->coco.translate) && mmu_idx != MMU_PHYS_IDX) {
+        env->coco.translate = false;
+        translate = true;
+    }
 
     /*
      * The size of a guest access, which sub-page write permissions check
@@ -1719,7 +1742,7 @@ bool x86_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
         attrs.avic = out.avic;
         if (unlikely(env->coco.type) && !out.avic &&
             !coco_tlb_fill(env, &out, &attrs, addr, access_type, mmu_idx,
-                           probe, retaddr)) {
+                           probe, translate, retaddr)) {
             return false;
         }
         /* Redirected pages keep the memory type of the address they had. */

@@ -7,6 +7,7 @@
 #ifndef TARGET_I386_TCG_SEV_FW_H
 #define TARGET_I386_TCG_SEV_FW_H
 
+struct kvm_cpuid2;
 struct sev_es_save_area;
 
 /* The version that the firmware reports. */
@@ -21,6 +22,15 @@ struct sev_es_save_area;
 bool sev_fw_init(bool snp, bool es, int cbitpos, Error **errp);
 /* Memory that the guest can encrypt. */
 void sev_fw_add_ram(RAMBlock *rb);
+/* SEV-SNP: memory that is the guest's own from the start. */
+void sev_fw_add_private_ram(RAMBlock *rb);
+int sev_fw_set_tsc_khz(uint32_t tsc_khz);
+/*
+ * As KVM_GET_CPUID2: the CPUID leaves of a vCPU, or -E2BIG where they are
+ * more than the entries given.
+ */
+int sev_fw_get_cpuid(CPUState *cs, struct kvm_cpuid2 *cpuid);
+
 /*
  * As KVM_MEMORY_ENCRYPT_OP with the KVM_SEV_* command CMD, and as the
  * SEV_ISSUE_CMD of /dev/sev: 0, or a negative error number with the
@@ -31,6 +41,7 @@ int sev_fw_platform_command(int cmd, void *data, int *error);
 
 /* For the firmware's own files. */
 void sev_fw_build_vmsa(CPUX86State *env, struct sev_es_save_area *vmsa);
+int snp_fw_command(int cmd, void *data, int *error);
 /* What the chip makes of its secret for LABEL and DATA. */
 void sev_fw_chip_derive(const char *label, const void *data, size_t len,
                         uint8_t out[48]);

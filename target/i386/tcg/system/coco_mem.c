@@ -9,6 +9,7 @@
 #include "qemu/guest-random.h"
 #include "qemu/lockable.h"
 #include "qemu/rcu.h"
+#include "qemu/units.h"
 #include "cpu.h"
 #include "coco.h"
 #include "accel/tcg/confidential.h"
@@ -38,6 +39,8 @@ typedef struct CocoBlock {
     uint8_t *crossed;
     /* SEV: whether a TLB may map a page as it is kept. */
     unsigned long *direct;
+    /* SEV-SNP and TDX: COCO_PAGE_*. */
+    uint32_t *pages;
 } CocoBlock;
 
 /* AES-128's round keys, as the host's AES instructions take them. */
@@ -372,6 +375,11 @@ static MemTxResult sev_cross_read(void *opaque, hwaddr gpa, uint64_t *data,
     ram_addr_t offset;
     RAMBlock *rb;
 
+    if (x86_coco.type > X86_COCO_SEV_ES) {
+        /* What a page walk that cannot go on finds (x86_cpu_tlb_fill()). */
+        *data = 0;
+        return MEMTX_OK;
+    }
     RCU_READ_LOCK_GUARD();
     rb = coco_ram_block(gpa, &offset, NULL);
     if (!rb) {
@@ -401,6 +409,9 @@ static MemTxResult sev_cross_write(void *opaque, hwaddr gpa, uint64_t data,
     bool writable;
     RAMBlock *rb;
 
+    if (x86_coco.type > X86_COCO_SEV_ES) {
+        return MEMTX_OK;
+    }
     RCU_READ_LOCK_GUARD();
     rb = coco_ram_block(gpa, &offset, &writable);
     if (!rb) {
@@ -434,16 +445,206 @@ static const MemoryRegionOps sev_cross_ops = {
     .impl = { .min_access_size = 1, .max_access_size = 8, .unaligned = true },
 };
 
-void coco_convert(hwaddr gpa, bool to_private)
+/* All of it is the guest's from the start, but none is validated. */
+void coco_private_ram_add(RAMBlock *rb)
+{
+    size_t pages = DIV_ROUND_UP(rb->max_length, TARGET_PAGE_SIZE);
+    CocoBlock *b = rb->guard_opaque;
+
+    if (!b) {
+        b = g_new0(CocoBlock, 1);
+        b->pages = g_new(uint32_t, pages);
+        rb->guard_opaque = b;
+    }
+    for (size_t i = 0; i < pages; i++) {
+        b->pages[i] = COCO_PAGE_FRESH;
+    }
+    tcg_private_ram_init(rb);
+    ram_block_guard_set(rb, 0, rb->max_length, true);
+}
+
+uint32_t *coco_page_flags(hwaddr gpa, RAMBlock **prb, ram_addr_t *poffset)
+{
+    ram_addr_t offset;
+    RAMBlock *rb = coco_ram_block(gpa, &offset, NULL);
+    CocoBlock *b = rb ? rb->guard_opaque : NULL;
+
+    if (!b || !b->pages) {
+        return NULL;
+    }
+    if (prb) {
+        *prb = rb;
+    }
+    if (poffset) {
+        *poffset = offset;
+    }
+    return &b->pages[offset >> TARGET_PAGE_BITS];
+}
+
+bool coco_page_private(hwaddr gpa)
 {
     ram_addr_t offset;
     RAMBlock *rb;
 
     RCU_READ_LOCK_GUARD();
     rb = coco_ram_block(gpa, &offset, NULL);
-    if (rb && rb->guard_opaque) {
-        sev_change_view(rb, offset, to_private);
+    return rb && ram_block_guard_get(rb, offset);
+}
+
+/*
+ * The flags of the 512 pages from GPA on, a multiple of 2 MiB, where they lie
+ * in one RAM block as a 2 MiB page of the host's could, else NULL.
+ */
+static uint32_t *region_flags(hwaddr gpa)
+{
+    ram_addr_t offset, last;
+    RAMBlock *rb, *last_rb;
+    uint32_t *flags = coco_page_flags(gpa, &rb, &offset);
+
+    if (!flags || (offset & (2 * MiB - 1)) ||
+        !coco_page_flags(gpa + 2 * MiB - TARGET_PAGE_SIZE, &last_rb, &last) ||
+        last_rb != rb || last - offset != 2 * MiB - TARGET_PAGE_SIZE) {
+        return NULL;
     }
+    return flags;
+}
+
+/* PSMASH: the 2 MiB page around GPA becomes 4 KiB pages, as valid as it was. */
+void coco_smash(hwaddr gpa)
+{
+    uint32_t *flags = region_flags(QEMU_ALIGN_DOWN(gpa, 2 * MiB));
+
+    if (flags && (flags[0] & COCO_PAGE_2M)) {
+        for (int i = 0; i < 512; i++) {
+            qatomic_and(&flags[i], ~COCO_PAGE_2M);
+        }
+    }
+}
+
+/* Has the 512 pages from GPA on make a 2 MiB page, where they can. */
+static void region_join(hwaddr gpa)
+{
+    uint32_t *flags = region_flags(gpa);
+
+    /* The first 2 MiB have the holes of the PC's address space. */
+    if (!flags || gpa < 2 * MiB) {
+        return;
+    }
+    for (int i = 0; i < 512; i++) {
+        if (flags[i] & (COCO_PAGE_VALIDATED | COCO_PAGE_VMSA)) {
+            return;
+        }
+    }
+    for (int i = 0; i < 512; i++) {
+        flags[i] |= COCO_PAGE_2M;
+    }
+}
+
+void coco_convert(hwaddr gpa, uint64_t len, bool to_private, bool as_2m)
+{
+    const hwaddr start = gpa, end = gpa + len;
+    bool flush = false;
+
+    RCU_READ_LOCK_GUARD();
+    if (x86_coco.type <= X86_COCO_SEV_ES) {
+        ram_addr_t offset;
+        RAMBlock *rb = coco_ram_block(gpa, &offset, NULL);
+
+        if (rb && rb->guard_opaque) {
+            sev_change_view(rb, offset, to_private);
+        }
+        return;
+    }
+    for (hwaddr r = QEMU_ALIGN_DOWN(gpa, 2 * MiB); r < end; r += 2 * MiB) {
+        coco_smash(r);
+    }
+    for (; gpa < end; gpa += TARGET_PAGE_SIZE) {
+        RAMBlock *rb;
+        ram_addr_t offset;
+        uint32_t *flags = coco_page_flags(gpa, &rb, &offset);
+
+        if (!flags) {
+            continue;
+        }
+        offset &= TARGET_PAGE_MASK;
+        if (ram_block_guard_get(rb, offset) == to_private) {
+            continue;
+        }
+        /*
+         * Other memory takes the page's place: empty where it is shared;
+         * where it is private, with contents that the guest's key makes of
+         * whatever is there.
+         */
+        if (!to_private) {
+            memset(rb->host + offset, 0, TARGET_PAGE_SIZE);
+            ram_block_written(rb, offset, TARGET_PAGE_SIZE);
+        }
+        *flags = COCO_PAGE_FRESH;
+        ram_block_guard_set(rb, offset, TARGET_PAGE_SIZE, to_private);
+        flush = true;
+    }
+    if (to_private && as_2m && len == 2 * MiB && !(start & (2 * MiB - 1))) {
+        region_join(start);
+    }
+    if (flush) {
+        tcg_exclusive_flush_tlbs();
+    }
+}
+
+/* What a page holds before anything wrote it with the guest's key. */
+static void private_fresh(RAMBlock *rb, ram_addr_t offset)
+{
+    uint64_t *p = (uint64_t *)(rb->host + (offset & TARGET_PAGE_MASK));
+    uint64_t x = (rb->offset + offset) | 1;
+
+    for (size_t i = 0; i < TARGET_PAGE_SIZE / sizeof(*p); i++) {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        p[i] = x * 0x2545f4914f6cdd1dULL;
+    }
+    ram_block_written(rb, offset & TARGET_PAGE_MASK, TARGET_PAGE_SIZE);
+}
+
+static bool private_rw(hwaddr gpa, void *buf, size_t len, bool write)
+{
+    uint8_t *p = buf;
+
+    RCU_READ_LOCK_GUARD();
+    while (len) {
+        size_t n = MIN(len, TARGET_PAGE_SIZE - (gpa & ~TARGET_PAGE_MASK));
+        RAMBlock *rb;
+        ram_addr_t offset;
+        uint32_t *flags = coco_page_flags(gpa, &rb, &offset);
+
+        if (!flags || !ram_block_guard_get(rb, offset)) {
+            return false;
+        }
+        if (*flags & COCO_PAGE_FRESH) {
+            private_fresh(rb, offset);
+            *flags &= ~COCO_PAGE_FRESH;
+        }
+        if (write) {
+            memcpy(rb->host + offset, p, n);
+            ram_block_written(rb, offset, n);
+        } else {
+            memcpy(p, rb->host + offset, n);
+        }
+        gpa += n;
+        p += n;
+        len -= n;
+    }
+    return true;
+}
+
+bool coco_private_read(hwaddr gpa, void *buf, size_t len)
+{
+    return private_rw(gpa, buf, len, false);
+}
+
+bool coco_private_write(hwaddr gpa, const void *buf, size_t len)
+{
+    return private_rw(gpa, (void *)buf, len, true);
 }
 
 RAMBlock *coco_ram_block(hwaddr gpa, ram_addr_t *offset, bool *writable)
@@ -473,6 +674,7 @@ X86CocoResult coco_mem_access(CPUX86State *env, X86CocoAccess *a)
     RAMBlock *rb;
     ram_addr_t offset;
     bool guarded, writable;
+    uint32_t *flags;
 
     RCU_READ_LOCK_GUARD();
     rb = coco_ram_block(a->gpa, &offset, &writable);
@@ -486,20 +688,59 @@ X86CocoResult coco_mem_access(CPUX86State *env, X86CocoAccess *a)
         a->prot &= ~PAGE_WRITE;
     }
     guarded = ram_block_guard_get(rb, offset);
-    b = rb->guard_opaque;
 
-    a->attrs.confidential = a->priv;
-    if (guarded == a->priv) {
-        if (b) {
-            set_bit_atomic(offset >> TARGET_PAGE_BITS, b->direct);
+    if (x86_coco.type <= X86_COCO_SEV_ES) {
+        a->attrs.confidential = a->priv;
+        if (guarded == a->priv) {
+            if (rb->guard_opaque) {
+                b = rb->guard_opaque;
+                set_bit_atomic(offset >> TARGET_PAGE_BITS, b->direct);
+            }
+            return COCO_ACCESS_OK;
         }
+        /* The view that writes a page goes on to use it. */
+        if (a->type == MMU_DATA_STORE && !a->probe && !sev_view_fixed(rb)) {
+            return COCO_ACCESS_CONVERT;
+        }
+        a->attrs.cc_cross = 1;
         return COCO_ACCESS_OK;
     }
-    /* The view that writes a page goes on to use it. */
-    if (a->type == MMU_DATA_STORE && !a->probe && !sev_view_fixed(rb)) {
+
+    b = rb->guard_opaque;
+    if (!b || !b->pages) {
+        /* Memory that is no guest_memfd's is there for shared accesses. */
+        return a->priv ? COCO_ACCESS_MMIO : COCO_ACCESS_OK;
+    }
+    if (guarded != a->priv) {
         return COCO_ACCESS_CONVERT;
     }
-    a->attrs.cc_cross = 1;
+    if (!guarded) {
+        return COCO_ACCESS_OK;
+    }
+    flags = &b->pages[offset >> TARGET_PAGE_BITS];
+    if (!(*flags & COCO_PAGE_VALIDATED)) {
+        return COCO_ACCESS_UNACCEPTED;
+    }
+    if (*flags & COCO_PAGE_FRESH) {
+        QEMU_LOCK_GUARD(&sev_mem.lock);
+        if (*flags & COCO_PAGE_FRESH) {
+            private_fresh(rb, offset);
+            qatomic_and(flags, ~COCO_PAGE_FRESH);
+        }
+    }
+    if (env->coco.vmpl) {
+        uint32_t perm = *flags >> COCO_PAGE_PERM_SHIFT(env->coco.vmpl);
+        int prot = (perm & COCO_PERM_READ ? PAGE_READ : 0) |
+                   (perm & COCO_PERM_WRITE ? PAGE_WRITE : 0) |
+                   (perm & (a->user ? COCO_PERM_EXEC_USER
+                                    : COCO_PERM_EXEC_SUPER) ? PAGE_EXEC : 0);
+
+        a->prot &= prot;
+        if (!(prot & (1 << a->type))) {
+            return COCO_ACCESS_DENIED;
+        }
+    }
+    a->attrs.confidential = 1;
     return COCO_ACCESS_OK;
 }
 
@@ -509,9 +750,11 @@ MemTxAttrs x86_coco_debug_attrs(hwaddr gpa, bool priv)
     ram_addr_t offset;
     RAMBlock *rb;
 
-    RCU_READ_LOCK_GUARD();
-    rb = coco_ram_block(gpa, &offset, NULL);
-    attrs.cc_cross = rb && ram_block_guard_get(rb, offset) != priv;
+    if (x86_coco.type <= X86_COCO_SEV_ES) {
+        RCU_READ_LOCK_GUARD();
+        rb = coco_ram_block(gpa, &offset, NULL);
+        attrs.cc_cross = rb && ram_block_guard_get(rb, offset) != priv;
+    }
     return attrs;
 }
 
@@ -532,9 +775,15 @@ void coco_mem_restart(void)
         if (!b) {
             continue;
         }
-        ram_block_guard_set(rb, 0, rb->max_length, false);
-        memset(b->crossed, 0, DIV_ROUND_UP(rb->max_length, TARGET_PAGE_SIZE));
-        bitmap_zero(b->direct, DIV_ROUND_UP(rb->max_length, TARGET_PAGE_SIZE));
+        if (b->pages) {
+            coco_private_ram_add(rb);
+        } else {
+            ram_block_guard_set(rb, 0, rb->max_length, false);
+            memset(b->crossed, 0,
+                   DIV_ROUND_UP(rb->max_length, TARGET_PAGE_SIZE));
+            bitmap_zero(b->direct,
+                        DIV_ROUND_UP(rb->max_length, TARGET_PAGE_SIZE));
+        }
     }
     tcg_exclusive_flush_tlbs();
 }

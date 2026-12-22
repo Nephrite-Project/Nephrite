@@ -13,8 +13,10 @@
 #include "coco.h"
 #include "accel/tcg/confidential.h"
 #include "accel/tcg/cpu-loop.h"
+#include "accel/tcg/cpu-mmu-index.h"
 #include "exec/cputlb.h"
 #include "exec/target_page.h"
+#include "exec/translation-block.h"
 #include "confidential-guest.h"
 #include "cpu-internal.h"
 #include "hw/core/boards.h"
@@ -22,10 +24,12 @@
 #include "hw/i386/apic_internal.h"
 #include "sev.h"
 #include "svm.h"
+#include "exec/icount.h"
 #include "system/cpus.h"
 #include "system/memory.h"
 #include "system/runstate.h"
 #include "tcg/helper-tcg.h"
+#include "tcg/insn-start-words.h"
 
 X86CocoState x86_coco;
 
@@ -112,7 +116,16 @@ void x86_coco_cpu_reset(X86CPU *cpu)
     env->coco.wait_sipi = !cpu_is_bsp(cpu);
     env->coco.started = cpu_is_bsp(cpu);
     env->coco.hold = X86_COCO_HOLD_NONE;
+    env->coco.ghcb_registered = -1;
+    env->coco.offline = false;
+    env->coco.vmsa_pending = false;
+    env->coco.vmpl = 0;
+    env->coco.tsc_scale = 0;
+    env->coco.tsc_offset = 0;
     if (x86_coco.type != X86_COCO_TDX) {
+        if (x86_coco.tsc_khz) {
+            env->coco.tsc_scale = x86_coco_tsc_scale(x86_coco.tsc_khz);
+        }
         sev_es_set_reset_vector(CPU(cpu));
         x86_ghcb_reset(env);
         return;
@@ -128,6 +141,46 @@ uint64_t x86_coco_sev_status(CPUX86State *env)
 {
     return 1 | (env->coco.type >= X86_COCO_SEV_ES ? 2 : 0) |
            env->coco.features << 2;
+}
+
+/*
+ * The rate of TCG's TSC, which is the host's: measured once, against the
+ * clock that the guest's other timers run by.
+ */
+uint32_t x86_coco_tsc_khz(void)
+{
+    static uint32_t khz;
+
+    if (!khz) {
+        if (icount_enabled()) {
+            khz = NANOSECONDS_PER_SECOND / 1000;
+        } else {
+            int64_t t0 = get_clock(), t1;
+            int64_t c0 = cpu_get_host_ticks(), c1;
+
+            g_usleep(20000);
+            t1 = get_clock();
+            c1 = cpu_get_host_ticks();
+            khz = muldiv64(c1 - c0, 1000000, t1 - t0);
+        }
+    }
+    return khz;
+}
+
+uint64_t x86_coco_tsc_scale(uint32_t khz)
+{
+    return ((uint64_t)khz << 32) / x86_coco_tsc_khz();
+}
+
+uint32_t x86_coco_tsc_freq(uint32_t *factor)
+{
+    uint32_t khz = x86_coco.tsc_khz ?: x86_coco_tsc_khz();
+    uint32_t mhz = DIV_ROUND_UP(khz, 1000);
+
+    if (factor) {
+        *factor = (mhz * 1000ULL - khz) * 100 / mhz;
+    }
+    return mhz;
 }
 
 /*
@@ -153,13 +206,18 @@ bool x86_coco_msr_direct(CPUX86State *env, uint32_t msr, bool write)
     case MSR_IA32_SYSENTER_ESP:
     case MSR_IA32_SYSENTER_EIP:
     case MSR_IA32_SPEC_CTRL:
-    case MSR_TSC_AUX:
     case MSR_IA32_DEBUGCTL:
     case MSR_LASTBRANCH_FROM_IP:
     case MSR_LASTBRANCH_TO_IP:
     case MSR_LASTINT_FROM_IP:
     case MSR_LASTINT_TO_IP:
         return true;
+    case MSR_TSC_AUX:
+        /* The processor swaps it with TscAuxVirtualization alone. */
+        return (env->features[FEAT_8000_001F_EAX] &
+                CPUID_8000_001F_EAX_TSC_AUX_VIRT) &&
+               ((env->features[FEAT_8000_0001_EDX] & CPUID_EXT2_RDTSCP) ||
+                (env->features[FEAT_7_0_ECX] & CPUID_7_0_ECX_RDPID));
     case MSR_IA32_PRED_CMD:
     case MSR_IA32_FLUSH_CMD:
         return write;
@@ -172,6 +230,8 @@ bool x86_coco_msr_direct(CPUX86State *env, uint32_t msr, bool write)
     case MSR_IA32_PL2_SSP:
     case MSR_IA32_PL3_SSP:
         return env->features[FEAT_7_0_ECX] & CPUID_7_0_ECX_CET_SHSTK;
+    case MSR_AMD64_GUEST_TSC_FREQ:
+        return !write && (env->coco.features & SVM_SEV_FEAT_SECURE_TSC);
     default:
         return false;
     }
@@ -274,8 +334,21 @@ void x86_coco_implicit_convert(CPUX86State *env, hwaddr gpa, bool to_private)
     gpa &= TARGET_PAGE_MASK;
     qemu_log_mask(CPU_LOG_MMU, "coco: 0x%" HWADDR_PRIx " becomes %s by an "
                   "access\n", gpa, to_private ? "private" : "shared");
-    coco_convert(gpa, to_private);
+    coco_convert(gpa, TARGET_PAGE_SIZE, to_private, false);
     tcg_exclusive_end(cs, x);
+}
+
+hwaddr x86_coco_translate(CPUX86State *env, vaddr linear, bool *priv,
+                          uintptr_t ra)
+{
+    CPUState *cs = env_cpu(env);
+
+    env->coco.translate = true;
+    env->coco.translated_gpa = -1;
+    x86_cpu_tlb_fill(cs, linear, 1, MMU_DATA_LOAD, cpu_mmu_index(cs, false),
+                     false, ra);
+    *priv = env->coco.translated_priv;
+    return env->coco.translated_gpa;
 }
 
 /* The access never ends: KVM goes back to the guest for it to try again. */
@@ -298,14 +371,99 @@ G_NORETURN void x86_coco_access_fault(CPUX86State *env, X86CocoAccess *a,
     case COCO_ACCESS_ROM:
         /* KVM has no register to emulate the write with. */
         coco_retry(env, a->gpa, "a write to read-only memory", ra);
+    case COCO_ACCESS_DENIED:
+        /* So it is with a fault that the RMP's permissions bring. */
+        coco_retry(env, a->gpa, "an access that the VMPL's permissions do not "
+                   "allow", ra);
+    case COCO_ACCESS_UNACCEPTED:
+        /* 15.36.10: PAGE_NOT_VALIDATED, with the address in CR2. */
+        env->cr[2] = linear;
+        raise_exception_err_ra(env, EXCP1D_VC, SVM_VMEXIT_NOT_VALIDATED, ra);
     default:
         break;
+    }
+    if (a->priv && env->coco.type >= X86_COCO_SEV_SNP) {
+        x86_coco_fatal(env, ra, "private access to 0x%" HWADDR_PRIx
+                       ", which is no memory", a->gpa);
     }
     /*
      * No memory is there: a nested page fault with a reserved bit set, as
      * the hypervisor makes them for devices (24593 rev. 3.46, 15.35.4).
      */
     raise_exception_err_ra(env, EXCP1D_VC, SVM_EXIT_NPF, ra);
+}
+
+/* Whether KVM would have to walk the page tables to emulate INSN. */
+static bool sev_insn_needs_walk(const uint8_t *insn, int len, bool code64)
+{
+    bool rep = false;
+
+    for (int i = 0; i < len; i++) {
+        switch (insn[i]) {
+        case 0x26: case 0x2e: case 0x36: case 0x3e: case 0x64: case 0x65:
+        case 0x66: case 0x67: case 0xf0:
+            break;
+        case 0xf2: case 0xf3:
+            rep = true;
+            break;
+        case 0x40 ... 0x4f:
+            if (!code64) {
+                return false;
+            }
+            break;
+        case 0xa4 ... 0xa7:
+            /* MOVS and CMPS have two operands in memory. */
+            return true;
+        case 0xaa ... 0xaf:
+            return rep;
+        default:
+            return false;
+        }
+    }
+    return false;
+}
+
+/*
+ * A SEV guest's data access to a device, which KVM emulates by the bytes of
+ * the instruction that the processor gives it, but without the guest's page
+ * tables and memory, which it reads as ciphertext. It gets by with the address
+ * of the nested page fault, but not for repeated string instructions and those
+ * with a second operand in memory: its walk ends in a page fault that it gives
+ * to the guest (emulator_can_use_gpa() in Linux 7.3's KVM).
+ */
+void x86_sev_emulate_access(CPUX86State *env, vaddr linear, bool write,
+                            uintptr_t ra)
+{
+    CPUState *cs = env_cpu(env);
+    uint64_t data[INSN_START_WORDS];
+    uint8_t insn[15];
+    int len = sizeof(insn);
+    vaddr pc = env->eip;
+
+    if (ra && cpu_unwind_state_data(cs, ra, data)) {
+        pc = tcg_cflags_has(cs, CF_PCREL)
+             ? (pc & TARGET_PAGE_MASK) | data[0]
+             : data[0] - env->segs[R_CS].base;
+    }
+    pc += env->segs[R_CS].base;
+    if (cpu_memory_rw_debug(cs, pc, insn, len, false)) {
+        /* The next page is not there. */
+        len = -(pc | TARGET_PAGE_MASK);
+        if (len > sizeof(insn) ||
+            cpu_memory_rw_debug(cs, pc, insn, len, false)) {
+            return;
+        }
+    }
+    if (sev_insn_needs_walk(insn, len, env->hflags & HF_CS64_MASK)) {
+        qemu_log_mask(LOG_GUEST_ERROR, "SEV: the hypervisor cannot emulate a "
+                      "string instruction's access to the device at linear "
+                      "address 0x%" VADDR_PRIx "\n", linear);
+        env->cr[2] = linear;
+        raise_exception_err_ra(env, EXCP0E_PAGE,
+                               (write ? PG_ERROR_W_MASK : 0) |
+                               ((env->hflags & HF_CPL_MASK) == 3 ?
+                                PG_ERROR_U_MASK : 0), ra);
+    }
 }
 
 /* Where the guest moved its local APIC, the vCPU's own is at that address. */
@@ -338,7 +496,11 @@ void x86_coco_init_ipi(X86CPU *cpu)
     CPUX86State *env = &cpu->env;
 
     cpu_reset_interrupt(cs, CPU_INTERRUPT_INIT);
+    if (env->coco.offline && !env->coco.vmsa_pending) {
+        return;
+    }
     apic_init_reset(cpu->apic_state);
+    x86_snp_init_ipi(env);
     if (!cpu_is_bsp(cpu)) {
         env->coco.wait_sipi = true;
         cs->halted = 1;
