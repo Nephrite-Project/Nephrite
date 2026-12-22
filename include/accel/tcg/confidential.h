@@ -37,4 +37,22 @@ void tcg_private_ram_init(RAMBlock *rb);
  */
 void tcg_private_ram_seal(bool sealed);
 
+/*
+ * The one RAM block, at BASE in the address space, of a guest whose firmware
+ * encrypts a page that the hypervisor reads, as the Ultravisors of s390x and
+ * POWER do. A guarded page that is written from outside is not the guest's
+ * page any more: the firmware does not take it back.
+ */
+void tcg_exported_ram_init(RAMBlock *rb, hwaddr base);
+/* The next guest's pages have another key, and none was written yet. */
+void tcg_exported_ram_reset(void);
+/*
+ * The guest is about to use the page at ADDR: stops the VM, and does not
+ * return, where that was written from outside.
+ */
+void tcg_exported_ram_access(CPUState *cs, hwaddr addr, uintptr_t ra);
+
+/* Clears the pages of MR, RAM, whose bit in PAGES is SET, or all of them. */
+void tcg_clear_ram(MemoryRegion *mr, const unsigned long *pages, bool set);
+
 #endif
