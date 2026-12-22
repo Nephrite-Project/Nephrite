@@ -12,7 +12,9 @@
 
 #include "qapi/error.h"
 #include "qom/object_interfaces.h"
+#include "hw/ppc/spapr_pef.h"
 #include "system/kvm.h"
+#include "system/tcg.h"
 #include "migration/blocker.h"
 #include "system/confidential-guest-support.h"
 
@@ -97,8 +99,13 @@ static int pef_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
         return 0;
     }
 
+    if (tcg_enabled()) {
+        spapr_pef_init();
+        cgs->ready = true;
+        return 0;
+    }
     if (!kvm_enabled()) {
-        error_setg(errp, "PEF requires KVM");
+        error_setg(errp, "PEF requires KVM or TCG");
         return -1;
     }
 
@@ -111,6 +118,10 @@ static int pef_kvm_reset(ConfidentialGuestSupport *cgs, Error **errp)
         return 0;
     }
 
+    if (tcg_enabled()) {
+        spapr_pef_reset();
+        return 0;
+    }
     /*
      * If we don't have KVM we should never have been able to
      * initialize PEF, so we should never get this far

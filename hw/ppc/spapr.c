@@ -92,6 +92,7 @@
 #include "hw/ppc/spapr_tpm_proxy.h"
 #include "hw/ppc/spapr_nvdimm.h"
 #include "hw/ppc/spapr_numa.h"
+#include "hw/ppc/spapr_pef.h"
 
 #include <libfdt.h>
 
@@ -4657,6 +4658,9 @@ static void spapr_machine_class_init(ObjectClass *oc, const void *data)
     vhc->cpu_in_nested = spapr_cpu_in_nested;
     vhc->deliver_hv_excp = spapr_exit_nested;
     vhc->hypercall = emulate_spapr_hypercall;
+#ifdef CONFIG_TCG
+    vhc->ultracall = spapr_pef_ultracall;
+#endif
     vhc->hpt_mask = spapr_hpt_mask;
     vhc->map_hptes = spapr_map_hptes;
     vhc->unmap_hptes = spapr_unmap_hptes;
