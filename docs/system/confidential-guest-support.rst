@@ -48,4 +48,5 @@ Currently supported confidential guest mechanisms are:
 Other mechanisms may be supported in future.
 
 SEV guests and TDs also run under TCG, without the hardware and without its
-protection (see :doc:`i386/confidential-tcg`).
+protection (see :doc:`i386/confidential-tcg`), as do Realms of Arm's
+Confidential Compute Architecture (see :doc:`arm/realms`).

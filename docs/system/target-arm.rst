@@ -118,3 +118,4 @@ Arm CPU features
 
 .. toctree::
    arm/cpu-features
+   arm/realms
