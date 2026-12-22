@@ -97,28 +97,29 @@ static inline bool iplb_valid_len(IplParameterBlock *iplb)
 static inline bool ipl_valid_pv_components(IplParameterBlock *iplb)
 {
     IPLBlockPV *ipib_pv = &iplb->pv;
+    uint32_t num_comp = be32_to_cpu(ipib_pv->num_comp);
     int i;
 
-    if (ipib_pv->num_comp == 0) {
+    if (num_comp == 0) {
         return false;
     }
 
     if (offsetof(IplParameterBlock, pv.components) +
-        ipib_pv->num_comp * sizeof(IPLBlockPVComp) >
+        num_comp * sizeof(IPLBlockPVComp) >
         be32_to_cpu(iplb->len)) {
         return false;
     }
 
-    for (i = 0; i < ipib_pv->num_comp; i++) {
+    for (i = 0; i < num_comp; i++) {
         /* Addr must be 4k aligned */
-        if (ipib_pv->components[i].addr & ~TARGET_PAGE_MASK) {
+        if (be64_to_cpu(ipib_pv->components[i].addr) & ~TARGET_PAGE_MASK) {
             return false;
         }
 
         /* Tweak prefix is monotonically increasing with each component */
-        if (i < ipib_pv->num_comp - 1 &&
-            ipib_pv->components[i].tweak_pref >=
-            ipib_pv->components[i + 1].tweak_pref) {
+        if (i < num_comp - 1 &&
+            be64_to_cpu(ipib_pv->components[i].tweak_pref) >=
+            be64_to_cpu(ipib_pv->components[i + 1].tweak_pref)) {
             return false;
         }
     }
@@ -129,13 +130,13 @@ static inline bool ipl_valid_pv_header(IplParameterBlock *iplb)
 {
         IPLBlockPV *ipib_pv = &iplb->pv;
 
-        if (ipib_pv->pv_header_len > 2 * TARGET_PAGE_SIZE) {
+        if (be64_to_cpu(ipib_pv->pv_header_len) > 2 * TARGET_PAGE_SIZE) {
             return false;
         }
 
         if (!address_space_access_valid(&address_space_memory,
-                                        ipib_pv->pv_header_addr,
-                                        ipib_pv->pv_header_len,
+                                        be64_to_cpu(ipib_pv->pv_header_addr),
+                                        be64_to_cpu(ipib_pv->pv_header_len),
                                         false,
                                         MEMTXATTRS_UNSPECIFIED)) {
             return false;
