@@ -50,6 +50,12 @@ tests += {
                   '-semihosting-config', 'enable=on,arg=3',
                   qemu_base_args],
   },
+  'pkvm.c': {
+    'cflags': cflags,
+    'qemu_args': ['-M', 'virt,confidential-guest-support=pkvm0',
+                  '-object', 'pkvm-guest,id=pkvm0', '-cpu', 'max',
+                  qemu_base_args],
+  },
   'rme_gdi.c': {'cflags': cflags, 'qemu_args': qemu_def_args},
   'semiheap.c': {'cflags': cflags, 'qemu_args': qemu_def_args},
   'semiconsole.c': {
