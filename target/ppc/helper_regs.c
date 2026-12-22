@@ -303,6 +303,11 @@ int hreg_store_msr(CPUPPCState *env, target_ulong value, int alter_hv)
     excp = 0;
     value &= env->msr_mask;
 #if !defined(CONFIG_USER_ONLY)
+    /* Only the Ultravisor alters S */
+    if (is_book3s_arch2x(env)) {
+        value &= ~R_MSR_S_MASK;
+        value |= env->msr & R_MSR_S_MASK;
+    }
     /* Neither mtmsr nor guest state can alter HV */
     if (!alter_hv || !(env->msr & MSR_HVB)) {
         value &= ~MSR_HVB;

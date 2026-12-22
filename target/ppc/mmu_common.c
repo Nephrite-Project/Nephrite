@@ -863,7 +863,8 @@ bool ppc_xlate(PowerPCCPU *cpu, vaddr eaddr, MMUAccessType access_type,
     }
 }
 
-hwaddr ppc_cpu_get_phys_addr_debug(CPUState *cs, vaddr addr)
+bool ppc_cpu_translate_for_debug(CPUState *cs, vaddr addr,
+                                 TranslateForDebugResult *result)
 {
     PowerPCCPU *cpu = POWERPC_CPU(cs);
     hwaddr raddr;
@@ -878,7 +879,11 @@ hwaddr ppc_cpu_get_phys_addr_debug(CPUState *cs, vaddr addr)
                   ppc_env_mmu_index(&cpu->env, false), false) ||
         ppc_xlate(cpu, addr, MMU_INST_FETCH, &raddr, &s, &p,
                   ppc_env_mmu_index(&cpu->env, true), false)) {
-        return raddr | (addr & ~TARGET_PAGE_MASK);
+        result->physaddr = raddr | (addr & ~TARGET_PAGE_MASK);
+        result->attrs = ppc_cpu_memattrs(&cpu->env);
+        result->attrs.debug = 1;
+        result->lg_page_size = TARGET_PAGE_BITS;
+        return true;
     }
-    return -1;
+    return false;
 }

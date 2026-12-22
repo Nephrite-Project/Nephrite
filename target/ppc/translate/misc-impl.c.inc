@@ -236,10 +236,11 @@ static bool do_SC(DisasContext *ctx, arg_SC *a, uint32_t excp)
 
     /*
      * LEV is a 7-bit field, but the top 6 bits are treated as a reserved
-     * field (i.e., ignored). ISA v3.1 changes that to 5 bits, but that is
-     * for Ultravisor which TCG does not support, so just ignore the top 6.
+     * field (i.e., ignored). ISA v3.1 changes that to 5 bits, for the
+     * Ultravisor, which processors of ISA v3.0 can have too: the exception
+     * ignores bit 5 where a virtual hypervisor does not provide one.
      */
-    lev = a->lev & 0x1;
+    lev = a->lev & (ctx->insns_flags2 & PPC2_ISA300 ? 0x3 : 0x1);
     gen_exception_err(ctx, excp, lev);
     return true;
 }

@@ -7276,6 +7276,7 @@ static void ppc_cpu_reset_hold(Object *obj, ResetType type)
         }
 #endif
     }
+    env->msr &= ~R_MSR_S_MASK;
     hreg_store_msr(env, msr, 1);
 
 #if !defined(CONFIG_USER_ONLY)
@@ -7470,7 +7471,7 @@ static void ppc_disas_set_info(const CPUState *cs, disassemble_info *info)
 
 static const struct SysemuCPUOps ppc_sysemu_ops = {
     .has_work = ppc_cpu_has_work,
-    .get_phys_addr_debug = ppc_cpu_get_phys_addr_debug,
+    .translate_for_debug = ppc_cpu_translate_for_debug,
     .write_elf32_note = ppc32_cpu_write_elf32_note,
     .write_elf64_note = ppc64_cpu_write_elf64_note,
     .get_dump_info = ppc_get_dump_info,

@@ -1612,6 +1612,8 @@ struct PPCVirtualHypervisorClass {
     bool (*cpu_in_nested)(PowerPCCPU *cpu);
     void (*deliver_hv_excp)(PowerPCCPU *cpu, int excp);
     void (*hypercall)(PPCVirtualHypervisor *vhyp, PowerPCCPU *cpu);
+    /* False where there is no Ultravisor: LEV 2 is then the same as 0. */
+    bool (*ultracall)(PPCVirtualHypervisor *vhyp, PowerPCCPU *cpu);
     hwaddr (*hpt_mask)(PPCVirtualHypervisor *vhyp);
     const ppc_hash_pte64_t *(*map_hptes)(PPCVirtualHypervisor *vhyp,
                                          hwaddr ptex, int n);
@@ -1641,7 +1643,8 @@ void ppc_cpu_dump_state(CPUState *cpu, FILE *f, int flags);
 int ppc_cpu_gdb_read_register(CPUState *cpu, GByteArray *buf, int reg);
 int ppc_cpu_gdb_write_register(CPUState *cpu, uint8_t *buf, int reg);
 #ifndef CONFIG_USER_ONLY
-hwaddr ppc_cpu_get_phys_addr_debug(CPUState *cpu, vaddr addr);
+bool ppc_cpu_translate_for_debug(CPUState *cs, vaddr addr,
+                                 TranslateForDebugResult *result);
 #endif
 int ppc64_cpu_write_elf64_note(WriteCoreDumpFunction f, CPUState *cs,
                                int cpuid, DumpState *s);
@@ -2820,6 +2823,19 @@ void cpu_write_xer(CPUPPCState *env, target_ulong xer);
  * have PPC_SEGMENT_64B.
  */
 #define is_book3s_arch2x(ctx) (!!((ctx)->insns_flags & PPC_SEGMENT_64B))
+
+#ifndef CONFIG_USER_ONLY
+/*
+ * The attributes of the accesses that the CPU makes, whose memory is its
+ * guest's own in secure mode.
+ */
+static inline MemTxAttrs ppc_cpu_memattrs(CPUPPCState *env)
+{
+    return (MemTxAttrs) {
+        .confidential = is_book3s_arch2x(env) && FIELD_EX64(env->msr, MSR, S)
+    };
+}
+#endif
 
 G_NORETURN void raise_exception_err_ra(CPUPPCState *env, uint32_t exception,
                                        uint32_t error_code, uintptr_t raddr);
