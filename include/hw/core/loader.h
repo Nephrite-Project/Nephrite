@@ -292,6 +292,15 @@ void rom_transaction_begin(void);
  */
 void rom_transaction_end(bool commit);
 
+typedef void RomFunc(void *opaque, hwaddr addr, size_t size);
+
+/**
+ * rom_for_each: Look at the ROMs that every reset writes to memory
+ * @func: called with the address and size of each
+ * @opaque: passed to @func
+ */
+void rom_for_each(RomFunc *func, void *opaque);
+
 int rom_copy(uint8_t *dest, hwaddr addr, size_t size);
 void *rom_ptr(hwaddr addr, size_t size);
 /**
