@@ -25,6 +25,7 @@ crypto_ss.add(files(
   'tlscredspsk.c',
   'tlscredsx509.c',
   'tlssession.c',
+  'rsa-oaep.c',
   'rsakey.c',
   'x509-utils.c',
 ))
