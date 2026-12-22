@@ -1239,6 +1239,17 @@ ssize_t rom_add_option(const char *file, int32_t bootindex)
     return rom_add_file(file, "genroms", 0, bootindex, true, NULL, NULL);
 }
 
+void rom_for_each(RomFunc *func, void *opaque)
+{
+    Rom *rom;
+
+    QTAILQ_FOREACH(rom, &roms, next) {
+        if (!rom->fw_file && !rom->mr && rom->data) {
+            func(opaque, rom->addr, rom->romsize);
+        }
+    }
+}
+
 static void rom_reset(void *unused)
 {
     Rom *rom;
