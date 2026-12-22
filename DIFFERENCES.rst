@@ -673,6 +673,9 @@ Memory and KVM:
   that page stop checking stores for translated code, not other MMU
   indexes' entries for the same virtual address, which may map other RAM,
   as SVM guest mode's do; guests ran stale copies of code they had changed.
+* SEV-ES and SEV-SNP guests' APs whose reset vector the firmware gives start
+  with the x87 control word and the MXCSR of a reset, as the BSP does, rather
+  than with 0, also in the launch measurement.
 
 Tools:
 
