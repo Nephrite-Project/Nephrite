@@ -1152,6 +1152,11 @@
 #     it, the guest will not be able to get a TD quote for
 #     attestation.
 #
+# @huge-pages: whether the host maps the guest's private memory by
+#     pages of 2 MiB where it can, so that the guest can accept them
+#     as such.  This needs TCG; Linux's KVM has pages of 4 KiB alone.
+#     (default: false) (since 11.2)
+#
 # Features:
 #
 # @confidential-guest-reset: If present, the hypervisor supports
@@ -1165,7 +1170,8 @@
             '*mrconfigid': 'str',
             '*mrowner': 'str',
             '*mrownerconfig': 'str',
-            '*quote-generation-socket': 'SocketAddress' },
+            '*quote-generation-socket': 'SocketAddress',
+            '*huge-pages': 'bool' },
    'features': ['confidential-guest-reset']}
 
 ##

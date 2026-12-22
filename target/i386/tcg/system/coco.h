@@ -125,6 +125,20 @@ void x86_ghcb_reset(CPUX86State *env);
 void x86_ghcb_restart(void);
 void x86_ghcb_hold_sipi(CPUX86State *env);
 
+/* TDX: tdx_module.c. */
+void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
+                             uintptr_t ra);
+void x86_tdx_check_cr(CPUX86State *env, int reg, uint64_t val, uintptr_t ra);
+/*
+ * MSR accesses, with the exceptions that they are: whether nothing is left to
+ * do for the processor.
+ */
+bool x86_tdx_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *val,
+                   uintptr_t ra);
+bool x86_tdx_wrmsr(CPUX86State *env, uint32_t msr, uint64_t *val,
+                   uintptr_t ra);
+G_NORETURN void x86_tdx_vmcall(CPUX86State *env, uintptr_t ra);
+
 /* SEV-SNP: snp.c and snp_fw.c. */
 void x86_snp_init_ipi(CPUX86State *env);
 uint64_t x86_snp_guest_request(hwaddr req, hwaddr resp);
@@ -140,6 +154,10 @@ void coco_mem_cpu_init(CPUState *cs);
 RAMBlock *coco_ram_block(hwaddr gpa, ram_addr_t *offset, bool *writable);
 X86CocoResult coco_mem_access(CPUX86State *env, X86CocoAccess *a);
 
+G_NORETURN void x86_tdx_mmio(CPUX86State *env, X86CocoAccess *a, vaddr linear,
+                             uintptr_t ra);
+G_NORETURN void x86_tdx_pending(CPUX86State *env, X86CocoAccess *a,
+                                vaddr linear, uintptr_t ra);
 void x86_coco_implicit_convert(CPUX86State *env, hwaddr gpa, bool to_private);
 /*
  * Where LINEAR lies by the guest's page tables, for an instruction's operand

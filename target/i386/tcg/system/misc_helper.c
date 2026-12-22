@@ -315,6 +315,9 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
         if (!cr0_valid(env, t0)) {
             raise_exception_ra(env, EXCP0D_GPF, GETPC());
         }
+        if (env->coco.type == X86_COCO_TDX) {
+            x86_tdx_check_cr(env, reg, t0, GETPC());
+        }
         t0 &= CR0_DEFINED_MASK;
         x86_svm_late_intercept(env, SVM_EXIT_WRITE_CR0, GETPC());
         /*
@@ -351,6 +354,8 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
                 reserved &= ~(CR3_LAM_U57_MASK | CR3_LAM_U48_MASK);
             }
             reserved &= ~env->coco.c_bit;
+            /* A TD's CR3 is a private address (343754-003, 3.2). */
+            reserved |= env->coco.s_bit;
             if (t0 & reserved) {
                 raise_exception_ra(env, EXCP0D_GPF, GETPC());
             }
@@ -365,8 +370,13 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
         cpu_x86_update_cr3(env, t0);
         break;
     case 4:
-        if (!cr4_valid(env, t0)) {
+        if (!cr4_valid(env, env->coco.type == X86_COCO_TDX ?
+                            t0 & ~(CR4_VMXE_MASK | CR4_SMXE_MASK) : t0)) {
             raise_exception_ra(env, EXCP0D_GPF, GETPC());
+        }
+        if (env->coco.type == X86_COCO_TDX) {
+            /* It says of CR4.VMXE and SMXE itself that a TD has none. */
+            x86_tdx_check_cr(env, reg, t0, GETPC());
         }
         x86_svm_late_intercept(env, SVM_EXIT_WRITE_CR0 + 4, GETPC());
         load = cr_loads_pdptes(env, 4, env->cr[0], t0);
@@ -1530,6 +1540,10 @@ static void msr_write(CPUX86State *env, uint32_t msr, uint64_t val,
 {
     bool ok;
 
+    if (env->coco.type == X86_COCO_TDX && x86_tdx_wrmsr(env, msr, &val, ra)) {
+        return;
+    }
+
     /*
      * Guest PMC event filtering refuses some values with a WRMSR exit
      * (AMD64 Architecture Programmer's Manual Volume 2, 24593 rev. 3.46,
@@ -2052,6 +2066,10 @@ static uint64_t msr_read(CPUX86State *env, uint32_t msr, uintptr_t ra)
 {
     uint64_t val;
     bool ok;
+
+    if (env->coco.type == X86_COCO_TDX && x86_tdx_rdmsr(env, msr, &val, ra)) {
+        return val;
+    }
 
     if (unlikely(env->svm_x2avic) &&
         msr >= MSR_APIC_START && msr <= MSR_APIC_END) {

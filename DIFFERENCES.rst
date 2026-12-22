@@ -386,6 +386,13 @@ Confidential guests, on any Linux host, without any protection
   TSC.
 * INS and OUTS are #UD in a SEV guest, and repeated string instructions and
   MOVS that access a device end in #PF, as KVM cannot emulate them there.
+* Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,
+  TDG.VP.VMCALL, private memory that has to be accepted, and the measurement
+  registers and TDREPORT. ``scripts/tdx-emulated-qgs.py`` makes quotes of them.
+  MSRs, CPUID, control registers, and memory are to a TD what Intel's
+  specifications and ABI definitions of the TDX module say, and the host is what
+  Linux's KVM is, down to pages of 4 KiB; guest-physical addresses have 48 or 52
+  bits.
 
 
 FreeBSD vmm accelerator

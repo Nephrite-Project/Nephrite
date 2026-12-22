@@ -511,6 +511,9 @@ static void switch_tss_ra(CPUX86State *env, int tss_selector,
      * 325462-093 Vol. 3C, 28.4.2); an event being delivered made it through
      * an IDT task gate.
      */
+    if (env->coco.type == X86_COCO_TDX) {
+        x86_tdx_task_switch(env, retaddr);
+    }
     if (env->vmx.nonroot) {
         x86_vmx_task_switch(env, tss_selector,
                             env->vmx.idt_vectoring_info ? 3 :

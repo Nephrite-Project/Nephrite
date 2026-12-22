@@ -17,6 +17,7 @@
  * License along with this library; if not, see <http://www.gnu.org/licenses/>
  */
 #include "qemu/osdep.h"
+#include "qemu/log.h"
 #include "qemu/thread.h"
 #include "qemu/error-report.h"
 #include "hw/i386/apic_internal.h"
@@ -551,6 +552,11 @@ int apic_get_ppr(APICCommonState *s)
     return ppr;
 }
 
+static bool apic_in_td(APICCommonState *s)
+{
+    return s->cpu->env.coco.type == X86_COCO_TDX;
+}
+
 static int apic_get_arb_pri(APICCommonState *s)
 {
     /* XXX: arbitration */
@@ -572,7 +578,11 @@ static int apic_irq_pending(APICCommonState *s)
     }
 
     irrv = apic_highest_irr(s);
-    if (irrv < 0) {
+    /*
+     * In a TD, the vectors below 31 stay requested for good (Intel Trust
+     * Domain CPU Architectural Extensions 343754-003, 3.2).
+     */
+    if (irrv < (apic_in_td(s) ? 31 : 0)) {
         return 0;
     }
     ppr = apic_get_ppr(s);
@@ -614,13 +624,22 @@ static void apic_set_irq(APICCommonState *s, int vector_num, int trigger_mode)
         apic_error(s, APIC_ESR_RECV_ILLEGAL_VECT);
         return;
     }
+    if (vector_num < 31 && apic_in_td(s)) {
+        qemu_log_mask(LOG_GUEST_ERROR, "apic: no TD is ever interrupted by "
+                      "vector %d\n", vector_num);
+    }
     kvm_report_irq_delivered(!apic_get_bit(s->irr, vector_num));
 
     apic_set_bit(s->irr, vector_num);
-    if (trigger_mode)
+    /*
+     * KVM has no way into the TMR of a TD, nor does it learn of the TD's EOIs
+     * (kvm_arch.has_protected_eoi), so none of them gets to the I/O APIC.
+     */
+    if (trigger_mode && !apic_in_td(s)) {
         apic_set_bit(s->tmr, vector_num);
-    else
+    } else {
         apic_reset_bit(s->tmr, vector_num);
+    }
     if (s->vapic_paddr) {
         apic_sync_vapic(s, SYNC_ISR_IRR_TO_VAPIC);
         /*

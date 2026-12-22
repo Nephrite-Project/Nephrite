@@ -70,6 +70,9 @@ typedef struct TdxGuest {
 
     uint32_t event_notify_vector;
     uint32_t event_notify_apicid;
+
+    /* TCG's host: see qapi/qom.json. */
+    bool huge_pages;
     ResettableState reset_state;
 } TdxGuest;
 
