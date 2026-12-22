@@ -88,6 +88,7 @@ arm_common_system_ss.add(files(
   'cpu32.c',
   'cpregs-at.c',
   'gicv5-cpuif.c',
+  'pkvm.c',
   'psci.c',
   'realm.c',
   'tlb_helper.c',

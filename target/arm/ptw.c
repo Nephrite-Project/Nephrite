@@ -20,6 +20,7 @@
 #include "cpu.h"
 #include "internals.h"
 #ifdef CONFIG_TCG
+#include "target/arm/tcg/pkvm.h"
 #include "target/arm/tcg/realm.h"
 #endif
 #include "cpu-features.h"
@@ -3980,6 +3981,10 @@ static bool get_phys_addr_gpc(CPUARMState *env, S1Translate *ptw,
 #ifdef CONFIG_TCG
     if (unlikely(arm_realm)) {
         return arm_realm_translate(env, result, access_type, ptw->in_debug, fi);
+    }
+    if (unlikely(arm_pkvm)) {
+        /* The guest reaches all of its memory, whether it shares it or not. */
+        result->f.attrs.confidential = 1;
     }
 #endif
 
