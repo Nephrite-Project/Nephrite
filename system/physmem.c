@@ -2641,6 +2641,7 @@ static void reclaim_ramblock(RAMBlock *block)
         ram_block_coordinated_discard_require(false);
     }
 
+    g_free(block->guard_bmap);
     g_free(block);
 }
 
@@ -3172,6 +3173,60 @@ MemoryRegion *get_system_io(void)
     return system_io;
 }
 
+bool ram_guard_in_use;
+
+void ram_block_guard_init(RAMBlock *rb, const RAMGuardOps *ops)
+{
+    if (!rb->guard_bmap) {
+        rb->guard_bmap = bitmap_new(DIV_ROUND_UP(rb->max_length,
+                                                 TARGET_PAGE_SIZE));
+    }
+    rb->guard_ops = ops;
+    ram_guard_in_use = true;
+}
+
+void ram_block_guard_set(RAMBlock *rb, ram_addr_t offset, size_t length,
+                         bool guarded)
+{
+    size_t first = offset >> TARGET_PAGE_BITS;
+    size_t count = DIV_ROUND_UP(offset + length, TARGET_PAGE_SIZE) - first;
+
+    if (guarded) {
+        bitmap_set_atomic(rb->guard_bmap, first, count);
+    } else {
+        bitmap_test_and_clear_atomic(rb->guard_bmap, first, count);
+    }
+}
+
+bool ram_block_guard_get(RAMBlock *rb, ram_addr_t offset)
+{
+    return rb->guard_bmap &&
+           test_bit(offset >> TARGET_PAGE_BITS, rb->guard_bmap);
+}
+
+/*
+ * How many of LEN bytes at ADDR of MR lie in pages that are all guarded, or
+ * all not, as the first one is.
+ */
+hwaddr memory_region_guard_run(const MemoryRegion *mr, hwaddr addr, hwaddr len,
+                               bool *guarded)
+{
+    RAMBlock *rb = mr->ram_block;
+    hwaddr page, run;
+
+    if (!rb || !rb->guard_bmap || !len) {
+        *guarded = false;
+        return len;
+    }
+    page = addr >> TARGET_PAGE_BITS;
+    *guarded = test_bit(page, rb->guard_bmap);
+    run = TARGET_PAGE_SIZE - (addr & ~TARGET_PAGE_MASK);
+    while (run < len && test_bit(++page, rb->guard_bmap) == *guarded) {
+        run += TARGET_PAGE_SIZE;
+    }
+    return MIN(run, len);
+}
+
 static void invalidate_and_set_dirty(MemoryRegion *mr, hwaddr addr,
                                      hwaddr length)
 {
@@ -3196,6 +3251,11 @@ static void invalidate_and_set_dirty(MemoryRegion *mr, hwaddr addr,
         dirty_log_mask &= ~(1 << DIRTY_MEMORY_CODE);
     }
     physical_memory_set_dirty_range(addr, length, dirty_log_mask);
+}
+
+void ram_block_written(RAMBlock *rb, ram_addr_t offset, size_t length)
+{
+    invalidate_and_set_dirty(rb->mr, offset, length);
 }
 
 void memory_region_flush_rom_device(MemoryRegion *mr, hwaddr addr, hwaddr size)
@@ -3362,6 +3422,9 @@ static MemTxResult flatview_write_continue_step(MemTxAttrs attrs,
         }
 
         return result;
+    } else if (memory_region_guarded(mr, mr_addr, *l, attrs, l)) {
+        mr->ram_block->guard_ops->write(mr->ram_block, mr_addr, buf, *l);
+        return MEMTX_OK;
     } else {
         /* RAM case */
         uint8_t *ram_ptr = qemu_ram_ptr_length(mr->ram_block, mr_addr, l,
@@ -3455,6 +3518,9 @@ static MemTxResult flatview_read_continue_step(MemTxAttrs attrs, uint8_t *buf,
             bql_unlock();
         }
         return result;
+    } else if (memory_region_guarded(mr, mr_addr, *l, attrs, l)) {
+        mr->ram_block->guard_ops->read(mr->ram_block, mr_addr, buf, *l);
+        return MEMTX_OK;
     } else {
         /* RAM case */
         uint8_t *ram_ptr = qemu_ram_ptr_length(mr->ram_block, mr_addr, l,
@@ -3597,6 +3663,8 @@ MemTxResult address_space_write_rom(AddressSpace *as, hwaddr addr,
 
         if (!memory_region_supports_direct_access(mr)) {
             l = memory_access_size(mr, l, addr1);
+        } else if (memory_region_guarded(mr, addr1, l, attrs, &l)) {
+            mr->ram_block->guard_ops->write(mr->ram_block, addr1, buf, l);
         } else {
             /* ROM/RAM case */
             void *ram_ptr = qemu_map_ram_ptr(mr->ram_block, addr1);
@@ -3821,7 +3889,8 @@ void *address_space_map(AddressSpace *as,
     fv = address_space_to_flatview(as);
     mr = flatview_translate_access(fv, addr, &xlat, &l, is_write, attrs);
 
-    if (!memory_access_is_direct(mr, is_write, attrs)) {
+    if (!memory_access_is_direct(mr, is_write, attrs) ||
+        memory_region_guarded(mr, xlat, l, attrs, &l)) {
         size_t used = qatomic_read(&as->bounce_buffer_size);
         for (;;) {
             hwaddr alloc = MIN(as->max_bounce_buffer_size - used, l);
@@ -3859,6 +3928,7 @@ void *address_space_map(AddressSpace *as,
     memory_region_ref(mr);
     *plen = flatview_extend_translation(fv, addr, len, mr, xlat,
                                         l, is_write, attrs);
+    memory_region_guarded(mr, xlat, *plen, attrs, plen);
     fuzz_dma_read_cb(addr, *plen, mr);
     return qemu_ram_ptr_length(mr->ram_block, xlat, plen, true, is_write);
 }
@@ -3963,11 +4033,19 @@ int64_t address_space_cache_init(MemoryRegionCache *cache,
          * doing this if we found actual RAM, which behaves the same
          * regardless of attributes; so UNSPECIFIED is fine.
          */
+        hwaddr run;
+
         l = flatview_extend_translation(cache->fv, addr, len, mr,
                                         cache->xlat, l, is_write,
                                         MEMTXATTRS_UNSPECIFIED);
-        cache->ptr = qemu_ram_ptr_length(mr->ram_block, cache->xlat, &l, true,
-                                         is_write);
+        if (memory_region_guarded(mr, cache->xlat, l, MEMTXATTRS_UNSPECIFIED,
+                                  &run) || run < l) {
+            /* The accesses find for themselves what is guarded. */
+            cache->ptr = NULL;
+        } else {
+            cache->ptr = qemu_ram_ptr_length(mr->ram_block, cache->xlat, &l,
+                                             true, is_write);
+        }
     } else {
         cache->ptr = NULL;
     }

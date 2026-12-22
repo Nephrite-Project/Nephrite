@@ -22,6 +22,19 @@
 #define TYPE_RAM_BLOCK_ATTRIBUTES "ram-block-attributes"
 OBJECT_DECLARE_SIMPLE_TYPE(RamBlockAttributes, RAM_BLOCK_ATTRIBUTES)
 
+/*
+ * What the pages that a confidential guest keeps to itself read as, and what
+ * becomes of writes to them, for everything but the guest's own accesses
+ * (MemTxAttrs.confidential): devices, the monitor, and the hypervisor's part
+ * of Nephrite. The range lies within one RAM block, and every page of it is
+ * guarded.
+ */
+typedef struct RAMGuardOps {
+    void (*read)(RAMBlock *rb, ram_addr_t offset, void *buf, size_t len);
+    void (*write)(RAMBlock *rb, ram_addr_t offset, const void *buf,
+                  size_t len);
+} RAMGuardOps;
+
 struct RAMBlock {
     struct rcu_head rcu;
     struct MemoryRegion *mr;
@@ -47,6 +60,13 @@ struct RAMBlock {
      */
     int guest_memfd_private;
     RamBlockAttributes *attributes;
+    /*
+     * Guarded pages, one bit for each target page, or NULL, and what
+     * accesses other than the guest's own meet there.
+     */
+    unsigned long *guard_bmap;
+    const RAMGuardOps *guard_ops;
+    void *guard_opaque;
     size_t page_size;
     /* dirty bitmap used during migration */
     unsigned long *bmap;
@@ -118,6 +138,30 @@ int ram_block_discard_shared_range(RAMBlock *rb, uint64_t offset,
                                    size_t length);
 int ram_block_discard_guest_memfd_range(RAMBlock *rb, uint64_t offset,
                                         size_t length);
+
+/*
+ * ram_block_guard_init: lets pages of a RAM block be guarded
+ *
+ * None is at first. Under the BQL, before the block's memory is in use by
+ * other threads.
+ */
+void ram_block_guard_init(RAMBlock *rb, const RAMGuardOps *ops);
+
+/*
+ * ram_block_guard_set: guards the target pages in a range, or no longer
+ *
+ * The caller changes the pages' contents with it, and has nothing else
+ * reach them meanwhile.
+ */
+void ram_block_guard_set(RAMBlock *rb, ram_addr_t offset, size_t length,
+                         bool guarded);
+bool ram_block_guard_get(RAMBlock *rb, ram_addr_t offset);
+
+/*
+ * ram_block_written: what a write to a RAM block's memory other than a vCPU's
+ * brings: its translated code goes, and it is dirty
+ */
+void ram_block_written(RAMBlock *rb, ram_addr_t offset, size_t length);
 
 RamBlockAttributes *ram_block_attributes_create(RAMBlock *ram_block);
 void ram_block_attributes_destroy(RamBlockAttributes *attr);
