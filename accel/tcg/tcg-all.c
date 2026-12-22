@@ -39,6 +39,8 @@
 #include "qemu/target-info.h"
 #ifndef CONFIG_USER_ONLY
 #include "hw/core/boards.h"
+#include "migration/blocker.h"
+#include "system/confidential-guest-support.h"
 #include "exec/tb-flush.h"
 #include "system/runstate.h"
 #endif
@@ -102,6 +104,32 @@ static void tcg_vm_change_state(void *opaque, bool running, RunState state)
 }
 #endif
 
+#ifndef CONFIG_USER_ONLY
+static Error *cgs_blocker;
+
+/* A new guest takes the place of a confidential one, before the reset. */
+static int tcg_rebuild_guest(MachineState *ms)
+{
+    Error *local_err = NULL;
+    CPUState *cs;
+    int ret;
+
+    if (!ms->cgs) {
+        return 0;
+    }
+    /* What the new guest is launched with is not to come from the last one. */
+    CPU_FOREACH(cs) {
+        cpu_reset(cs);
+    }
+    ms->cgs->tcg_state_protected = false;
+    ret = confidential_guest_tcg_init(ms->cgs, &local_err);
+    if (ret < 0) {
+        error_report_err(local_err);
+    }
+    return ret;
+}
+#endif
+
 static int tcg_init_machine(AccelState *as, MachineState *ms)
 {
     TCGState *s = TCG_STATE(as);
@@ -149,6 +177,22 @@ static int tcg_init_machine(AccelState *as, MachineState *ms)
 #endif
 
     tcg_allowed = true;
+
+#ifndef CONFIG_USER_ONLY
+    if (ms->cgs) {
+        Error *local_err = NULL;
+        int ret = confidential_guest_tcg_init(ms->cgs, &local_err);
+
+        if (ret < 0) {
+            error_report_err(local_err);
+            return ret;
+        }
+        /* Nothing saves which of its memory and state are whose. */
+        error_setg(&cgs_blocker, "Confidential guests that TCG runs can "
+                   "neither be migrated nor saved");
+        migrate_add_blocker(&cgs_blocker, &error_fatal);
+    }
+#endif
 
     as->gdbstub.sstep_flags = SSTEP_ENABLE;
     if (replay_mode == REPLAY_MODE_NONE) {
@@ -262,6 +306,9 @@ static void tcg_accel_class_init(ObjectClass *oc, const void *data)
     AccelClass *ac = ACCEL_CLASS(oc);
     ac->name = "tcg";
     ac->init_machine = tcg_init_machine;
+#ifndef CONFIG_USER_ONLY
+    ac->rebuild_guest = tcg_rebuild_guest;
+#endif
     ac->cpu_common_realize = tcg_exec_realizefn;
     ac->cpu_common_unrealize = tcg_exec_unrealizefn;
     ac->get_stats = tcg_get_stats;

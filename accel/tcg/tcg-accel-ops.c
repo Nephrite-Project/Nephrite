@@ -42,7 +42,9 @@
 #include "exec/watchpoint.h"
 #include "gdbstub/enums.h"
 
+#include "hw/core/boards.h"
 #include "hw/core/cpu.h"
+#include "system/confidential-guest-support.h"
 
 #include "tcg-accel-ops.h"
 #include "tcg-accel-ops-mttcg.h"
@@ -197,6 +199,12 @@ static void tcg_remove_all_gdbstub_breakpoints(CPUState *cpu)
     cpu_watchpoint_remove_all(cpu, BP_GDB);
 }
 
+static bool tcg_cpus_are_resettable(void)
+{
+    return !current_machine || !current_machine->cgs ||
+           !current_machine->cgs->tcg_state_protected;
+}
+
 static void tcg_accel_ops_init(AccelClass *ac)
 {
     AccelOpsClass *ops = ac->ops;
@@ -223,6 +231,7 @@ static void tcg_accel_ops_init(AccelClass *ac)
     ops->remove_gdbstub_breakpoint = tcg_remove_gdbstub_breakpoint;
     ops->remove_all_gdbstub_breakpoints = tcg_remove_all_gdbstub_breakpoints;
     ops->update_guest_debug = tcg_update_cflags;
+    ops->cpus_are_resettable = tcg_cpus_are_resettable;
 }
 
 static void tcg_accel_ops_class_init(ObjectClass *oc, const void *data)

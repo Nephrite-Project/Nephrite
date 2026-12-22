@@ -70,6 +70,13 @@ struct ConfidentialGuestSupport {
     bool require_guest_memfd;
 
     /*
+     * TCG: the registers of the guest's vCPUs are out of the machine's reach,
+     * so that a reset has to launch the guest anew, as KVM's
+     * guest_state_protected says.
+     */
+    bool tcg_state_protected;
+
+    /*
      * ready: flag set by CGS initialization code once it's ready to
      *        start executing instructions in a potentially-secure
      *        guest
@@ -99,6 +106,17 @@ typedef struct ConfidentialGuestSupportClass {
 
     int (*kvm_init)(ConfidentialGuestSupport *cgs, Error **errp);
     int (*kvm_reset)(ConfidentialGuestSupport *cgs, Error **errp);
+    /*
+     * As kvm_init, where TCG runs the guest: it emulates the processor, the
+     * firmware, and the hypervisor that the guest expects. NULL where it
+     * cannot.
+     */
+    int (*tcg_init)(ConfidentialGuestSupport *cgs, Error **errp);
+    /*
+     * A RAM block that KVM would take a guest_memfd for (require_guest_memfd)
+     * is there, where TCG runs the guest and keeps its private memory.
+     */
+    void (*tcg_add_private_ram)(ConfidentialGuestSupport *cgs, RAMBlock *rb);
 
     /*
      * Check to see if this confidential guest supports a particular
@@ -180,6 +198,34 @@ static inline int confidential_guest_kvm_init(ConfidentialGuestSupport *cgs,
     }
 
     return 0;
+}
+
+static inline int confidential_guest_tcg_init(ConfidentialGuestSupport *cgs,
+                                              Error **errp)
+{
+    ConfidentialGuestSupportClass *klass;
+
+    klass = CONFIDENTIAL_GUEST_SUPPORT_GET_CLASS(cgs);
+    if (klass->tcg_init) {
+        return klass->tcg_init(cgs, errp);
+    }
+
+    return 0;
+}
+
+/* Returns whether the guest's class keeps the block's private memory. */
+static inline bool
+confidential_guest_tcg_add_private_ram(ConfidentialGuestSupport *cgs,
+                                       RAMBlock *rb)
+{
+    ConfidentialGuestSupportClass *klass;
+
+    klass = CONFIDENTIAL_GUEST_SUPPORT_GET_CLASS(cgs);
+    if (!klass->tcg_add_private_ram) {
+        return false;
+    }
+    klass->tcg_add_private_ram(cgs, rb);
+    return true;
 }
 
 static inline bool
