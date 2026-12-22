@@ -43,6 +43,7 @@
 #include "system/bhyve.h"
 #include "system/kvm.h"
 #include "system/tcg.h"
+#include "system/confidential-guest-support.h"
 #include "system/qtest.h"
 #include "system/physmem.h"
 #include "system/ramblock.h"
@@ -2229,7 +2230,10 @@ static void ram_block_add(RAMBlock *new_block, Error **errp)
         }
     }
 
-    if (new_block->flags & RAM_GUEST_MEMFD_PRIVATE) {
+    if ((new_block->flags & RAM_GUEST_MEMFD_PRIVATE) &&
+        !(tcg_enabled() &&
+          confidential_guest_tcg_add_private_ram(current_machine->cgs,
+                                                 new_block))) {
         int ret;
 
         if (!kvm_enabled()) {
