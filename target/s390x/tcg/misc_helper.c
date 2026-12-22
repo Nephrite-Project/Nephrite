@@ -46,6 +46,7 @@
 #include "hw/s390x/s390-pci-inst.h"
 #include "hw/core/boards.h"
 #include "hw/s390x/tod.h"
+#include "target/s390x/kvm/pv.h"
 #include CONFIG_DEVICES
 #endif
 
@@ -139,7 +140,7 @@ void HELPER(diag)(CPUS390XState *env, uint32_t r1, uint32_t r3, uint32_t num)
         bql_lock();
         if (handle_diag_308(env, r1, r3, GETPC())) {
             /* As reset is triggered by the CPU, make sure to exit the loop */
-            cpu_loop_exit(CPU(env_archcpu(env)));
+            cpu_loop_exit_restore(env_cpu(env), GETPC());
         }
         bql_unlock();
         r = 0;
@@ -699,21 +700,30 @@ static unsigned int used_stfl_bytes;
 
 static void prepare_stfl(void)
 {
-    static bool initialized;
+    static int prepared = -1;
+#ifdef CONFIG_USER_ONLY
+    const int pv = false;
+#else
+    const int pv = s390_is_pv();
+#endif
     int i;
 
-    /* racy, but we don't care, the same values are always written */
-    if (initialized) {
+    /*
+     * racy, but we don't care, the same values are always written: a guest
+     * becomes a protected one, or stops being one, in a reset
+     */
+    if (prepared == pv) {
         return;
     }
 
+    memset(stfl_bytes, 0, sizeof(stfl_bytes));
     s390_get_feat_block(S390_FEAT_TYPE_STFL, stfl_bytes);
     for (i = 0; i < sizeof(stfl_bytes); i++) {
         if (stfl_bytes[i]) {
             used_stfl_bytes = i + 1;
         }
     }
-    initialized = true;
+    prepared = pv;
 }
 
 #ifndef CONFIG_USER_ONLY

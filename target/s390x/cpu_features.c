@@ -16,6 +16,10 @@
 #include "cpu_features.h"
 #ifndef CONFIG_USER_ONLY
 #include "target/s390x/kvm/pv.h"
+#include "system/tcg.h"
+#ifdef CONFIG_TCG
+#include "tcg/uv.h"
+#endif
 #endif
 
 #define DEF_FEAT(_FEAT, _NAME, _TYPE, _BIT, _DESC) \
@@ -127,6 +131,22 @@ void s390_fill_feat_block(const S390FeatBitmap features, S390FeatType type,
      * validated at the start of the VM.
      */
     switch (type) {
+    case S390_FEAT_TYPE_STFL:
+        /* KVM's guests have this from the Ultravisor itself. */
+        if (tcg_enabled()) {
+            set_be_bit(158, data); /* Ultravisor-call facility */
+            clear_be_bit(s390_feat_def(S390_FEAT_UNPACK)->bit, data);
+        }
+        break;
+#ifdef CONFIG_TCG
+    case S390_FEAT_TYPE_PCKMO:
+        if (tcg_enabled() && !s390_uv_pckmo_aes()) {
+            clear_be_bit(s390_feat_def(S390_FEAT_PCKMO_AES_128)->bit, data);
+            clear_be_bit(s390_feat_def(S390_FEAT_PCKMO_AES_192)->bit, data);
+            clear_be_bit(s390_feat_def(S390_FEAT_PCKMO_AES_256)->bit, data);
+        }
+        break;
+#endif
     case S390_FEAT_TYPE_SCLP_CPU:
         clear_be_bit(s390_feat_def(S390_FEAT_SIE_F2)->bit, data);
         clear_be_bit(s390_feat_def(S390_FEAT_SIE_SKEY)->bit, data);

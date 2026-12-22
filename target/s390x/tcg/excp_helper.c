@@ -34,6 +34,7 @@
 #include "hw/s390x/ioinst.h"
 #include "hw/s390x/s390_flic.h"
 #include "hw/core/boards.h"
+#include "uv.h"
 #endif
 #include "qemu/plugin.h"
 
@@ -57,7 +58,7 @@ G_NORETURN void tcg_s390_data_exception(CPUS390XState *env, uint32_t dxc,
     /* Store the DXC into the lowcore */
     address_space_stl_be(env_cpu(env)->as,
                          env->psa + offsetof(LowCore, data_exc_code), dxc,
-                         MEMTXATTRS_UNSPECIFIED, NULL);
+                         s390_cpu_memattrs(), NULL);
 #endif
 
     /* Store the DXC into the FPC if AFP is enabled */
@@ -75,7 +76,7 @@ G_NORETURN void tcg_s390_vector_exception(CPUS390XState *env, uint32_t vxc,
     /* Always store the VXC into the lowcore, without AFP it is undefined */
     address_space_stl_be(env_cpu(env)->as,
                          env->psa + offsetof(LowCore, data_exc_code), vxc,
-                         MEMTXATTRS_UNSPECIFIED, NULL);
+                         s390_cpu_memattrs(), NULL);
 #endif
 
     /* Always store the VXC into the FPC, without AFP it is undefined */
@@ -184,8 +185,12 @@ bool s390_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
         qemu_log_mask(CPU_LOG_MMU,
                       "%s: set tlb %" PRIx64 " -> %" PRIx64 " (%x)\n",
                       __func__, (uint64_t)vaddr, (uint64_t)raddr, prot);
-        tlb_set_page(cs, address & TARGET_PAGE_MASK, raddr, prot,
-                     mmu_idx, TARGET_PAGE_SIZE);
+        if (s390_is_pv()) {
+            s390_uv_access(env, raddr, retaddr);
+        }
+        tlb_set_page_with_attrs(cs, address & TARGET_PAGE_MASK, raddr,
+                                s390_cpu_memattrs(), prot, mmu_idx,
+                                TARGET_PAGE_SIZE);
         return true;
     }
     if (probe) {
@@ -423,7 +428,7 @@ QEMU_BUILD_BUG_ON(sizeof(MchkExtSaveArea) != 1024);
 
 static int mchk_store_vregs(CPUS390XState *env, uint64_t mcesao)
 {
-    const MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
+    const MemTxAttrs attrs = s390_cpu_memattrs();
     AddressSpace *as = env_cpu(env)->as;
     hwaddr len = sizeof(MchkExtSaveArea);
     MchkExtSaveArea *sa;
@@ -624,7 +629,7 @@ void monitor_event(CPUS390XState *env,
                    uint64_t monitor_code,
                    uint8_t monitor_class, uintptr_t ra)
 {
-    const MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
+    const MemTxAttrs attrs = s390_cpu_memattrs();
     AddressSpace *as = env_cpu(env)->as;
 
     /* Store the Monitor Code and the Monitor Class Number into the lowcore */

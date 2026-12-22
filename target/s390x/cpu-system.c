@@ -39,6 +39,9 @@
 #include "system/system.h"
 #include "system/tcg.h"
 #include "hw/core/sysemu-cpu-ops.h"
+#ifdef CONFIG_TCG
+#include "tcg/uv.h"
+#endif
 
 static bool s390_cpu_has_work(CPUState *cs)
 {
@@ -85,6 +88,11 @@ static void s390_cpu_load_normal(CPUState *s)
          * effectively a NOP.
          */
         s390_cpu_set_state(S390_CPU_STATE_LOAD, cpu);
+#ifdef CONFIG_TCG
+        if (tcg_enabled()) {
+            s390_uv_load_psw(&cpu->env);
+        }
+#endif
     }
     s390_cpu_set_state(S390_CPU_STATE_OPERATING, cpu);
 }
@@ -185,7 +193,7 @@ void s390_cpu_finalize(Object *obj)
 
 static const struct SysemuCPUOps s390_sysemu_ops = {
     .has_work = s390_cpu_has_work,
-    .get_phys_addr_debug = s390_cpu_get_phys_addr_debug,
+    .translate_for_debug = s390_cpu_translate_for_debug,
     .get_crash_info = s390_cpu_get_crash_info,
     .write_elf64_note = s390_cpu_write_elf64_note,
     .get_dump_info = s390_get_dump_info,

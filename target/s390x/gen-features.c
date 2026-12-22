@@ -958,6 +958,7 @@ static uint16_t qemu_MAX[] = {
     S390_FEAT_PCKMO_AES_128,
     S390_FEAT_PCKMO_AES_192,
     S390_FEAT_PCKMO_AES_256,
+    S390_FEAT_UNPACK,
 };
 
 /****** END FEATURE DEFS ******/

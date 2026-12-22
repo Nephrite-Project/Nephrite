@@ -3853,6 +3853,13 @@ static DisasJumpType op_servc(DisasContext *s, DisasOps *o)
     return DISAS_NEXT;
 }
 
+static DisasJumpType op_uvc(DisasContext *s, DisasOps *o)
+{
+    gen_helper_uvc(cc_op, tcg_env, o->in1, o->in2);
+    set_cc_static(s);
+    return DISAS_NEXT;
+}
+
 static DisasJumpType op_sigp(DisasContext *s, DisasOps *o)
 {
     TCGv_i32 r1 = tcg_constant_i32(get_field(s, r1));

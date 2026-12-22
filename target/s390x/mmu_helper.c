@@ -49,7 +49,7 @@ static void trigger_access_exception(CPUS390XState *env, uint32_t type,
         if (type != PGM_ADDRESSING) {
             address_space_stq_be(cs->as,
                                  env->psa + offsetof(LowCore, trans_exc_code),
-                                 tec, MEMTXATTRS_UNSPECIFIED, NULL);
+                                 tec, s390_cpu_memattrs(), NULL);
         }
         trigger_pgm_exception(env, type);
     }
@@ -121,7 +121,7 @@ static inline bool read_table_entry(CPUS390XState *env, hwaddr gaddr,
      *
      * We treat them as absolute addresses and don't wrap them.
      */
-    *entry = address_space_ldq_be(cs->as, gaddr, MEMTXATTRS_UNSPECIFIED, &ret);
+    *entry = address_space_ldq_be(cs->as, gaddr, s390_cpu_memattrs(), &ret);
 
     return ret == MEMTX_OK;
 }
@@ -525,7 +525,7 @@ int s390_cpu_pv_mem_rw(S390CPU *cpu, unsigned int offset, void *hostbuf,
 int s390_cpu_virt_mem_rw(S390CPU *cpu, vaddr laddr, uint8_t ar, void *hostbuf,
                          int len, bool is_write)
 {
-    const MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
+    const MemTxAttrs attrs = s390_cpu_memattrs();
     int currlen, nr_pages, i;
     hwaddr *pages;
     uint64_t tec;

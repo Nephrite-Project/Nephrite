@@ -377,6 +377,16 @@ New Arm features (TCG)
   attestation tokens.
 
 
+New s390x features (TCG)
+========================
+
+* Protected Virtualization on the ``s390-ccw-virtio`` machine, by the ``unpack``
+  facility of the CPU model ``max``, on any host, without any protection
+  (``docs/system/s390x/protvirt.rst``): encrypted images, the Ultravisor's calls
+  for guests, attestation, and secrets. ``scripts/s390x-emulated-hkd.py`` writes
+  the host key document that images are encrypted for.
+
+
 FreeBSD vmm accelerator
 =======================
 
