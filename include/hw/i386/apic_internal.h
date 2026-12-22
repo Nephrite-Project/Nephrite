@@ -206,6 +206,8 @@ struct APICCommonState {
 
     uint32_t divide_conf;
     int count_shift;
+    /* Nanoseconds in a cycle of the timer's clock, 1 but for TDs. */
+    int cycle_ns;
     uint32_t initial_count;
     int64_t initial_count_load_time;
     bool timer_stopped; /* the count reached 0 and no mode change restarts it */

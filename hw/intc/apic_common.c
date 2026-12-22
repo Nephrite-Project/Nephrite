@@ -141,7 +141,8 @@ bool apic_next_timer(APICCommonState *s, int64_t current_time)
         return false;
     }
 
-    d = (current_time - s->initial_count_load_time) >> s->count_shift;
+    d = ((current_time - s->initial_count_load_time) >> s->count_shift) /
+        s->cycle_ns;
 
     if (s->lvt[APIC_LVT_TIMER] & APIC_LVT_TIMER_PERIODIC) {
         if (!s->initial_count) {
@@ -155,7 +156,8 @@ bool apic_next_timer(APICCommonState *s, int64_t current_time)
         }
         d = (uint64_t)s->initial_count + 1;
     }
-    s->next_time = s->initial_count_load_time + (d << s->count_shift);
+    s->next_time = s->initial_count_load_time +
+                   (d << s->count_shift) * s->cycle_ns;
     s->timer_expiry = s->next_time;
     return true;
 }
@@ -168,8 +170,8 @@ uint32_t apic_get_current_count(APICCommonState *s)
     if (s->timer_stopped) {
         return 0;
     }
-    d = (qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - s->initial_count_load_time) >>
-        s->count_shift;
+    d = ((qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) -
+          s->initial_count_load_time) >> s->count_shift) / s->cycle_ns;
     if (s->lvt[APIC_LVT_TIMER] & APIC_LVT_TIMER_PERIODIC) {
         /* periodic */
         val = s->initial_count - (d % ((uint64_t)s->initial_count + 1));
@@ -525,6 +527,7 @@ static void apic_common_initfn(Object *obj)
     APICCommonState *s = APIC_COMMON(obj);
 
     s->id = s->initial_apic_id = -1;
+    s->cycle_ns = 1;
     object_property_add(obj, "id", "uint32", &uint32_type_info,
                         apic_common_get_id,
                         apic_common_set_id, NULL, NULL);
