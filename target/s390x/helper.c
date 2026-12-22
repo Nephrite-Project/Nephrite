@@ -39,7 +39,8 @@ void s390x_cpu_timer(void *opaque)
     cpu_inject_cpu_timer((S390CPU *) opaque);
 }
 
-hwaddr s390_cpu_get_phys_addr_debug(CPUState *cs, vaddr addr)
+bool s390_cpu_translate_for_debug(CPUState *cs, vaddr addr,
+                                  TranslateForDebugResult *result)
 {
     S390CPU *cpu = S390_CPU(cs);
     CPUS390XState *env = &cpu->env;
@@ -64,10 +65,13 @@ hwaddr s390_cpu_get_phys_addr_debug(CPUState *cs, vaddr addr)
      * of MMU_INST_FETCH.
      */
     if (mmu_translate(env, page, MMU_DATA_LOAD, asc, &raddr, &prot, &tec)) {
-        return -1;
+        return false;
     }
-    raddr += (addr & ~TARGET_PAGE_MASK);
-    return raddr;
+    result->physaddr = raddr + (addr & ~TARGET_PAGE_MASK);
+    result->attrs = s390_cpu_memattrs();
+    result->attrs.debug = 1;
+    result->lg_page_size = TARGET_PAGE_BITS;
+    return true;
 }
 
 static inline bool is_special_wait_psw(uint64_t psw_addr)
@@ -97,7 +101,7 @@ LowCore *cpu_map_lowcore(CPUS390XState *env)
     LowCore *lowcore;
     hwaddr len = sizeof(LowCore);
     CPUState *cs = env_cpu(env);
-    const MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
+    const MemTxAttrs attrs = s390_cpu_memattrs();
 
     lowcore = address_space_map(cs->as, env->psa, &len, true, attrs);
 

@@ -962,12 +962,12 @@ inject_exc:
     if (exc != PGM_ADDRESSING) {
         address_space_stq_be(env_cpu(env)->as,
                              env->psa + offsetof(LowCore, trans_exc_code),
-                             env->tlb_fill_tec, MEMTXATTRS_UNSPECIFIED, NULL);
+                             env->tlb_fill_tec, s390_cpu_memattrs(), NULL);
     }
     if (exc == PGM_PAGE_TRANS) {
         address_space_stb(env_cpu(env)->as,
                           env->psa + offsetof(LowCore, op_access_id),
-                          r1 << 4 | r2, MEMTXATTRS_UNSPECIFIED, NULL);
+                          r1 << 4 | r2, s390_cpu_memattrs(), NULL);
     }
 #endif
     tcg_s390_program_interrupt(env, exc, ra);

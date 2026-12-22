@@ -24,6 +24,12 @@ struct S390PVResponse {
 #define UV_RC_SSC_INVAL_HOSTKEY    0x0108
 
 bool s390_is_pv(void);
+/*
+ * Whether the operands of the guest's instructions are in the Secure
+ * Instruction Data Area, for s390_cpu_pv_mem_rw(), and the Ultravisor has
+ * checked their addresses. TCG emulates both sides of that at once.
+ */
+bool s390_pv_sida(void);
 int s390_pv_query_info(void);
 int s390_pv_vm_enable(void);
 void s390_pv_vm_disable(void);
@@ -35,6 +41,7 @@ int s390_pv_unpack(uint64_t addr, uint64_t size, uint64_t tweak,
 void s390_pv_prep_reset(void);
 int s390_pv_verify(struct S390PVResponse *pv_resp);
 void s390_pv_unshare(void);
+void s390_pv_set_start_reg(int r1);
 void s390_pv_inject_reset_error(CPUState *cs,
                                 struct S390PVResponse pv_resp);
 

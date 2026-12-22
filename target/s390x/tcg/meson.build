@@ -19,4 +19,5 @@ s390x_common_ss.add(when: 'CONFIG_TCG', if_true: files(
 ))
 s390x_common_system_ss.add(when: 'CONFIG_TCG', if_true: files(
   'debug.c',
+  'uv.c',
 ))

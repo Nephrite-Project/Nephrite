@@ -972,8 +972,11 @@ void kvm_arch_update_guest_debug(CPUState *cpu, struct kvm_guest_debug *dbg)
         dbg->arch.hw_bp = hw_breakpoints;
 
         for (i = 0; i < nb_hw_breakpoints; ++i) {
-            hw_breakpoints[i].phys_addr = s390_cpu_get_phys_addr_debug(cpu,
-                                                       hw_breakpoints[i].addr);
+            TranslateForDebugResult result;
+
+            hw_breakpoints[i].phys_addr =
+                s390_cpu_translate_for_debug(cpu, hw_breakpoints[i].addr,
+                                             &result) ? result.physaddr : -1;
         }
         dbg->control |= KVM_GUESTDBG_ENABLE | KVM_GUESTDBG_USE_HW_BP;
     } else {

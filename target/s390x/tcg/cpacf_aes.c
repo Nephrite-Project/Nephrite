@@ -494,6 +494,12 @@ static void decrypt_protkey(uint8_t *key, int keysize)
     }
 }
 
+void cpacf_aes_protect_key(uint8_t *key, int keysize)
+{
+    encrypt_clrkey(key, keysize);
+    memcpy(key + keysize, protkey_wkvp, sizeof(protkey_wkvp));
+}
+
 int cpacf_aes_pckmo(CPUS390XState *env, const int mmu_idx, uintptr_t ra,
                     uint64_t param_addr, uint8_t fc)
 {

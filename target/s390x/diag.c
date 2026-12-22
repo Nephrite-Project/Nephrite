@@ -69,7 +69,7 @@ static int diag308_parm_check(CPUS390XState *env, uint64_t r1, uint64_t addr,
                               uintptr_t ra, bool write)
 {
     /* Handled by the Ultravisor */
-    if (s390_is_pv()) {
+    if (s390_pv_sida()) {
         return 0;
     }
     if ((r1 & 1) || (addr & ~TARGET_PAGE_MASK)) {
@@ -86,22 +86,22 @@ static int diag308_parm_check(CPUS390XState *env, uint64_t r1, uint64_t addr,
 static void s390_ipl_read(CPUS390XState *env, uint64_t addr,
                           void *data, size_t size)
 {
-    if (s390_is_pv()) {
+    if (s390_pv_sida()) {
         s390_cpu_pv_mem_read(env_archcpu(env), 0, data, size);
     } else {
         address_space_read(cpu_get_address_space(env_cpu(env), 0), addr,
-                           MEMTXATTRS_UNSPECIFIED, data, size);
+                           s390_cpu_memattrs(), data, size);
     }
 }
 
 static void s390_ipl_write(CPUS390XState *env, uint64_t addr,
                            void *data, size_t size)
 {
-    if (s390_is_pv()) {
+    if (s390_pv_sida()) {
         s390_cpu_pv_mem_write(env_archcpu(env), 0, data, size);
     } else {
         address_space_write(cpu_get_address_space(env_cpu(env), 0), addr,
-                            MEMTXATTRS_UNSPECIFIED, data, size);
+                            s390_cpu_memattrs(), data, size);
     }
 }
 
@@ -123,7 +123,9 @@ bool handle_diag_308(CPUS390XState *env, uint64_t r1, uint64_t r3, uintptr_t ra)
         return false;
     }
 
-    if (subcode >= DIAG308_PV_SET && !s390_has_feat(S390_FEAT_UNPACK)) {
+    /* A protected guest gets back to them by way of an unprotected one. */
+    if (subcode >= DIAG308_PV_SET &&
+        (!s390_has_feat(S390_FEAT_UNPACK) || s390_is_pv())) {
         s390_program_interrupt(env, PGM_SPECIFICATION, ra);
         return false;
     }
@@ -202,6 +204,7 @@ out:
             return false;
         }
 
+        s390_pv_set_start_reg(r1);
         s390_ipl_reset_request(cs, S390_RESET_PV);
         return true;
     default:
