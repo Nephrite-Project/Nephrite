@@ -2,6 +2,7 @@
 
 test_x86_64_timeouts = {
   'acpi_bits' : 420,
+  'confidential_tcg': 480,
   'intel_iommu': 300,
   'kvm_xen' : 180,
   'netdev_ethtool' : 180,
@@ -36,6 +37,7 @@ endif
 tests_x86_64_system_thorough = [
   'acpi_bits',
   'ccid_emulated',
+  'confidential_tcg',
   'hotplug_blk',
   'hotplug_scsi',
   'hotplug_cpu',
