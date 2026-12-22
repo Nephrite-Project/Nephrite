@@ -1441,7 +1441,7 @@ static int apic_register_write(APICCommonState *s, int index, uint64_t val)
                     if (count) {
                         s->initial_count_load_time = now -
                             ((int64_t)(s->initial_count - count) <<
-                             s->count_shift);
+                             s->count_shift) * s->cycle_ns;
                     } else {
                         s->timer_stopped = true;
                     }
