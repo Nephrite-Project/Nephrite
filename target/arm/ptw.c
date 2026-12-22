@@ -19,6 +19,9 @@
 #endif
 #include "cpu.h"
 #include "internals.h"
+#ifdef CONFIG_TCG
+#include "target/arm/tcg/realm.h"
+#endif
 #include "cpu-features.h"
 
 typedef struct S1Translate {
@@ -86,6 +89,8 @@ typedef struct S1Translate {
     bool out_rw;
     bool out_be;
     ARMSecuritySpace out_space;
+    /* The table is in memory that a confidential guest has for itself. */
+    bool out_confidential;
     hwaddr out_virt;
     hwaddr out_phys;
     void *out_host;
@@ -754,6 +759,7 @@ static bool S1_ptw_translate(CPUARMState *env, S1Translate *ptw,
         ptw->out_host = NULL;
         ptw->out_rw = false;
         ptw->out_space = s2.f.attrs.space;
+        ptw->out_confidential = s2.f.attrs.confidential;
     } else {
 #ifdef CONFIG_TCG
         CPUTLBEntryFull *full;
@@ -772,6 +778,7 @@ static bool S1_ptw_translate(CPUARMState *env, S1Translate *ptw,
         ptw->out_rw = full->prot & PAGE_WRITE;
         pte_attrs = full->extra.arm.pte_attrs;
         ptw->out_space = full->attrs.space;
+        ptw->out_confidential = full->attrs.confidential;
 #else
         g_assert_not_reached();
 #endif
@@ -801,6 +808,9 @@ static bool S1_ptw_translate(CPUARMState *env, S1Translate *ptw,
     assert(fi->type != ARMFault_None);
     if (fi->type == ARMFault_GPCFOnOutput) {
         fi->type = ARMFault_GPCFOnWalk;
+    } else if (fi->type == ARMFault_SyncExternal) {
+        /* A Realm's paging structure where it has no memory. */
+        fi->type = ARMFault_SyncExternalOnWalk;
     }
     fi->s2addr = addr;
     fi->stage2 = regime_is_stage2(s2_mmu_idx);
@@ -830,6 +840,7 @@ static uint32_t arm_ldl_ptw(CPUARMState *env, S1Translate *ptw,
         MemTxAttrs attrs = {
             .space = ptw->out_space,
             .secure = arm_space_is_secure(ptw->out_space),
+            .confidential = ptw->out_confidential,
         };
         AddressSpace *as = arm_addressspace(cs, attrs);
         MemTxResult result = MEMTX_OK;
@@ -868,6 +879,7 @@ static uint64_t arm_ldq_ptw(CPUARMState *env, S1Translate *ptw,
         MemTxAttrs attrs = {
             .space = ptw->out_space,
             .secure = arm_space_is_secure(ptw->out_space),
+            .confidential = ptw->out_confidential,
         };
         AddressSpace *as = arm_addressspace(cs, attrs);
         MemTxResult result = MEMTX_OK;
@@ -900,6 +912,7 @@ static uint64_t arm_casq_ptw(CPUARMState *env, uint64_t old_val,
         MemTxAttrs attrs = {
             .space = ptw->out_space,
             .secure = arm_space_is_secure(ptw->out_space),
+            .confidential = ptw->out_confidential,
         };
         AddressSpace *as = arm_addressspace(cs, attrs);
         MemTxResult result = MEMTX_OK;
@@ -3963,6 +3976,12 @@ static bool get_phys_addr_gpc(CPUARMState *env, S1Translate *ptw,
                             memop, result, fi)) {
         return false;
     }
+
+#ifdef CONFIG_TCG
+    if (unlikely(arm_realm)) {
+        return arm_realm_translate(env, result, access_type, ptw->in_debug, fi);
+    }
+#endif
 
     if (FIELD_EX64(env->cp15.gpccr_el3, GPCCR, GPC)) {
         ARMCPU *cpu = env_archcpu(env);

@@ -367,6 +367,16 @@ Confidential guests, on any Linux host, without any protection
   registers and TDREPORT. ``scripts/tdx-emulated-qgs.py`` makes quotes of them.
 
 
+New Arm features (TCG)
+======================
+
+* Realms of Arm's Confidential Compute Architecture on the ``virt`` machine,
+  by the ``rme-guest`` object, on any host, without any protection
+  (``docs/system/arm/realms.rst``): the Realm Services Interface 1.0 and PSCI by
+  SMC, Protected and Unprotected addresses, the measurements, and
+  attestation tokens.
+
+
 FreeBSD vmm accelerator
 =======================
 

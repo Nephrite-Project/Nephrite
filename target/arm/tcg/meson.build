@@ -89,6 +89,7 @@ arm_common_system_ss.add(files(
   'cpregs-at.c',
   'gicv5-cpuif.c',
   'psci.c',
+  'realm.c',
   'tlb_helper.c',
   'tlb-insns.c',
 ))
