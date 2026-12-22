@@ -20,6 +20,7 @@
 #include "crypto/hash.h"
 #include "system/kvm_int.h"
 #include "system/runstate.h"
+#include "system/tcg.h"
 #include "system/reset.h"
 #include "system/system.h"
 #include "system/ramblock.h"
@@ -38,8 +39,10 @@
 #include "hw/i386/tdvf-hob.h"
 #include "hw/pci/msi.h"
 #include "kvm_i386.h"
+#include "kvm/cpuid.h"
 #include "tdx.h"
 #include "tdx-quote-generator.h"
+#include "tcg/tdx-module.h"
 #include "trace.h"
 
 #include "standard-headers/asm-x86/kvm_para.h"
@@ -96,6 +99,15 @@ static int tdx_ioctl_internal(enum tdx_ioctl_level level, void *state,
         [KVM_TDX_GET_CPUID] = "KVM_TDX_GET_CPUID",
     };
 
+    if (tcg_enabled()) {
+        r = tdx_module_command(state, cmd_id, flags, data);
+        goto out;
+    }
+    if (!kvm_enabled()) {
+        r = -ENODEV;
+        goto out;
+    }
+
     tdx_cmd.id = cmd_id;
     tdx_cmd.flags = flags;
     tdx_cmd.data = (__u64)(unsigned long)data;
@@ -112,6 +124,7 @@ static int tdx_ioctl_internal(enum tdx_ioctl_level level, void *state,
         return -EINVAL;
     }
 
+out:
     if (r < 0) {
         error_setg_errno(errp, -r, "TDX ioctl %s failed, hw_errors: 0x%llx",
                          tdx_ioctl_name[cmd_id], tdx_cmd.hw_error);
@@ -385,8 +398,10 @@ static void tdx_finalize_vm(Notifier *notifier, void *unused)
      * TDVF image has been copied into private region above via
      * KVM_MEMORY_MAPPING. It becomes useless.
      */
-    ram_block = tdx_guest->tdvf_mr->ram_block;
-    ram_block_discard_shared_range(ram_block, 0, ram_block->max_length);
+    if (kvm_enabled()) {
+        ram_block = tdx_guest->tdvf_mr->ram_block;
+        ram_block_discard_shared_range(ram_block, 0, ram_block->max_length);
+    }
 
     tdx_vm_ioctl(KVM_TDX_FINALIZE_VM, 0, NULL, &error_fatal);
     CONFIDENTIAL_GUEST_SUPPORT(tdx_guest)->ready = true;
@@ -398,7 +413,8 @@ static void tdx_handle_reset(Object *obj, ResetType type)
         return;
     }
 
-    if (!kvm_enable_hypercall(BIT_ULL(KVM_HC_MAP_GPA_RANGE))) {
+    if (kvm_enabled() &&
+        !kvm_enable_hypercall(BIT_ULL(KVM_HC_MAP_GPA_RANGE))) {
         error_setg(&error_fatal, "KVM_HC_MAP_GPA_RANGE not enabled for guest");
     }
 
@@ -749,7 +765,14 @@ static int tdx_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
     TdxGuest *tdx = TDX_GUEST(cgs);
     int r = 0;
 
-    kvm_mark_guest_state_protected();
+    if (kvm_enabled()) {
+        kvm_mark_guest_state_protected();
+        if (!tdx_guest) {
+            kvm_vmfd_add_change_notifier(&tdx_vmfd_change_notifier);
+        }
+    } else {
+        cgs->tcg_state_protected = true;
+    }
 
     if (x86ms->smm == ON_OFF_AUTO_AUTO) {
         x86ms->smm = ON_OFF_AUTO_OFF;
@@ -765,7 +788,9 @@ static int tdx_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
         return -EINVAL;
     }
 
-    if (kvm_state->kernel_irqchip_split == ON_OFF_AUTO_AUTO) {
+    if (!kvm_enabled()) {
+        /* TCG has no choice of irqchips. */
+    } else if (kvm_state->kernel_irqchip_split == ON_OFF_AUTO_AUTO) {
         kvm_state->kernel_irqchip_split = ON_OFF_AUTO_ON;
     } else if (kvm_state->kernel_irqchip_split != ON_OFF_AUTO_ON) {
         error_setg(errp, "TDX VM requires kernel_irqchip to be split");
@@ -782,7 +807,8 @@ static int tdx_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
     tdx_setup_supported_cpuid();
 
     /* TDX relies on KVM_HC_MAP_GPA_RANGE to handle TDG.VP.VMCALL<MapGPA> */
-    if (!kvm_enable_hypercall(BIT_ULL(KVM_HC_MAP_GPA_RANGE))) {
+    if (kvm_enabled() &&
+        !kvm_enable_hypercall(BIT_ULL(KVM_HC_MAP_GPA_RANGE))) {
         return -EOPNOTSUPP;
     }
 
@@ -793,10 +819,40 @@ static int tdx_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
      *
      * Thus, just mark readonly memory not supported for simplicity.
      */
-    kvm_readonly_mem_allowed = false;
+#ifdef CONFIG_KVM
+    if (kvm_enabled()) {
+        kvm_readonly_mem_allowed = false;
+    }
+#endif
 
     tdx_guest = tdx;
     return 0;
+}
+
+/* As KVM's change of the VM's file descriptor at a reset does it. */
+static int tdx_tcg_init(ConfidentialGuestSupport *cgs, Error **errp)
+{
+    bool again = cgs->ready;
+    int ret;
+
+    if (again) {
+        VmfdChangeNotifier change = { .pre = true };
+
+        set_tdx_vm_uninitialized(NULL, &change, errp);
+    }
+    ret = tdx_kvm_init(cgs, errp);
+    if (!ret && again && tcg_enabled()) {
+        tdx_module_restart();
+        x86_bios_rom_reload(X86_MACHINE(qdev_get_machine()));
+    }
+    return ret;
+}
+
+static void tdx_tcg_add_private_ram(ConfidentialGuestSupport *cgs, RAMBlock *rb)
+{
+    if (tcg_enabled()) {
+        tdx_module_add_private_ram(rb);
+    }
 }
 
 static int tdx_kvm_type(X86ConfidentialGuest *cg)
@@ -812,7 +868,7 @@ static void tdx_cpu_instance_init(X86ConfidentialGuest *cg, CPUState *cpu)
     X86CPUClass *xcc = X86_CPU_GET_CLASS(cpu);
     X86CPU *x86cpu = X86_CPU(cpu);
 
-    if (xcc->model) {
+    if (xcc->model && kvm_enabled()) {
         error_report("Named cpu model is not supported for TDX yet!");
         exit(1);
     }
@@ -1060,13 +1116,15 @@ int tdx_pre_create_vcpu(CPUState *cpu, Error **errp)
     init_vm = g_malloc0(sizeof(struct kvm_tdx_init_vm) +
                         sizeof(struct kvm_cpuid_entry2) * KVM_MAX_CPUID_ENTRIES);
 
-    if (!kvm_check_extension(kvm_state, KVM_CAP_X86_APIC_BUS_CYCLES_NS)) {
+    if (kvm_enabled() &&
+        !kvm_check_extension(kvm_state, KVM_CAP_X86_APIC_BUS_CYCLES_NS)) {
         error_setg(errp, "KVM doesn't support KVM_CAP_X86_APIC_BUS_CYCLES_NS");
         return -EOPNOTSUPP;
     }
 
-    r = kvm_vm_enable_cap(kvm_state, KVM_CAP_X86_APIC_BUS_CYCLES_NS,
-                          0, TDX_APIC_BUS_CYCLES_NS);
+    r = kvm_enabled() ? kvm_vm_enable_cap(kvm_state,
+                                          KVM_CAP_X86_APIC_BUS_CYCLES_NS,
+                                          0, TDX_APIC_BUS_CYCLES_NS) : 0;
     if (r < 0) {
         error_setg_errno(errp, -r,
                          "Unable to set core crystal clock frequency to 25MHz");
@@ -1088,7 +1146,11 @@ int tdx_pre_create_vcpu(CPUState *cpu, Error **errp)
     }
 
     /* it's safe even env->tsc_khz is 0. KVM uses host's tsc_khz in this case */
-    r = kvm_vm_ioctl(kvm_state, KVM_SET_TSC_KHZ, env->tsc_khz);
+    if (tcg_enabled()) {
+        r = tdx_module_set_tsc_khz(env->tsc_khz);
+    } else if (kvm_enabled()) {
+        r = kvm_vm_ioctl(kvm_state, KVM_SET_TSC_KHZ, env->tsc_khz);
+    }
     if (r < 0) {
         error_setg_errno(errp, -r, "Unable to set TSC frequency to %"PRId64" kHz",
                          env->tsc_khz);
@@ -1208,6 +1270,15 @@ static void tdx_inject_interrupt(TdxGuest *tdx)
                    (((uint64_t)apicid & 0xffffff00) << 32),
         .data = vector | (APIC_DM_FIXED << MSI_DATA_DELIVERY_MODE_SHIFT),
     };
+
+    if (tcg_enabled()) {
+        address_space_stl_le(&address_space_memory, msg.address, msg.data,
+                             MEMTXATTRS_UNSPECIFIED, NULL);
+        return;
+    }
+    if (!kvm_enabled()) {
+        return;
+    }
 
     ret = kvm_irqchip_send_msi(kvm_state, msg);
     if (ret < 0) {
@@ -1595,7 +1666,6 @@ static void tdx_guest_init(Object *obj)
 
     tdx->event_notify_vector = -1;
     tdx->event_notify_apicid = -1;
-    kvm_vmfd_add_change_notifier(&tdx_vmfd_change_notifier);
     qemu_register_resettable(obj);
 }
 
@@ -1621,6 +1691,8 @@ static void tdx_guest_class_init(ObjectClass *oc, const void *data)
     ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     klass->kvm_init = tdx_kvm_init;
+    klass->tcg_init = tdx_tcg_init;
+    klass->tcg_add_private_ram = tdx_tcg_add_private_ram;
     klass->can_rebuild_guest_state = true;
     x86_klass->kvm_type = tdx_kvm_type;
     x86_klass->cpu_instance_init = tdx_cpu_instance_init;

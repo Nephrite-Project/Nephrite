@@ -113,6 +113,10 @@ static inline unsigned int compute_pf(uint8_t x)
 /* misc_helper.c */
 void cpu_load_eflags(CPUX86State *env, int eflags, int update_mask);
 uint64_t x86_tsc_read(CPUX86State *env);
+#ifndef CONFIG_USER_ONLY
+/* CPUID as the TDX module has it, where it is not #VE. */
+void x86_tdx_cpuid(CPUX86State *env);
+#endif
 
 /* seg_helper.c */
 /* What a data access does with its segment, for x86_seg_access_ok(). */

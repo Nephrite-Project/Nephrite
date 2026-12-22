@@ -22,6 +22,7 @@
 #include "exec/page-protection.h"
 #include "hw/i386/apic.h"
 #include "tcg/helper-tcg.h"
+#include "coco.h"
 
 /* The VMCS revision identifier IA32_VMX_BASIC reports. */
 #define VMX_VMCS_REVISION 0x51454d55
@@ -5009,6 +5010,9 @@ void x86_vmx_invpcid(CPUX86State *env, uint32_t info, uint64_t eii,
  */
 void HELPER(vmcall)(CPUX86State *env)
 {
+    if (env->coco.type == X86_COCO_TDX) {
+        x86_tdx_vmcall(env, GETPC());
+    }
     if (env->vmx.nonroot) {
         x86_vmx_exit(env, VMX_EXIT_VMCALL, 0, GETPC());
     }

@@ -306,6 +306,9 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
     uint64_t pdpte[4];
     bool load = false;
 
+    if (env->coco.type == X86_COCO_TDX) {
+        x86_tdx_check_cr(env, reg, t0, GETPC());
+    }
     if (env->vmx.nonroot) {
         t0 = x86_vmx_cr_write(env, reg, t0, env->svm_decode_info & 0x1f,
                               GETPC());
@@ -978,6 +981,9 @@ bool x86_cpu_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val)
 
         if (x86_coco_is_sev_es(env)) {
             val &= ~MSR_EFER_SVME;
+        } else if (env->coco.type == X86_COCO_TDX &&
+                   !x86_tdx_efer_valid(val)) {
+            return false;
         }
 
         /*

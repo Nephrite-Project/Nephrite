@@ -21,6 +21,7 @@
 #include "hw/core/boards.h"
 #include "hw/i386/apic.h"
 #include "hw/i386/apic_internal.h"
+#include "kvm/tdx.h"
 #include "sev.h"
 #include "svm.h"
 #include "exec/icount.h"
@@ -128,6 +129,24 @@ void x86_coco_cpu_reset(X86CPU *cpu)
         x86_ghcb_reset(env);
         return;
     }
+#ifdef CONFIG_TDX
+    /* The first one has the TD created, as the first vCPU of KVM's does. */
+    tdx_pre_create_vcpu(CPU(cpu), &error_fatal);
+#endif
+}
+
+/* A TD's is in x2APIC mode for good, its timer's clock at 25 MHz. */
+void x86_coco_cpu_after_reset(X86CPU *cpu)
+{
+#ifdef CONFIG_TDX
+    if (x86_coco.type == X86_COCO_TDX && cpu->apic_state) {
+        cpu_set_apic_base(cpu->apic_state,
+                          APIC_DEFAULT_ADDRESS | MSR_IA32_APICBASE_ENABLE |
+                          MSR_IA32_APICBASE_EXTD |
+                          (cpu_is_bsp(cpu) ? MSR_IA32_APICBASE_BSP : 0));
+        cpu->apic_state->cycle_ns = TDX_APIC_BUS_CYCLES_NS;
+    }
+#endif
 }
 
 /*
@@ -274,6 +293,10 @@ static bool sev_es_nae(CPUX86State *env, uint32_t type, uint64_t param)
 void x86_coco_check_intercept(CPUX86State *env, uint32_t type,
                               uint64_t param, uintptr_t ra)
 {
+    if (env->coco.type == X86_COCO_TDX) {
+        x86_tdx_check_intercept(env, type, param, ra);
+        return;
+    }
     if (sev_es_nae(env, type, param)) {
         raise_exception_err_ra(env, EXCP1D_VC, type, ra);
     }
@@ -370,6 +393,9 @@ G_NORETURN void x86_coco_access_fault(CPUX86State *env, X86CocoAccess *a,
         coco_retry(env, a->gpa, "an access that the VMPL's permissions do not "
                    "allow", ra);
     case COCO_ACCESS_UNACCEPTED:
+        if (env->coco.type == X86_COCO_TDX) {
+            x86_tdx_pending(env, a, linear, ra);
+        }
         /* 15.36.10: PAGE_NOT_VALIDATED, with the address in CR2. */
         env->cr[2] = linear;
         raise_exception_err_ra(env, EXCP1D_VC, SVM_VMEXIT_NOT_VALIDATED, ra);
@@ -379,6 +405,9 @@ G_NORETURN void x86_coco_access_fault(CPUX86State *env, X86CocoAccess *a,
     if (a->priv && env->coco.type >= X86_COCO_SEV_SNP) {
         x86_coco_fatal(env, ra, "private access to 0x%" HWADDR_PRIx
                        ", which is no memory", a->gpa);
+    }
+    if (env->coco.type == X86_COCO_TDX) {
+        x86_tdx_mmio(env, a, linear, ra);
     }
     /*
      * No memory is there: a nested page fault with a reserved bit set, as

@@ -162,9 +162,10 @@ typedef struct DisasContext {
 #ifndef CONFIG_USER_ONLY
     /* GUEST() */
     bool intercepts;
-    /* The guest is a SEV-ES or a SEV-SNP one, and the latter. */
+    /* The guest is a SEV-ES or a SEV-SNP one, the latter, or a TD. */
     bool sev_es;
     bool sev_snp;
+    bool tdx;
     /* The TB counts its instructions for the PMU (tcg/system/pmu.c). */
     bool pmu;
     /* AMD's: far control transfers count as mispredicted branches. */
@@ -344,6 +345,7 @@ STUB_HELPER(vmgexit, TCGv_env env)
 STUB_HELPER(pvalidate, TCGv_env env)
 STUB_HELPER(rmpadjust, TCGv_env env)
 STUB_HELPER(rmpquery, TCGv_env env)
+STUB_HELPER(tdcall, TCGv_env env, TCGv_i32 insn_len)
 STUB_HELPER(vmrun, TCGv_env env, TCGv_i32 aflag, TCGv_i32 pc_ofs)
 STUB_HELPER(vmsave, TCGv_env env, TCGv_i32 aflag)
 STUB_HELPER(write_crN, TCGv_env env, TCGv_i32 reg, TCGv val)
@@ -3858,6 +3860,19 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             s->base.is_jmp = DISAS_NORETURN;
             break;
 
+#ifndef CONFIG_USER_ONLY
+        case 0xcc: /* TDCALL with 66 */
+            if (!s->tdx || !(prefixes & PREFIX_DATA)) {
+                goto illegal_op;
+            }
+            gen_update_cc_op(s);
+            gen_update_eip_cur(s);
+            gen_helper_tdcall(tcg_env, cur_insn_len_i32(s));
+            tcg_gen_exit_tb(NULL, 0);
+            s->base.is_jmp = DISAS_NORETURN;
+            break;
+#endif
+
         case 0xca: /* clac, erets with f2, eretu with f3 */
 #if !defined(CONFIG_USER_ONLY) && defined(TARGET_X86_64)
             /*
@@ -4723,6 +4738,7 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
     dc->sev_es = env->coco.type == X86_COCO_SEV_ES ||
                  env->coco.type == X86_COCO_SEV_SNP;
     dc->sev_snp = env->coco.type == X86_COCO_SEV_SNP;
+    dc->tdx = env->coco.type == X86_COCO_TDX;
     dc->pmu = x86_pmu_enabled(env);
     dc->pmu_far_misses = !IS_INTEL_CPU(env);
     if (flags & HF_CS64_MASK) {

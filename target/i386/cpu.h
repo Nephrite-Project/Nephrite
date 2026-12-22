@@ -2760,6 +2760,16 @@ typedef enum X86CocoHold {
     X86_COCO_HOLD_GHCB,
 } X86CocoHold;
 
+/* TDX: a #VE that the TD has yet to ask the module about, while valid. */
+typedef struct X86CocoVE {
+    bool valid;
+    uint32_t reason;
+    uint32_t insn_len;
+    uint64_t qual;
+    uint64_t gla;
+    uint64_t gpa;
+} X86CocoVE;
+
 typedef struct X86CocoVCPU {
     X86CocoType type;
     /*
@@ -2809,6 +2819,9 @@ typedef struct X86CocoVCPU {
      */
     uint64_t tsc_scale;
     uint64_t tsc_offset;
+    /* TDX: every CPUID is #VE, at CPL 0 and at others. */
+    bool cpuid_ve[2];
+    X86CocoVE ve;
 } X86CocoVCPU;
 
 typedef struct CPUArchState {
@@ -4170,6 +4183,8 @@ static inline MemTxAttrs cpu_get_mem_attrs(CPUX86State *env)
 #ifndef CONFIG_USER_ONLY
 /* TCG: a confidential guest's vCPU as launched, at the machine's reset. */
 void x86_coco_cpu_reset(X86CPU *cpu);
+/* And its local APIC, which the machine resets last. */
+void x86_coco_cpu_after_reset(X86CPU *cpu);
 /* Those of the features that TCG has that the machine's guest can have. */
 uint64_t x86_coco_supported_features(FeatureWord w, uint64_t features);
 /* A debugger's access to the view PRIV of the page at GPA. */

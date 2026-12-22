@@ -10270,6 +10270,9 @@ void x86_cpu_after_reset(X86CPU *cpu)
     if (cpu->apic_state) {
         device_cold_reset(DEVICE(cpu->apic_state));
     }
+    if (tcg_enabled()) {
+        x86_coco_cpu_after_reset(cpu);
+    }
 #endif
 }
 
@@ -11493,6 +11496,10 @@ int x86_cpu_pending_interrupt(const CPUState *cs, int interrupt_request)
     }
     if (env->vmx.nonroot) {
         return x86_vmx_pending_interrupt(env, interrupt_request);
+    }
+    if (env->coco.ve.valid) {
+        /* The TDX module holds NMIs until the TD asks about its #VE. */
+        interrupt_request &= ~CPU_INTERRUPT_NMI;
     }
     if (env->coco.offline) {
         interrupt_request &= CPU_INTERRUPT_POLL;

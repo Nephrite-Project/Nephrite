@@ -362,6 +362,9 @@ Confidential guests, on any Linux host, without any protection
   AP creation, the secrets and CPUID pages, Secure TSC, and the guest messages
   for attestation reports and derived keys. ``scripts/snp-emulated-vcek.py``
   checks such a report.
+* Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,
+  TDG.VP.VMCALL, private memory that has to be accepted, and the measurement
+  registers and TDREPORT. ``scripts/tdx-emulated-qgs.py`` makes quotes of them.
 
 
 FreeBSD vmm accelerator
