@@ -2331,6 +2331,9 @@ static void initialize_vmsa(const CPUState *cpu, struct sev_es_save_area *vmsa)
 
     vmsa->rip = env->eip;
     vmsa->rflags = env->eflags;
+
+    vmsa->x87_fcw = env->fpuc;
+    vmsa->mxcsr = env->mxcsr;
 }
 
 static void sev_es_set_ap_context(uint32_t reset_addr)
