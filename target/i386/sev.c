@@ -29,10 +29,14 @@
 #include "crypto/hash.h"
 #include "exec/target_page.h"
 #include "system/kvm.h"
+#include "system/tcg.h"
 #include "kvm/kvm_i386.h"
+#include "kvm/cpuid.h"
+#include "tcg/sev-fw.h"
 #include "sev.h"
 #include "system/cpus.h"
 #include "system/system.h"
+#include "system/ramblock.h"
 #include "system/runstate.h"
 #include "system/reset.h"
 #include "trace.h"
@@ -269,6 +273,16 @@ sev_ioctl(int fd, int cmd, void *data, int *error)
     int r;
     struct kvm_sev_cmd input;
 
+    if (tcg_enabled()) {
+        return sev_fw_guest_command(cmd, data, error);
+    }
+    if (!kvm_enabled()) {
+        if (error) {
+            *error = 0;
+        }
+        return -ENODEV;
+    }
+
     memset(&input, 0x0, sizeof(input));
 
     input.id = cmd;
@@ -289,6 +303,10 @@ sev_platform_ioctl(int fd, int cmd, void *data, int *error)
 {
     int r;
     struct sev_issue_cmd arg;
+
+    if (tcg_enabled()) {
+        return sev_fw_platform_command(cmd, data, error);
+    }
 
     arg.cmd = cmd;
     arg.data = (unsigned long)data;
@@ -360,6 +378,15 @@ sev_ram_block_added(RAMBlockNotifier *n, void *host, size_t size,
         return;
     }
 
+    if (tcg_enabled()) {
+        sev_fw_add_ram(qemu_ram_block_from_host(host, false, &offset));
+        return;
+    }
+
+    if (!kvm_enabled()) {
+        return;
+    }
+
     range.addr = (uintptr_t)host;
     range.size = max_size;
 
@@ -386,7 +413,7 @@ sev_ram_block_removed(RAMBlockNotifier *n, void *host, size_t size,
      * as IO region and should not have been pinned.
      */
     mr = memory_region_from_host(host, &offset);
-    if (mr && memory_region_is_ram_device(mr)) {
+    if ((mr && memory_region_is_ram_device(mr)) || !kvm_enabled()) {
         return;
     }
 
@@ -912,11 +939,12 @@ static SevCapability *sev_get_capabilities(Error **errp)
     SevCommonState *sev_common;
     char *sev_device;
 
-    if (!kvm_enabled()) {
-        error_setg(errp, "KVM not enabled");
+    if (!kvm_enabled() && !tcg_enabled()) {
+        error_setg(errp, "Neither KVM nor TCG is enabled");
         return NULL;
     }
-    if (kvm_vm_ioctl(kvm_state, KVM_MEMORY_ENCRYPT_OP, NULL) < 0) {
+    if (kvm_enabled() &&
+        kvm_vm_ioctl(kvm_state, KVM_MEMORY_ENCRYPT_OP, NULL) < 0) {
         error_setg(errp, "SEV is not enabled in KVM");
         return NULL;
     }
@@ -929,8 +957,8 @@ static SevCapability *sev_get_capabilities(Error **errp)
         sev_device = g_strdup(DEFAULT_SEV_DEVICE);
     }
 
-    fd = open(sev_device, O_RDWR);
-    if (fd < 0) {
+    fd = tcg_enabled() ? -1 : open(sev_device, O_RDWR);
+    if (fd < 0 && !tcg_enabled()) {
         error_setg_file_open(errp, errno, sev_device);
         g_free(sev_device);
         return NULL;
@@ -951,8 +979,12 @@ static SevCapability *sev_get_capabilities(Error **errp)
     cap->cert_chain = g_base64_encode(cert_chain_data, cert_chain_len);
     cap->cpu0_id = g_base64_encode(cpu0_id_data, cpu0_id_len);
 
-    host_cpuid(0x8000001F, 0, NULL, &ebx, NULL, NULL);
-    cap->cbitpos = ebx & 0x3f;
+    if (tcg_enabled()) {
+        cap->cbitpos = SEV_FW_CBITPOS;
+    } else {
+        host_cpuid(0x8000001F, 0, NULL, &ebx, NULL, NULL);
+        cap->cbitpos = ebx & 0x3f;
+    }
 
     /*
      * When SEV feature is enabled, we loose one bit in guest physical
@@ -964,7 +996,9 @@ out:
     g_free(cpu0_id_data);
     g_free(pdh_data);
     g_free(cert_chain_data);
-    close(fd);
+    if (fd >= 0) {
+        close(fd);
+    }
     return cap;
 }
 
@@ -1103,14 +1137,16 @@ sev_snp_launch_start(SevCommonState *sev_common)
     trace_kvm_sev_snp_launch_start(start->policy,
                                    sev_snp_guest->guest_visible_workarounds);
 
-    if (!kvm_enable_hypercall(BIT_ULL(KVM_HC_MAP_GPA_RANGE))) {
+    if (kvm_enabled() &&
+        !kvm_enable_hypercall(BIT_ULL(KVM_HC_MAP_GPA_RANGE))) {
             return 1;
     }
 
     if (is_sev_feature_set(sev_common, SVM_SEV_FEAT_SECURE_TSC) &&
         sev_snp_guest->tsc_khz) {
         rc = -EINVAL;
-        if (kvm_check_extension(kvm_state, KVM_CAP_VM_TSC_CONTROL)) {
+        if (kvm_enabled() &&
+            kvm_check_extension(kvm_state, KVM_CAP_VM_TSC_CONTROL)) {
             rc = kvm_vm_ioctl(kvm_state, KVM_SET_TSC_KHZ, sev_snp_guest->tsc_khz);
         }
         if (rc < 0) {
@@ -1252,7 +1288,8 @@ sev_snp_launch_update(SevSnpGuestState *sev_snp_guest,
      * KVM_SEV_SNP_LAUNCH_UPDATE requires that GPA ranges have the private
      * memory attribute set in advance.
      */
-    ret = kvm_set_memory_attributes_private(data->gpa, data->len);
+    ret = kvm_enabled() ? kvm_set_memory_attributes_private(data->gpa,
+                                                            data->len) : 0;
     if (ret) {
         error_report("SEV-SNP: failed to configure initial"
                      "private guest memory");
@@ -1372,6 +1409,15 @@ sev_launch_update_vmsa(SevGuestState *sev_guest)
     return ret;
 }
 
+static void sev_mark_guest_state_protected(void)
+{
+    if (kvm_enabled()) {
+        kvm_mark_guest_state_protected();
+    } else {
+        MACHINE(qdev_get_machine())->cgs->tcg_state_protected = true;
+    }
+}
+
 static void
 sev_launch_get_measure(Notifier *notifier, void *unused)
 {
@@ -1391,7 +1437,7 @@ sev_launch_get_measure(Notifier *notifier, void *unused)
         if (ret) {
             exit(1);
         }
-        kvm_mark_guest_state_protected();
+        sev_mark_guest_state_protected();
     }
 
     /* query the measurement blob length */
@@ -1560,7 +1606,11 @@ static int snp_launch_update_cpuid(uint32_t cpuid_addr, void *hva,
     /* get the cpuid list from KVM */
     do {
         kvm_cpuid_info.cpuid.nent = ++i;
-        ret = kvm_vcpu_ioctl(cs, KVM_GET_CPUID2, &kvm_cpuid_info);
+        if (kvm_enabled()) {
+            ret = kvm_vcpu_ioctl(cs, KVM_GET_CPUID2, &kvm_cpuid_info);
+        } else {
+            ret = -ENODEV;
+        }
     } while (ret == -E2BIG);
 
     if (ret) {
@@ -1698,7 +1748,7 @@ sev_snp_launch_finish(SevCommonState *sev_common)
         exit(1);
     }
 
-    kvm_mark_guest_state_protected();
+    sev_mark_guest_state_protected();
     sev_set_guest_state(sev_common, SEV_STATE_RUNNING);
 }
 
@@ -1761,7 +1811,7 @@ static int sev_kvm_type(X86ConfidentialGuest *cg)
      */
     kvm_type = (sev_guest->policy & SEV_POLICY_ES) ?
                 KVM_X86_SEV_ES_VM : KVM_X86_SEV_VM;
-    if (!kvm_is_vm_type_supported(kvm_type)) {
+    if (kvm_enabled() && !kvm_is_vm_type_supported(kvm_type)) {
         if (sev_guest->legacy_vm_type == ON_OFF_AUTO_AUTO) {
             error_report("SEV: host kernel does not support requested %s VM type, which is required "
                          "for the set of options specified. To allow use of the legacy "
@@ -1804,6 +1854,13 @@ static int sev_init_supported_features(ConfidentialGuestSupport *cgs,
         return 0;
     }
 
+    if (!kvm_enabled()) {
+        sev_common->supported_sev_features = SVM_SEV_FEAT_DEBUG_SWAP |
+            (sev_snp_enabled() ? SVM_SEV_FEAT_SNP_ACTIVE |
+                                 SVM_SEV_FEAT_SECURE_TSC : 0);
+        return 0;
+    }
+
     /* Query KVM for the supported set of sev_features */
     struct kvm_device_attr attr = {
         .group = KVM_X86_GRP_SEV,
@@ -1840,8 +1897,19 @@ static int sev_common_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
         g_free(data);
     }
 
-    host_cpuid(0x8000001F, 0, NULL, &ebx, NULL, NULL);
-    host_cbitpos = ebx & 0x3f;
+    if (tcg_enabled()) {
+        /* AMD's processors have the C-bit at 47 (Zen, Zen 2) or 51. */
+        if (sev_common->cbitpos != 47 &&
+            sev_common->cbitpos != SEV_FW_CBITPOS) {
+            error_setg(errp, "SEV: cbitpos must be 47 or %d with TCG, "
+                       "requested '%d'", SEV_FW_CBITPOS, sev_common->cbitpos);
+            return -1;
+        }
+        host_cbitpos = sev_common->cbitpos;
+    } else {
+        host_cpuid(0x8000001F, 0, NULL, &ebx, NULL, NULL);
+        host_cbitpos = ebx & 0x3f;
+    }
 
     /*
      * The cbitpos value will be placed in bit positions 5:0 of the EBX
@@ -1867,14 +1935,23 @@ static int sev_common_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
         return -1;
     }
 
-    devname = object_property_get_str(OBJECT(sev_common), "sev-device", NULL);
-    sev_common->sev_fd = open(devname, O_RDWR);
-    if (sev_common->sev_fd < 0) {
-        error_setg_file_open(errp, errno, devname);
+    if (tcg_enabled()) {
+        sev_common->sev_fd = -1;
+        if (!sev_fw_init(sev_snp_enabled(), sev_es_enabled(),
+                         sev_common->cbitpos, errp)) {
+            return -1;
+        }
+    } else {
+        devname = object_property_get_str(OBJECT(sev_common), "sev-device",
+                                          NULL);
+        sev_common->sev_fd = open(devname, O_RDWR);
+        if (sev_common->sev_fd < 0) {
+            error_setg_file_open(errp, errno, devname);
+            g_free(devname);
+            return -1;
+        }
         g_free(devname);
-        return -1;
     }
-    g_free(devname);
 
     ret = sev_platform_ioctl(sev_common->sev_fd, SEV_PLATFORM_STATUS, &status,
                              &fw_error);
@@ -1889,7 +1966,7 @@ static int sev_common_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
     sev_common->api_minor = status.api_minor;
 
     if (sev_es_enabled()) {
-        if (!kvm_kernel_irqchip_allowed()) {
+        if (kvm_enabled() && !kvm_kernel_irqchip_allowed()) {
             error_setg(errp, "SEV: SEV-ES guests require in-kernel irqchip support");
             return -1;
         }
@@ -1996,6 +2073,19 @@ static int sev_common_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
     cgs->ready = true;
 
     return 0;
+}
+
+/* As kvm_arch_on_vmfd_change() does at a reset, with the firmware anew. */
+static int sev_common_tcg_init(ConfidentialGuestSupport *cgs, Error **errp)
+{
+    X86MachineState *x86ms = X86_MACHINE(qdev_get_machine());
+    bool again = cgs->ready;
+    int ret = sev_common_kvm_init(cgs, errp);
+
+    if (!ret && again && !x86ms->igvm) {
+        x86_bios_rom_reload(x86ms);
+    }
+    return ret;
 }
 
 static int sev_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
@@ -2669,7 +2759,8 @@ static int cgs_set_guest_state(hwaddr gpa, uint8_t *ptr, uint64_t len,
                                       KVM_SEV_SNP_PAGE_TYPE_SECRETS, errp);
 
     case CGS_PAGE_TYPE_REQUIRED_MEMORY:
-        if (kvm_convert_memory(gpa, len, true) < 0) {
+        /* Under TCG, all of the guest's memory is private at first. */
+        if (kvm_enabled() && kvm_convert_memory(gpa, len, true) < 0) {
             error_setg(
                 errp,
                 "SEV: failed to configure required memory. gpa: %lX, type: %d",
@@ -2881,6 +2972,8 @@ sev_common_class_init(ObjectClass *oc, const void *data)
     ResettableClass *rc = RESETTABLE_CLASS(oc);
 
     klass->kvm_init = sev_common_kvm_init;
+    /* TCG answers what sev_common_kvm_init() asks of KVM and the firmware. */
+    klass->tcg_init = sev_common_tcg_init;
     /*
      * the exit phase makes sure sev handles reset after all legacy resets
      * have taken place (in the hold phase) and IGVM has also properly

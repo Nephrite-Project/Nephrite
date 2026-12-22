@@ -350,6 +350,14 @@ Devices:
   where the legacy ports do not; ``dispi-io=off`` leaves the BAR out, as
   machine types before 11.2 do.
 
+Confidential guests, on any Linux host, without any protection
+(``docs/system/i386/confidential-tcg.rst``):
+
+* AMD SEV and SEV-ES guests, by the ``sev-guest`` object: memory with two
+  views by the C-bit, #VC, VMGEXIT with version 2 of the GHCB protocol, and
+  the firmware's launch commands with sessions, secrets, measurements, and
+  attestation reports.
+
 
 FreeBSD vmm accelerator
 =======================

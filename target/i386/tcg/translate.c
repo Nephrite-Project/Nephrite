@@ -160,6 +160,10 @@ typedef struct DisasContext {
     TCGOp *prev_insn_end;
 
 #ifndef CONFIG_USER_ONLY
+    /* GUEST() */
+    bool intercepts;
+    /* The guest is a SEV-ES one. */
+    bool sev_es;
     /* The TB counts its instructions for the PMU (tcg/system/pmu.c). */
     bool pmu;
     /* AMD's: far control transfers count as mispredicted branches. */
@@ -252,7 +256,8 @@ typedef struct DisasContext {
 #define CPL(S)    ((S)->cpl)
 #define IOPL(S)   ((S)->iopl)
 #define SVM(S)    true
-#define GUEST(S)  (((S)->flags & HF_GUEST_MASK) != 0)
+/* SVM, VMX, or what runs a confidential guest intercepts instructions. */
+#define GUEST(S)  ((S)->intercepts)
 #define UAI(S)    ((S)->uai)
 #endif
 #if defined(CONFIG_USER_ONLY) && defined(TARGET_X86_64)
@@ -332,6 +337,7 @@ STUB_HELPER(svm_check_intercept, TCGv_env env, TCGv_i32 type,
             TCGv_i64 param)
 STUB_HELPER(vmload, TCGv_env env, TCGv_i32 aflag)
 STUB_HELPER(vmmcall, TCGv_env env)
+STUB_HELPER(vmgexit, TCGv_env env)
 STUB_HELPER(vmrun, TCGv_env env, TCGv_i32 aflag, TCGv_i32 pc_ofs)
 STUB_HELPER(vmsave, TCGv_env env, TCGv_i32 aflag)
 STUB_HELPER(write_crN, TCGv_env env, TCGv_i32 reg, TCGv val)
@@ -3956,6 +3962,19 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
              * the helper raises where nothing intercepts it.
              */
             gen_update_cc_op(s);
+#ifndef CONFIG_USER_ONLY
+            /*
+             * F3h and F2h make it VMGEXIT, which only a SEV-ES guest has
+             * (AMD64 Architecture Programmer's Manual Volume 3, 24594 rev.
+             * 3.39, VMGEXIT), and which exits like a trap.
+             */
+            if ((prefixes & (PREFIX_REPZ | PREFIX_REPNZ)) && s->sev_es) {
+                gen_update_eip_next(s);
+                gen_helper_vmgexit(tcg_env);
+                s->base.is_jmp = DISAS_EOB_ONLY;
+                break;
+            }
+#endif
             gen_update_eip_cur(s);
             gen_helper_vmmcall(tcg_env);
             break;
@@ -4659,6 +4678,10 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
 #ifndef CONFIG_USER_ONLY
     dc->cpl = cpl;
     dc->iopl = iopl;
+    dc->intercepts = (flags & HF_GUEST_MASK) ||
+                     env->coco.type >= X86_COCO_SEV_ES;
+    dc->sev_es = env->coco.type == X86_COCO_SEV_ES ||
+                 env->coco.type == X86_COCO_SEV_SNP;
     dc->pmu = x86_pmu_enabled(env);
     dc->pmu_far_misses = !IS_INTEL_CPU(env);
     if (flags & HF_CS64_MASK) {
@@ -4691,7 +4714,6 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
     g_assert(SS32(dc) == ((flags & HF_SS32_MASK) != 0));
     g_assert(LMA(dc) == ((flags & HF_LMA_MASK) != 0));
     g_assert(ADDSEG(dc) == ((flags & HF_ADDSEG_MASK) != 0));
-    g_assert(GUEST(dc) == ((flags & HF_GUEST_MASK) != 0));
 
     dc->cc_op = CC_OP_DYNAMIC;
     dc->cc_op_dirty = false;

@@ -49,14 +49,14 @@ G_NORETURN void HELPER(raise_gpf)(CPUX86State *env)
 
 /*
  * The contributory exceptions: #DE, #TS, #NP, #SS, #GP, and #CP (Intel SDM
- * 325462-093 Vol. 3A, Table 7-4), and AMD's #SX (AMD64 Architecture
- * Programmer's Manual Volume 2, 24593 rev. 3.46, 15.28).
+ * 325462-093 Vol. 3A, Table 7-4), and AMD's #VC and #SX (AMD64 Architecture
+ * Programmer's Manual Volume 2, 24593 rev. 3.46, 15.35.5 and 15.28).
  */
 static bool exception_contributory(int intno)
 {
     return intno == EXCP00_DIVZ ||
            (intno >= EXCP0A_TSS && intno <= EXCP0D_GPF) ||
-           intno == EXCP15_CP || intno == EXCP1E_SX;
+           intno == EXCP15_CP || intno == EXCP1D_VC || intno == EXCP1E_SX;
 }
 
 /*

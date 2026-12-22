@@ -1,0 +1,363 @@
+/*
+ * Confidential guests under TCG: what the processor does for them
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "qemu/osdep.h"
+#include "qemu/error-report.h"
+#include "qemu/log.h"
+#include "qemu/main-loop.h"
+#include "qapi/error.h"
+#include "cpu.h"
+#include "coco.h"
+#include "accel/tcg/confidential.h"
+#include "accel/tcg/cpu-loop.h"
+#include "exec/cputlb.h"
+#include "exec/target_page.h"
+#include "confidential-guest.h"
+#include "cpu-internal.h"
+#include "hw/core/boards.h"
+#include "hw/i386/apic.h"
+#include "hw/i386/apic_internal.h"
+#include "sev.h"
+#include "svm.h"
+#include "system/cpus.h"
+#include "system/memory.h"
+#include "system/runstate.h"
+#include "tcg/helper-tcg.h"
+
+X86CocoState x86_coco;
+
+void x86_coco_init(X86CocoType type, uint64_t c_bit, uint64_t s_bit)
+{
+    static bool done;
+
+    x86_coco = (X86CocoState) {
+        .type = type,
+        .c_bit = c_bit,
+        .s_bit = s_bit,
+    };
+    if (!done) {
+        coco_mem_init();
+        done = true;
+    } else {
+        coco_mem_restart();
+        x86_ghcb_restart();
+    }
+}
+
+void x86_coco_cpu_realize(X86CPU *cpu)
+{
+    CPUX86State *env = &cpu->env;
+
+    if (x86_coco.type == X86_COCO_NONE) {
+        return;
+    }
+    env->coco.type = x86_coco.type;
+    env->coco.c_bit = x86_coco.c_bit;
+    env->coco.s_bit = x86_coco.s_bit;
+    coco_mem_cpu_init(CPU(cpu));
+}
+
+/*
+ * No hypervisor can run nested guests of a confidential guest, whose control
+ * structures it cannot read. KVM offers no guest MONITOR, MWAIT, and RDPRU,
+ * which are #VC to a SEV-ES guest, nor their extensions.
+ */
+uint64_t x86_coco_supported_features(FeatureWord w, uint64_t features)
+{
+    FeatureWordInfo *wi = &feature_word_info[w];
+
+    if (x86_coco.type == X86_COCO_NONE || wi->type != CPUID_FEATURE_WORD) {
+        return features;
+    }
+    switch (w) {
+    case FEAT_1_ECX:
+        features &= ~(uint64_t)CPUID_EXT_VMX;
+        if (x86_coco.type >= X86_COCO_SEV_ES) {
+            features &= ~(uint64_t)CPUID_EXT_MONITOR;
+        }
+        break;
+    case FEAT_8000_0001_ECX:
+        features &= ~(uint64_t)(CPUID_EXT3_SVM | CPUID_EXT3_SKINIT);
+        if (x86_coco.type >= X86_COCO_SEV_ES) {
+            features &= ~(uint64_t)CPUID_EXT3_MWAITX;
+        }
+        break;
+    case FEAT_8000_0008_EBX:
+        if (x86_coco.type >= X86_COCO_SEV_ES) {
+            features &= ~(uint64_t)CPUID_8000_0008_EBX_RDPRU;
+        }
+        break;
+    case FEAT_SVM:
+        return 0;
+    default:
+        break;
+    }
+    return x86_confidential_guest_adjust_cpuid_features(
+        X86_CONFIDENTIAL_GUEST(current_machine->cgs), wi->cpuid.eax,
+        wi->cpuid.ecx, wi->cpuid.reg, features);
+}
+
+/* The machine's reset, after the vCPU's registers have been. */
+void x86_coco_cpu_reset(X86CPU *cpu)
+{
+    CPUX86State *env = &cpu->env;
+
+    if (x86_coco.type < X86_COCO_SEV_ES) {
+        return;
+    }
+    env->coco.features = x86_coco.features;
+    env->coco.wait_sipi = !cpu_is_bsp(cpu);
+    env->coco.started = cpu_is_bsp(cpu);
+    env->coco.hold = X86_COCO_HOLD_NONE;
+    if (x86_coco.type != X86_COCO_TDX) {
+        sev_es_set_reset_vector(CPU(cpu));
+        x86_ghcb_reset(env);
+        return;
+    }
+}
+
+/*
+ * MSR C001_0131h, SEV_STATUS (AMD64 Architecture Programmer's Manual Volume
+ * 2, 24593 rev. 3.46, Table 15-32): SEV, SEV-ES, and SEV_FEATURES's bits from
+ * bit 2 on.
+ */
+uint64_t x86_coco_sev_status(CPUX86State *env)
+{
+    return 1 | (env->coco.type >= X86_COCO_SEV_ES ? 2 : 0) |
+           env->coco.features << 2;
+}
+
+/*
+ * What the VMSA holds of the MSRs, and those that the processor lets no
+ * hypervisor intercept or that Linux 7.3's KVM does not (sev_es_recalc_msr_
+ * intercepts() and svm_recalc_msr_intercepts()).
+ */
+bool x86_coco_msr_direct(CPUX86State *env, uint32_t msr, bool write)
+{
+    switch (msr) {
+    case MSR_AMD64_SEV_ES_GHCB:
+    case MSR_AMD64_SEV:
+    case MSR_EFER:
+    case MSR_PAT:
+    case MSR_STAR:
+    case MSR_LSTAR:
+    case MSR_CSTAR:
+    case MSR_FMASK:
+    case MSR_FSBASE:
+    case MSR_GSBASE:
+    case MSR_KERNELGSBASE:
+    case MSR_IA32_SYSENTER_CS:
+    case MSR_IA32_SYSENTER_ESP:
+    case MSR_IA32_SYSENTER_EIP:
+    case MSR_IA32_SPEC_CTRL:
+    case MSR_TSC_AUX:
+    case MSR_IA32_DEBUGCTL:
+    case MSR_LASTBRANCH_FROM_IP:
+    case MSR_LASTBRANCH_TO_IP:
+    case MSR_LASTINT_FROM_IP:
+    case MSR_LASTINT_TO_IP:
+        return true;
+    case MSR_IA32_PRED_CMD:
+    case MSR_IA32_FLUSH_CMD:
+        return write;
+    case MSR_IA32_XSS:
+        return env->features[FEAT_XSAVE] & CPUID_XSAVE_XSAVES;
+    case MSR_IA32_U_CET:
+    case MSR_IA32_S_CET:
+    case MSR_IA32_PL0_SSP:
+    case MSR_IA32_PL1_SSP:
+    case MSR_IA32_PL2_SSP:
+    case MSR_IA32_PL3_SSP:
+        return env->features[FEAT_7_0_ECX] & CPUID_7_0_ECX_CET_SHSTK;
+    default:
+        return false;
+    }
+}
+
+/*
+ * What Linux 7.3's KVM intercepts of a SEV-ES guest and the processor turns
+ * into #VC with the exit code as its error code, all but the automatic exits
+ * (AMD64 Architecture Programmer's Manual Volume 2, 24593 rev. 3.46, 15.35.4
+ * and 15.35.5). The guest notices nothing of those.
+ */
+static bool sev_es_nae(CPUX86State *env, uint32_t type, uint64_t param)
+{
+    switch (type) {
+    case SVM_EXIT_MSR:
+        return !x86_coco_msr_direct(env, env->regs[R_ECX], param);
+    case SVM_EXIT_READ_DR7:
+    case SVM_EXIT_WRITE_DR7:
+    case SVM_EXIT_EXCP_BASE + EXCP01_DB:
+        return !(env->coco.features & SVM_SEV_FEAT_DEBUG_SWAP);
+    case SVM_EXIT_EXCP_BASE + EXCP11_ALGN:
+    case SVM_EXIT_RDPMC:
+    case SVM_EXIT_CPUID:
+    case SVM_EXIT_RSM:
+    case SVM_EXIT_INVD:
+    case SVM_EXIT_INVLPGA:
+    case SVM_EXIT_IOIO:
+    case SVM_EXIT_TASK_SWITCH:
+    case SVM_EXIT_VMRUN:
+    case SVM_EXIT_VMMCALL:
+    case SVM_EXIT_VMLOAD:
+    case SVM_EXIT_VMSAVE:
+    case SVM_EXIT_STGI:
+    case SVM_EXIT_CLGI:
+    case SVM_EXIT_SKINIT:
+    case SVM_EXIT_ICEBP:
+    case SVM_EXIT_WBINVD:
+    case SVM_EXIT_MONITOR:
+    case SVM_EXIT_MWAIT:
+    case SVM_EXIT_RDPRU:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void x86_coco_check_intercept(CPUX86State *env, uint32_t type,
+                              uint64_t param, uintptr_t ra)
+{
+    if (sev_es_nae(env, type, param)) {
+        raise_exception_err_ra(env, EXCP1D_VC, type, ra);
+    }
+}
+
+static void G_GNUC_PRINTF(2, 0) coco_vstop(CPUState *cs, const char *fmt,
+                                           va_list ap)
+{
+    bool locked = bql_locked();
+
+    error_vreport(fmt, ap);
+    if (!locked) {
+        bql_lock();
+    }
+    qemu_system_vmstop_request_prepare();
+    qemu_system_vmstop_request(RUN_STATE_INTERNAL_ERROR);
+    if (current_cpu) {
+        cpu_stop_current();
+    }
+    if (!locked) {
+        bql_unlock();
+    }
+}
+
+void x86_coco_stop(CPUState *cs, const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    coco_vstop(cs, fmt, ap);
+    va_end(ap);
+}
+
+G_NORETURN void x86_coco_fatal(CPUX86State *env, uintptr_t ra,
+                               const char *fmt, ...)
+{
+    CPUState *cs = env_cpu(env);
+    va_list ap;
+
+    va_start(ap, fmt);
+    coco_vstop(cs, fmt, ap);
+    va_end(ap);
+    cpu_loop_exit_restore(cs, ra);
+}
+
+void x86_coco_implicit_convert(CPUX86State *env, hwaddr gpa, bool to_private)
+{
+    CPUState *cs = env_cpu(env);
+    TCGExclusive x = tcg_exclusive_begin(cs);
+
+    gpa &= TARGET_PAGE_MASK;
+    qemu_log_mask(CPU_LOG_MMU, "coco: 0x%" HWADDR_PRIx " becomes %s by an "
+                  "access\n", gpa, to_private ? "private" : "shared");
+    coco_convert(gpa, to_private);
+    tcg_exclusive_end(cs, x);
+}
+
+/* The access never ends: KVM goes back to the guest for it to try again. */
+static G_NORETURN void coco_retry(CPUX86State *env, hwaddr gpa,
+                                  const char *what, uintptr_t ra)
+{
+    if (env->coco.retried != gpa) {
+        env->coco.retried = gpa;
+        qemu_log_mask(LOG_GUEST_ERROR, "coco: %s at 0x%" HWADDR_PRIx
+                      " never ends\n", what, gpa);
+    }
+    cpu_loop_exit_restore(env_cpu(env), ra);
+}
+
+G_NORETURN void x86_coco_access_fault(CPUX86State *env, X86CocoAccess *a,
+                                      X86CocoResult result, vaddr linear,
+                                      uintptr_t ra)
+{
+    switch (result) {
+    case COCO_ACCESS_ROM:
+        /* KVM has no register to emulate the write with. */
+        coco_retry(env, a->gpa, "a write to read-only memory", ra);
+    default:
+        break;
+    }
+    /*
+     * No memory is there: a nested page fault with a reserved bit set, as
+     * the hypervisor makes them for devices (24593 rev. 3.46, 15.35.4).
+     */
+    raise_exception_err_ra(env, EXCP1D_VC, SVM_EXIT_NPF, ra);
+}
+
+/* Where the guest moved its local APIC, the vCPU's own is at that address. */
+void x86_coco_mmio(CPUX86State *env, hwaddr gpa, void *buf, unsigned int len,
+                   bool write)
+{
+    CPUState *cs = env_cpu(env);
+    MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
+
+    if (env->apic_moved) {
+        if ((gpa & TARGET_PAGE_MASK) == env->apic_moved_base) {
+            attrs = (MemTxAttrs) { .avic = 1 };
+            gpa = X86_OWN_APIC | (gpa & ~TARGET_PAGE_MASK);
+        } else if ((gpa & TARGET_PAGE_MASK) == APIC_DEFAULT_ADDRESS) {
+            attrs = (MemTxAttrs) { .avic = 1 };
+            gpa = X86_OWN_APIC_HOLE | (gpa & ~TARGET_PAGE_MASK);
+        }
+    }
+    address_space_rw(cpu_addressspace(cs, attrs), gpa, attrs, buf, len, write);
+}
+
+/*
+ * The vCPU stops, and its local APIC is reset, but the hypervisor cannot
+ * reset the registers in its VMSA (SEV-ES Guest-Hypervisor Communication
+ * Block Standardization, 56421 rev. 2.04, 4.3.1). The BSP goes on.
+ */
+void x86_coco_init_ipi(X86CPU *cpu)
+{
+    CPUState *cs = CPU(cpu);
+    CPUX86State *env = &cpu->env;
+
+    cpu_reset_interrupt(cs, CPU_INTERRUPT_INIT);
+    apic_init_reset(cpu->apic_state);
+    if (!cpu_is_bsp(cpu)) {
+        env->coco.wait_sipi = true;
+        cs->halted = 1;
+    }
+}
+
+void x86_coco_sipi(X86CPU *cpu)
+{
+    CPUState *cs = CPU(cpu);
+    CPUX86State *env = &cpu->env;
+
+    if (!env->coco.wait_sipi) {
+        return;
+    }
+    env->coco.wait_sipi = false;
+    cs->halted = 0;
+    if (!env->coco.started) {
+        env->coco.started = true;
+    } else {
+        x86_ghcb_hold_sipi(env);
+    }
+}

@@ -30,6 +30,7 @@
 #include "exec/cputlb.h"
 #include "exec/target_page.h"
 #include "tcg/helper-tcg.h"
+#include "coco.h"
 #include "tcg/seg_helper.h"
 #include "hw/i386/apic.h"
 
@@ -250,7 +251,8 @@ static bool cr_loads_pdptes(CPUX86State *env, int reg, uint64_t cr0,
 bool x86_read_pdptes(CPUX86State *env, uint64_t cr3, uint64_t *pdpte,
                      uintptr_t ra)
 {
-    uint64_t reserved = 0x1e6 | ~0ULL << env_archcpu(env)->phys_bits;
+    uint64_t reserved = (0x1e6 | ~0ULL << env_archcpu(env)->phys_bits) &
+                        ~env->coco.c_bit;
     hwaddr base = cr3 & 0xffffffe0;
 
     if (x86_vmx_ept_active(env)) {
@@ -347,6 +349,7 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
             if (env->features[FEAT_7_1_EAX] & CPUID_7_1_EAX_LAM) {
                 reserved &= ~(CR3_LAM_U57_MASK | CR3_LAM_U48_MASK);
             }
+            reserved &= ~env->coco.c_bit;
             if (t0 & reserved) {
                 raise_exception_ra(env, EXCP0D_GPF, GETPC());
             }
@@ -972,6 +975,10 @@ bool x86_cpu_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val)
         uint64_t update_mask = x86_efer_writable(env);
         uint64_t old = env->efer;
 
+        if (x86_coco_is_sev_es(env)) {
+            val &= ~MSR_EFER_SVME;
+        }
+
         /*
          * Reserved bits (Intel SDM 325462-093 Vol. 2D, WRMSR), LME while
          * paging is on (Vol. 3A, 5.1.2; AMD64 Architecture Programmer's
@@ -1018,6 +1025,14 @@ bool x86_cpu_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val)
         }
         env->pkrs = val;
         tlb_flush(cs);
+        break;
+    case MSR_AMD64_SEV:
+        return false;
+    case MSR_AMD64_SEV_ES_GHCB:
+        if (!x86_coco_is_sev_es(env)) {
+            return false;
+        }
+        env->coco.ghcb = val;
         break;
     case MSR_VM_HSAVE_PA:
         if (val & (0xfff | ((~0ULL) << env_archcpu(env)->phys_bits))) {
@@ -1597,6 +1612,10 @@ bool x86_cpu_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *valp)
         break;
     case MSR_EFER:
         val = env->efer;
+        /* VMRUN takes a VMSA only with it (KVM's svm_set_efer()). */
+        if (x86_coco_is_sev_es(env)) {
+            val |= MSR_EFER_SVME;
+        }
         break;
     case MSR_STAR:
         val = env->star;
@@ -1607,6 +1626,18 @@ bool x86_cpu_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *valp)
         break;
     case MSR_IA32_PKRS:
         val = env->pkrs;
+        break;
+    case MSR_AMD64_SEV:
+        if (!env->coco.c_bit) {
+            return false;
+        }
+        val = x86_coco_sev_status(env);
+        break;
+    case MSR_AMD64_SEV_ES_GHCB:
+        if (!x86_coco_is_sev_es(env)) {
+            return false;
+        }
+        val = env->coco.ghcb;
         break;
     case MSR_VM_HSAVE_PA:
         val = env->vm_hsave;

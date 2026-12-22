@@ -122,10 +122,13 @@ struct QEMU_PACKED sev_es_save_area {
     uint64_t br_to;
     uint64_t last_excp_from;
     uint64_t last_excp_to;
-    uint8_t reserved_0x298[80];
+    uint8_t reserved_0x298[72];
+    uint64_t spec_ctrl;
     uint32_t pkru;
     uint32_t tsc_aux;
-    uint8_t reserved_0x2f0[24];
+    uint64_t guest_tsc_scale;
+    uint64_t guest_tsc_offset;
+    uint64_t reg_prot_nonce;
     uint64_t rcx;
     uint64_t rdx;
     uint64_t rbx;

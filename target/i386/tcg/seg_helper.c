@@ -974,6 +974,7 @@ int exception_has_error_code(int intno)
     case 14:
     case 17:
     case EXCP15_CP:
+    case EXCP1D_VC:
     case EXCP1E_SX:
         return 1;
     }
@@ -2566,6 +2567,16 @@ static void iret_unblock_nmis(CPUX86State *env)
 #if !defined(CONFIG_USER_ONLY)
     if (env->vmx.nonroot && x86_vmx_virtual_nmis(env)) {
         env->vmx.vnmi_blocked = false;
+        return;
+    }
+    /*
+     * The hypervisor, which injects a SEV-ES guest's NMIs, cannot tell when
+     * their handler ends, but by its NMI Complete event (SEV-ES
+     * Guest-Hypervisor Communication Block Standardization, 56421 rev. 2.04,
+     * 4.4).
+     */
+    if (env->coco.type == X86_COCO_SEV_ES ||
+        env->coco.type == X86_COCO_SEV_SNP) {
         return;
     }
 #endif
