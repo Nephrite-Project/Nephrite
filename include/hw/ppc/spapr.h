@@ -796,6 +796,9 @@ static inline uint64_t ppc64_phys_to_real(uint64_t addr)
     return addr & ~0xF000000000000000ULL;
 }
 
+/* RTAS is the guest's, whatever of its memory it hands over. */
+#define SPAPR_RTAS_ATTRS ((MemTxAttrs) { .confidential = 1 })
+
 uint32_t rtas_ld(target_ulong phys, int n);
 uint64_t rtas_ldq(target_ulong phys, int n);
 void rtas_st(target_ulong phys, int n, uint32_t val);

@@ -1396,10 +1396,10 @@ static target_ulong h_int_set_queue_config(PowerPCCPU *cpu,
 
         /*
          * Validate the guest EQ. We should also check that the queue
-         * has been zeroed by the OS.
+         * has been zeroed by the OS. Secure guests share it afterwards.
          */
         eq = address_space_map(CPU(cpu)->as, qpage, &plen, true,
-                               MEMTXATTRS_UNSPECIFIED);
+                               (MemTxAttrs) { .confidential = 1 });
         if (plen != 1 << qsize) {
             qemu_log_mask(LOG_GUEST_ERROR, "XIVE: failed to map EQ @0x%"
                           HWADDR_PRIx "\n", qpage);
