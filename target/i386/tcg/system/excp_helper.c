@@ -1593,6 +1593,11 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
     };
     X86CocoResult r;
 
+    if (unlikely(env->coco.translate) && mmu_idx != MMU_PHYS_IDX) {
+        env->coco.translated_gpa = a.gpa;
+        env->coco.translated_priv = a.priv;
+        return false;
+    }
     r = coco_mem_access(env, &a);
     if (r == COCO_ACCESS_CONVERT && !probe) {
         /*

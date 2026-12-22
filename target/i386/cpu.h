@@ -785,6 +785,7 @@ typedef enum X86Seg {
 #define MSR_VM_HSAVE_PA                 0xc0010117
 #define MSR_AMD64_SEV_ES_GHCB           0xc0010130
 #define MSR_AMD64_SEV                   0xc0010131
+#define MSR_AMD64_GUEST_TSC_FREQ        0xc0010134
 #define MSR_SVM_KEY                     0xc0010118
 #define MSR_AMD64_AVIC_DOORBELL         0xc001011b
 
@@ -2768,6 +2769,7 @@ typedef struct X86CocoVCPU {
      */
     uint64_t c_bit;
     uint64_t s_bit;
+    uint8_t vmpl;
     /*
      * A page table entry lies where the walk cannot take it from: why, an
      * X86CocoResult, and where.
@@ -2776,11 +2778,17 @@ typedef struct X86CocoVCPU {
     bool walk_priv;
     int walk_result;
     uint64_t walk_gpa;
+    /* x86_coco_translate() asks the TLB fill for the address alone. */
+    bool translate;
+    bool translated_priv;
+    uint64_t translated_gpa;
     /* The last access that was logged as one that never ends. */
     uint64_t retried;
     /* SEV_FEATURES, and MSR C001_0130h: the GHCB's address or a request. */
     uint64_t features;
     uint64_t ghcb;
+    /* The GHCB that a SEV-SNP guest registered. */
+    uint64_t ghcb_registered;
     /*
      * SEV-ES: INIT came, and only a SIPI goes on; the first one starts the
      * vCPU from its launch state, later ones end the AP reset hold it is in.
@@ -2788,6 +2796,19 @@ typedef struct X86CocoVCPU {
     bool wait_sipi;
     bool started;
     X86CocoHold hold;
+    /*
+     * SEV-SNP: no VMSA is there to run, and the one that the next INIT
+     * brings.
+     */
+    bool offline;
+    bool vmsa_pending;
+    uint64_t vmsa_gpa;
+    /*
+     * The guest's TSC against TCG's: an 8.32 fixed-point number, or 0 where
+     * they are the same, and what it is ahead.
+     */
+    uint64_t tsc_scale;
+    uint64_t tsc_offset;
 } X86CocoVCPU;
 
 typedef struct CPUArchState {

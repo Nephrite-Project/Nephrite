@@ -20,5 +20,7 @@ i386_tcg_coco_ss = ss.source_set()
 i386_tcg_coco_ss.add(when: 'CONFIG_SEV', if_true: files(
   'ghcb.c',
   'sev_fw.c',
+  'snp.c',
+  'snp_fw.c',
 ), if_false: files('sev-guest-stub.c'))
 i386_system_ss.add_all(when: 'CONFIG_TCG', if_true: i386_tcg_coco_ss)

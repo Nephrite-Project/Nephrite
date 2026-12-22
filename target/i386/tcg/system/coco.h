@@ -46,6 +46,8 @@ typedef struct X86CocoState {
     uint64_t s_bit;
     /* SEV_FEATURES of the vCPUs. */
     uint64_t features;
+    /* The rate that the guest's TSC is to have, or 0: TCG's. */
+    uint32_t tsc_khz;
 } X86CocoState;
 
 extern X86CocoState x86_coco;
@@ -90,6 +92,15 @@ static inline bool x86_coco_is_sev_es(const CPUX86State *env)
 
 uint64_t x86_coco_sev_status(CPUX86State *env);
 
+/* The rate of TCG's TSC, and an 8.32 number that makes KHZ of it. */
+uint32_t x86_coco_tsc_khz(void);
+uint64_t x86_coco_tsc_scale(uint32_t khz);
+/*
+ * Secure TSC: MSR C001_0134h, GUEST_TSC_FREQ, in MHz, and TSC_FACTOR, by how
+ * many hundred-thousandths the TSC is slower than that.
+ */
+uint32_t x86_coco_tsc_freq(uint32_t *factor);
+
 /*
  * An instruction or event that the hypervisor or the TDX module takes, by its
  * SVM exit code: #VC or #VE where the guest has to handle it.
@@ -111,6 +122,12 @@ void x86_ghcb_reset(CPUX86State *env);
 void x86_ghcb_restart(void);
 void x86_ghcb_hold_sipi(CPUX86State *env);
 
+/* SEV-SNP: snp.c and snp_fw.c. */
+void x86_snp_init_ipi(CPUX86State *env);
+uint64_t x86_snp_guest_request(hwaddr req, hwaddr resp);
+bool x86_snp_ap_creation(CPUX86State *env, uint64_t info1, hwaddr vmsa,
+                         uint64_t features);
+
 /* coco_mem.c */
 void coco_mem_init(void);
 /* The memory of a new guest in the place of the last one, all as at first. */
@@ -121,6 +138,12 @@ RAMBlock *coco_ram_block(hwaddr gpa, ram_addr_t *offset, bool *writable);
 X86CocoResult coco_mem_access(CPUX86State *env, X86CocoAccess *a);
 
 void x86_coco_implicit_convert(CPUX86State *env, hwaddr gpa, bool to_private);
+/*
+ * Where LINEAR lies by the guest's page tables, for an instruction's operand
+ * that is a page, not its contents: with the faults of a load.
+ */
+hwaddr x86_coco_translate(CPUX86State *env, vaddr linear, bool *priv,
+                          uintptr_t ra);
 /* The hypervisor cannot go on with the guest: the VM stops. */
 void x86_coco_stop(CPUState *cs, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
 G_NORETURN void x86_coco_fatal(CPUX86State *env, uintptr_t ra,
@@ -137,9 +160,21 @@ void coco_sev_encrypt(RAMBlock *rb, ram_addr_t offset, size_t len);
 void coco_sev_ram_add(RAMBlock *rb);
 
 /*
- * The page at GPA is from then on kept as that view has it, with the other
- * vCPUs out of guest code.
+ * The state of the 4 KiB page at GPA, for SEV-SNP and TDX: NULL where no RAM
+ * is there. The flags change with the other vCPUs out of guest code, or by
+ * the guest's own instructions, which the page's owner orders.
  */
-void coco_convert(hwaddr gpa, bool to_private);
+uint32_t *coco_page_flags(hwaddr gpa, RAMBlock **prb, ram_addr_t *poffset);
+bool coco_page_private(hwaddr gpa);
+/*
+ * Hands LEN bytes at GPA over, with the other vCPUs out of guest code. Under
+ * SEV and SEV-ES, the page at GPA is from then on kept as that view has it.
+ */
+void coco_convert(hwaddr gpa, uint64_t len, bool to_private, bool as_2m);
+void coco_smash(hwaddr gpa);
+/* Private memory as the guest or the firmware reads and writes it. */
+bool coco_private_read(hwaddr gpa, void *buf, size_t len);
+bool coco_private_write(hwaddr gpa, const void *buf, size_t len);
+void coco_private_ram_add(RAMBlock *rb);
 
 #endif

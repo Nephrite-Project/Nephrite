@@ -1145,8 +1145,10 @@ sev_snp_launch_start(SevCommonState *sev_common)
     if (is_sev_feature_set(sev_common, SVM_SEV_FEAT_SECURE_TSC) &&
         sev_snp_guest->tsc_khz) {
         rc = -EINVAL;
-        if (kvm_enabled() &&
-            kvm_check_extension(kvm_state, KVM_CAP_VM_TSC_CONTROL)) {
+        if (tcg_enabled()) {
+            rc = sev_fw_set_tsc_khz(sev_snp_guest->tsc_khz);
+        } else if (kvm_enabled() &&
+                   kvm_check_extension(kvm_state, KVM_CAP_VM_TSC_CONTROL)) {
             rc = kvm_vm_ioctl(kvm_state, KVM_SET_TSC_KHZ, sev_snp_guest->tsc_khz);
         }
         if (rc < 0) {
@@ -1606,7 +1608,9 @@ static int snp_launch_update_cpuid(uint32_t cpuid_addr, void *hva,
     /* get the cpuid list from KVM */
     do {
         kvm_cpuid_info.cpuid.nent = ++i;
-        if (kvm_enabled()) {
+        if (tcg_enabled()) {
+            ret = sev_fw_get_cpuid(cs, &kvm_cpuid_info.cpuid);
+        } else if (kvm_enabled()) {
             ret = kvm_vcpu_ioctl(cs, KVM_GET_CPUID2, &kvm_cpuid_info);
         } else {
             ret = -ENODEV;
@@ -1875,6 +1879,14 @@ static int sev_init_supported_features(ConfidentialGuestSupport *cgs,
         sev_common->supported_sev_features |= SVM_SEV_FEAT_SNP_ACTIVE;
     }
     return 0;
+}
+
+static void sev_common_tcg_add_private_ram(ConfidentialGuestSupport *cgs,
+                                           RAMBlock *rb)
+{
+    if (tcg_enabled()) {
+        sev_fw_add_private_ram(rb);
+    }
 }
 
 static int sev_common_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
@@ -2974,6 +2986,7 @@ sev_common_class_init(ObjectClass *oc, const void *data)
     klass->kvm_init = sev_common_kvm_init;
     /* TCG answers what sev_common_kvm_init() asks of KVM and the firmware. */
     klass->tcg_init = sev_common_tcg_init;
+    klass->tcg_add_private_ram = sev_common_tcg_add_private_ram;
     /*
      * the exit phase makes sure sev handles reset after all legacy resets
      * have taken place (in the hold phase) and IGVM has also properly

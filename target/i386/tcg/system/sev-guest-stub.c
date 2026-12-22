@@ -1,5 +1,5 @@
 /*
- * SEV-ES guests under TCG, where Nephrite is built without SEV
+ * SEV-ES and SEV-SNP guests under TCG, where Nephrite is built without SEV
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -23,7 +23,27 @@ void x86_ghcb_hold_sipi(CPUX86State *env)
     g_assert_not_reached();
 }
 
+void x86_snp_init_ipi(CPUX86State *env)
+{
+    g_assert_not_reached();
+}
+
 void HELPER(vmgexit)(CPUX86State *env)
+{
+    g_assert_not_reached();
+}
+
+void HELPER(pvalidate)(CPUX86State *env)
+{
+    g_assert_not_reached();
+}
+
+void HELPER(rmpadjust)(CPUX86State *env)
+{
+    g_assert_not_reached();
+}
+
+void HELPER(rmpquery)(CPUX86State *env)
 {
     g_assert_not_reached();
 }

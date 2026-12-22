@@ -1,5 +1,5 @@
 /*
- * SEV-ES's guest-hypervisor communication, for TCG
+ * SEV-ES's and SEV-SNP's guest-hypervisor communication, for TCG
  *
  * The hypervisor's side of the SEV-ES Guest-Hypervisor Communication Block
  * Standardization, AMD 56421 rev. 2.04, which its section numbers and tables
@@ -13,8 +13,10 @@
 #include "qemu/error-report.h"
 #include "qemu/log.h"
 #include "qemu/main-loop.h"
+#include "qemu/units.h"
 #include "cpu.h"
 #include "coco.h"
+#include "accel/tcg/confidential.h"
 #include "accel/tcg/cpu-loop.h"
 #include "exec/helper-proto.h"
 #include "exec/target_page.h"
@@ -35,6 +37,12 @@
 #define GHCB_MSR_CPUID_RESP         0x005
 #define GHCB_MSR_RESET_HOLD_REQ     0x006
 #define GHCB_MSR_RESET_HOLD_RESP    0x007
+#define GHCB_MSR_PREF_GPA_REQ       0x010
+#define GHCB_MSR_PREF_GPA_RESP      0x011
+#define GHCB_MSR_REG_GPA_REQ        0x012
+#define GHCB_MSR_REG_GPA_RESP       0x013
+#define GHCB_MSR_PSC_REQ            0x014
+#define GHCB_MSR_PSC_RESP           0x015
 #define GHCB_MSR_HV_FT_REQ          0x080
 #define GHCB_MSR_HV_FT_RESP         0x081
 #define GHCB_MSR_TERM_REQ           0x100
@@ -66,16 +74,33 @@
 #define GHCB_EXIT_NMI_COMPLETE      0x80000003
 #define GHCB_EXIT_RESET_HOLD        0x80000004
 #define GHCB_EXIT_JUMP_TABLE        0x80000005
+#define GHCB_EXIT_PSC               0x80000010
+#define GHCB_EXIT_GUEST_REQUEST     0x80000011
+#define GHCB_EXIT_EXT_GUEST_REQUEST 0x80000012
+#define GHCB_EXIT_AP_CREATION       0x80000013
 #define GHCB_EXIT_HV_FEATURES       0x8000fffd
 #define GHCB_EXIT_TERM_REQUEST      0x8000fffe
 #define GHCB_EXIT_UNSUPPORTED       0x8000ffff
 
 /* Why a VMGEXIT was malformed (Table 8). */
+#define GHCB_ERR_NOT_REGISTERED     1
 #define GHCB_ERR_USAGE              2
 #define GHCB_ERR_SCRATCH            3
 #define GHCB_ERR_MISSING_INPUT      4
 #define GHCB_ERR_INPUT              5
 #define GHCB_ERR_EVENT              6
+
+/* A Page State Change's failures (4.1.6). */
+#define PSC_ERR_HEADER              (1ULL << 32 | 1)
+#define PSC_ERR_ENTRY               (1ULL << 32 | 2)
+#define PSC_ERR_GENERIC             (0x100ULL << 32)
+#define PSC_MAX_ENTRIES             253
+#define PSC_PRIVATE                 1
+#define PSC_SHARED                  2
+
+/* In a guest message's header (SEV-SNP ABI 56860 rev. 1.58, Table 100). */
+#define SNP_MSG_TYPE                0x34
+#define SNP_MSG_REPORT_REQ          5
 
 /* What the GHCB protocol keeps for the whole guest. */
 static uint64_t ap_jump_table;
@@ -184,8 +209,11 @@ static bool ghcb_input_valid(const GHCB *g)
         return rax && rcx && rdx;
     case SVM_EXIT_MWAIT:
         return rax && rcx;
+    case GHCB_EXIT_AP_CREATION:
+        return rax || (uint32_t)g->info1 == 2;
     case GHCB_EXIT_MMIO_READ:
     case GHCB_EXIT_MMIO_WRITE:
+    case GHCB_EXIT_PSC:
         return ghcb_valid(g, GHCB_SW_SCRATCH);
     default:
         return true;
@@ -272,6 +300,96 @@ static void ghcb_mmio(GHCB *g, bool write)
     }
 }
 
+/*
+ * A Page State Change of LEN bytes at GPA. Every other vCPU is out of guest
+ * code meanwhile.
+ */
+static bool psc_one(CPUX86State *env, hwaddr gpa, uint64_t len, bool private)
+{
+    CPUState *cs = env_cpu(env);
+    TCGExclusive x;
+
+    if (private && !coco_page_flags(gpa, NULL, NULL)) {
+        return false;
+    }
+    x = tcg_exclusive_begin(cs);
+    coco_convert(gpa, len, private, len != TARGET_PAGE_SIZE);
+    tcg_exclusive_end(cs, x);
+    return true;
+}
+
+/*
+ * A SNP Guest Request. The extended one brings a report's certificates as
+ * well: none, as with KVM where its user has none to give (4.1.8).
+ */
+static void ghcb_guest_request(GHCB *g)
+{
+    static const uint8_t end_of_table[24];
+    uint8_t type;
+
+    if (((g->info1 | g->info2) & ~TARGET_PAGE_MASK) || g->info1 == g->info2) {
+        ghcb_malformed(g, GHCB_ERR_INPUT);
+        return;
+    }
+    if (g->code == GHCB_EXIT_EXT_GUEST_REQUEST &&
+        shared_rw(g->info1 + SNP_MSG_TYPE, &type, 1, false) &&
+        type == SNP_MSG_REPORT_REQ) {
+        if (!ghcb_valid(g, GHCB_RAX) || !ghcb_valid(g, GHCB_RBX) ||
+            (g->rax & ~TARGET_PAGE_MASK)) {
+            ghcb_malformed(g, GHCB_ERR_INPUT);
+            return;
+        }
+        if (g->rbx) {
+            shared_rw(g->rax, (void *)end_of_table, sizeof(end_of_table),
+                      true);
+        }
+    }
+    ghcb_result(g, 0, x86_snp_guest_request(g->info1, g->info2));
+}
+
+static void ghcb_psc(GHCB *g)
+{
+    uint8_t *h = ghcb_scratch(g, 8);
+    uint16_t cur, end;
+
+    if (!h) {
+        return;
+    }
+    cur = lduw_le_p(h);
+    end = lduw_le_p(h + 2);
+    if (end >= PSC_MAX_ENTRIES ||
+        !ghcb_scratch(g, 8 + 8 * ((uint64_t)end + 1))) {
+        ghcb_result(g, 0, PSC_ERR_HEADER);
+        return;
+    }
+    for (; cur <= end; cur++) {
+        uint8_t *e = h + 8 + 8 * cur;
+        uint64_t entry = ldq_le_p(e);
+        uint64_t gpa = entry & 0xffffffffff000ULL;
+        unsigned int op = extract64(entry, 52, 4), page = entry & 0xfff;
+        bool huge = extract64(entry, 56, 1);
+        unsigned int pages = huge ? 512 : 1;
+
+        stw_le_p(h, cur);
+        if (page > pages || (huge && (gpa & (2 * MiB - 1)))) {
+            ghcb_result(g, 0, PSC_ERR_ENTRY);
+            return;
+        }
+        /* The hypervisor need not follow the hints about page sizes. */
+        if ((op == PSC_PRIVATE || op == PSC_SHARED) && page < pages) {
+            uint64_t len = (uint64_t)(pages - page) * TARGET_PAGE_SIZE;
+
+            if (!psc_one(g->env, gpa + (uint64_t)page * TARGET_PAGE_SIZE, len,
+                         op == PSC_PRIVATE)) {
+                ghcb_result(g, 0, PSC_ERR_GENERIC);
+                return;
+            }
+        }
+        stq_le_p(e, (entry & ~0xfffULL) | pages);
+    }
+    stw_le_p(h, cur);
+}
+
 /* The hypervisor ends the guest, as Nephrite does under KVM. */
 static void ghcb_terminate(CPUX86State *env, uint64_t set, uint64_t reason,
                            uint64_t info)
@@ -326,6 +444,7 @@ void x86_ghcb_hold_sipi(CPUX86State *env)
 static void ghcb_msr_protocol(CPUX86State *env)
 {
     uint64_t msr = env->coco.ghcb;
+    bool snp = env->coco.type == X86_COCO_SEV_SNP;
 
     switch (msr & GHCB_MSR_INFO_MASK) {
     case GHCB_MSR_SEV_INFO_REQ:
@@ -346,6 +465,32 @@ static void ghcb_msr_protocol(CPUX86State *env)
     case GHCB_MSR_HV_FT_REQ:
         env->coco.ghcb = GHCB_FT << 12 | GHCB_MSR_HV_FT_RESP;
         break;
+    case GHCB_MSR_PREF_GPA_REQ:
+        if (!snp) {
+            ghcb_terminate(env, 0, 0, msr);
+        }
+        env->coco.ghcb = ~GHCB_MSR_INFO_MASK | GHCB_MSR_PREF_GPA_RESP;
+        break;
+    case GHCB_MSR_REG_GPA_REQ:
+        if (!snp) {
+            ghcb_terminate(env, 0, 0, msr);
+        }
+        env->coco.ghcb_registered = msr & ~GHCB_MSR_INFO_MASK;
+        env->coco.ghcb = env->coco.ghcb_registered | GHCB_MSR_REG_GPA_RESP;
+        break;
+    case GHCB_MSR_PSC_REQ: {
+        unsigned int op = extract64(msr, 52, 4);
+        bool ok;
+
+        if (!snp) {
+            ghcb_terminate(env, 0, 0, msr);
+        }
+        ok = (op == PSC_PRIVATE || op == PSC_SHARED) &&
+             psc_one(env, msr & 0xffffffffff000ULL, TARGET_PAGE_SIZE,
+                     op == PSC_PRIVATE);
+        env->coco.ghcb = (uint64_t)!ok << 32 | GHCB_MSR_PSC_RESP;
+        break;
+    }
     case GHCB_MSR_TERM_REQ:
         ghcb_terminate(env, extract64(msr, 12, 4), extract64(msr, 16, 8), msr);
         break;
@@ -360,6 +505,7 @@ static void ghcb_msr_protocol(CPUX86State *env)
 static void ghcb_event(GHCB *g)
 {
     CPUX86State *env = g->env;
+    bool snp = env->coco.type == X86_COCO_SEV_SNP;
 
     switch (g->code) {
     case SVM_EXIT_READ_DR7:
@@ -442,6 +588,28 @@ static void ghcb_event(GHCB *g)
         ghcb_terminate(env, g->info1 & 0xf, extract64(g->info1, 4, 8),
                        g->info2);
         break;
+    case GHCB_EXIT_PSC:
+        if (!snp) {
+            ghcb_malformed(g, GHCB_ERR_EVENT);
+            break;
+        }
+        ghcb_psc(g);
+        break;
+    case GHCB_EXIT_GUEST_REQUEST:
+    case GHCB_EXIT_EXT_GUEST_REQUEST:
+        if (!snp) {
+            ghcb_malformed(g, GHCB_ERR_EVENT);
+            break;
+        }
+        ghcb_guest_request(g);
+        break;
+    case GHCB_EXIT_AP_CREATION:
+        if (!snp) {
+            ghcb_malformed(g, GHCB_ERR_EVENT);
+        } else if (!x86_snp_ap_creation(env, g->info1, g->info2, g->rax)) {
+            ghcb_malformed(g, GHCB_ERR_INPUT);
+        }
+        break;
     case GHCB_EXIT_UNSUPPORTED:
         /* The guest met a #VC that it cannot handle: KVM ends it. */
         error_report("SEV-ES guest does not support #VC 0x%" PRIx64, g->info1);
@@ -485,7 +653,10 @@ void HELPER(vmgexit)(CPUX86State *env)
     g->info1 = ghcb_get(g, GHCB_SW_EXITINFO1);
     g->info2 = ghcb_get(g, GHCB_SW_EXITINFO2);
 
-    if (ldl_le_p(g->page + GHCB_USAGE)) {
+    if (env->coco.type == X86_COCO_SEV_SNP &&
+        env->coco.ghcb_registered != gpa) {
+        ghcb_malformed(g, GHCB_ERR_NOT_REGISTERED);
+    } else if (ldl_le_p(g->page + GHCB_USAGE)) {
         ghcb_malformed(g, GHCB_ERR_USAGE);
     } else if (!ghcb_input_valid(g)) {
         ghcb_malformed(g, GHCB_ERR_MISSING_INPUT);

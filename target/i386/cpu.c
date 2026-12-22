@@ -11494,7 +11494,9 @@ int x86_cpu_pending_interrupt(const CPUState *cs, int interrupt_request)
     if (env->vmx.nonroot) {
         return x86_vmx_pending_interrupt(env, interrupt_request);
     }
-    if (env->coco.wait_sipi) {
+    if (env->coco.offline) {
+        interrupt_request &= CPU_INTERRUPT_POLL;
+    } else if (env->coco.wait_sipi) {
         interrupt_request &= CPU_INTERRUPT_POLL | CPU_INTERRUPT_SIPI;
     }
 #endif

@@ -172,6 +172,7 @@
 #define SVM_EXIT_NPF            0x400
 #define SVM_EXIT_AVIC_INCOMPLETE_IPI 0x401
 #define SVM_EXIT_AVIC_NOACCEL   0x402
+#define SVM_VMEXIT_NOT_VALIDATED 0x404
 #define SVM_EXIT_PML_FULL       0x407
 
 #define SVM_EXIT_ERR            -1

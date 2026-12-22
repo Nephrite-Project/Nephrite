@@ -31,6 +31,7 @@
 #include "exec/target_page.h"
 #include "tcg/helper-tcg.h"
 #include "coco.h"
+#include "sev.h"
 #include "tcg/seg_helper.h"
 #include "hw/i386/apic.h"
 
@@ -1632,6 +1633,12 @@ bool x86_cpu_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *valp)
             return false;
         }
         val = x86_coco_sev_status(env);
+        break;
+    case MSR_AMD64_GUEST_TSC_FREQ:
+        if (!(env->coco.features & SVM_SEV_FEAT_SECURE_TSC)) {
+            return false;
+        }
+        val = x86_coco_tsc_freq(NULL);
         break;
     case MSR_AMD64_SEV_ES_GHCB:
         if (!x86_coco_is_sev_es(env)) {

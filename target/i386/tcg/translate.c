@@ -162,8 +162,9 @@ typedef struct DisasContext {
 #ifndef CONFIG_USER_ONLY
     /* GUEST() */
     bool intercepts;
-    /* The guest is a SEV-ES one. */
+    /* The guest is a SEV-ES or a SEV-SNP one, and the latter. */
     bool sev_es;
+    bool sev_snp;
     /* The TB counts its instructions for the PMU (tcg/system/pmu.c). */
     bool pmu;
     /* AMD's: far control transfers count as mispredicted branches. */
@@ -251,6 +252,7 @@ typedef struct DisasContext {
 #define SVM(S)    false
 #define GUEST(S)  false
 #define UAI(S)    false
+#define SNP(S)    false
 #else
 #define PE(S)     (((S)->flags & HF_PE_MASK) != 0)
 #define CPL(S)    ((S)->cpl)
@@ -259,6 +261,7 @@ typedef struct DisasContext {
 /* SVM, VMX, or what runs a confidential guest intercepts instructions. */
 #define GUEST(S)  ((S)->intercepts)
 #define UAI(S)    ((S)->uai)
+#define SNP(S)    ((S)->sev_snp)
 #endif
 #if defined(CONFIG_USER_ONLY) && defined(TARGET_X86_64)
 #define VM86(S)   false
@@ -338,6 +341,9 @@ STUB_HELPER(svm_check_intercept, TCGv_env env, TCGv_i32 type,
 STUB_HELPER(vmload, TCGv_env env, TCGv_i32 aflag)
 STUB_HELPER(vmmcall, TCGv_env env)
 STUB_HELPER(vmgexit, TCGv_env env)
+STUB_HELPER(pvalidate, TCGv_env env)
+STUB_HELPER(rmpadjust, TCGv_env env)
+STUB_HELPER(rmpquery, TCGv_env env)
 STUB_HELPER(vmrun, TCGv_env env, TCGv_i32 aflag, TCGv_i32 pc_ofs)
 STUB_HELPER(vmsave, TCGv_env env, TCGv_i32 aflag)
 STUB_HELPER(write_crN, TCGv_env env, TCGv_i32 reg, TCGv val)
@@ -2522,6 +2528,31 @@ static void gen_far_jmp(DisasContext *s)
     s->base.is_jmp = DISAS_JUMP;
 }
 
+/*
+ * RMPQUERY, RMPADJUST, and PVALIDATE, which PREFIX tells from what else has
+ * their opcodes: false where the instruction is not one, as without SEV-SNP.
+ * PVALIDATE is the only one outside of 64-bit mode (AMD64 Architecture
+ * Programmer's Manual Volume 3, 24594 rev. 3.39).
+ */
+static bool gen_snp(DisasContext *s, int prefix, void (*helper)(TCGv_env))
+{
+    if (!SNP(s) || !(s->prefix & prefix)) {
+        return false;
+    }
+    if (prefix == PREFIX_REPZ && !CODE64(s)) {
+        gen_illegal_opcode(s);
+        return true;
+    }
+    if (check_cpl0(s)) {
+        gen_update_cc_op(s);
+        gen_update_eip_cur(s);
+        helper(tcg_env);
+        assume_cc_op(s, CC_OP_EFLAGS);
+        s->base.is_jmp = DISAS_EOB_NEXT;
+    }
+    return true;
+}
+
 static void gen_svm_check_intercept(DisasContext *s, uint32_t type)
 {
     /* no SVM activated; fast case */
@@ -4317,7 +4348,10 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             break;
 
 #ifndef CONFIG_USER_ONLY
-        case 0xfd: /* RDPRU */
+        case 0xfd: /* RDPRU, RMPQUERY with f3 */
+            if (gen_snp(s, PREFIX_REPZ, gen_helper_rmpquery)) {
+                break;
+            }
             if (!(s->cpuid_8000_0008_ebx_features &
                   CPUID_8000_0008_EBX_RDPRU)) {
                 goto illegal_op;
@@ -4330,7 +4364,10 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             break;
 #endif
 
-        case 0xfe: /* INVLPGB */
+        case 0xfe: /* INVLPGB, RMPADJUST with f3 */
+            if (gen_snp(s, PREFIX_REPZ, gen_helper_rmpadjust)) {
+                break;
+            }
             if (!(s->cpuid_8000_0008_ebx_features &
                   CPUID_8000_0008_EBX_INVLPGB) || !PE(s) || VM86(s)) {
                 goto illegal_op;
@@ -4347,7 +4384,10 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             s->base.is_jmp = DISAS_EOB_NEXT;
             break;
 
-        case 0xff: /* TLBSYNC */
+        case 0xff: /* TLBSYNC, PVALIDATE with f2 */
+            if (gen_snp(s, PREFIX_REPNZ, gen_helper_pvalidate)) {
+                break;
+            }
             if (!(s->cpuid_8000_0008_ebx_features &
                   CPUID_8000_0008_EBX_INVLPGB) || !PE(s) || VM86(s)) {
                 goto illegal_op;
@@ -4682,6 +4722,7 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
                      env->coco.type >= X86_COCO_SEV_ES;
     dc->sev_es = env->coco.type == X86_COCO_SEV_ES ||
                  env->coco.type == X86_COCO_SEV_SNP;
+    dc->sev_snp = env->coco.type == X86_COCO_SEV_SNP;
     dc->pmu = x86_pmu_enabled(env);
     dc->pmu_far_misses = !IS_INTEL_CPU(env);
     if (flags & HF_CS64_MASK) {
