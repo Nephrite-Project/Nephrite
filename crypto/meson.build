@@ -1,5 +1,6 @@
 crypto_ss.add(genh)
 crypto_ss.add(files(
+  'aes-gcm.c',
   'afsplit.c',
   'akcipher.c',
   'block-luks.c',
