@@ -2,6 +2,7 @@
 
 test_s390x_timeouts = {
   'ccw_virtio' : 420,
+  'protvirt' : 240,
   'secure_ipl' : 360,
 }
 
@@ -13,6 +14,7 @@ tests_s390x_system_quick = [
 tests_s390x_system_thorough = [
   'boot_4k',
   'ccw_virtio',
+  'protvirt',
   'pxelinux',
   'replay',
   'secure_ipl',
