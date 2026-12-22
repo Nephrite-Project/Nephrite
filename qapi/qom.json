@@ -1015,6 +1015,36 @@
             '*debug-swap': 'bool' } }
 
 ##
+# @RmeGuestMeasurementAlgorithm:
+#
+# @sha256: Use the SHA256 algorithm
+#
+# @sha512: Use the SHA512 algorithm
+#
+# Since: 11.2
+##
+{ 'enum': 'RmeGuestMeasurementAlgorithm',
+  'data': ['sha256', 'sha512'] }
+
+##
+# @RmeGuestProperties:
+#
+# Properties for rme-guest objects.
+#
+# @personalization-value: Realm Personalization Value, up to 64 bytes
+#     encoded with base64, which attestation tokens carry to tell the
+#     Realm from others.  (default: all zeros)
+#
+# @measurement-algorithm: Realm measurement algorithm
+#     (default: sha512)
+#
+# Since: 11.2
+##
+{ 'struct': 'RmeGuestProperties',
+  'data': { '*personalization-value': 'str',
+            '*measurement-algorithm': 'RmeGuestMeasurementAlgorithm' } }
+
+##
 # @SevGuestProperties:
 #     Properties for sev-guest objects.
 #
@@ -1305,6 +1335,7 @@
     { 'name': 'pr-manager-helper',
       'if': 'CONFIG_LINUX' },
     'qtest',
+    'rme-guest',
     'rng-builtin',
     'rng-egd',
     { 'name': 'rng-random',
@@ -1383,6 +1414,7 @@
       'pr-manager-helper':          { 'type': 'PrManagerHelperProperties',
                                       'if': 'CONFIG_LINUX' },
       'qtest':                      'QtestProperties',
+      'rme-guest':                  'RmeGuestProperties',
       'rng-egd':                    'RngEgdProperties',
       'rng-random':                 { 'type': 'RngRandomProperties',
                                       'if': 'CONFIG_POSIX' },

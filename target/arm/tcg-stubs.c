@@ -10,6 +10,7 @@
 #include "qemu/osdep.h"
 #include "cpu.h"
 #include "internals.h"
+#include "hw/arm/realm.h"
 
 void write_v7m_exception(CPUARMState *env, uint32_t new_exc)
 {
@@ -18,6 +19,16 @@ void write_v7m_exception(CPUARMState *env, uint32_t new_exc)
 
 void raise_exception_ra(CPUARMState *env, uint32_t excp, uint64_t syndrome,
                         uint32_t target_el, uintptr_t ra)
+{
+    g_assert_not_reached();
+}
+
+bool arm_machine_is_realm(MachineState *ms)
+{
+    return false;
+}
+
+void arm_realm_init(MachineState *ms, hwaddr base, hwaddr highest, int pa_bits)
 {
     g_assert_not_reached();
 }

@@ -35,6 +35,7 @@
 #include "qemu/target-info.h"
 #include "monitor/qdev.h"
 #include "hw/core/sysbus.h"
+#include "hw/arm/realm.h"
 #include "hw/arm/boot.h"
 #include "hw/arm/virt.h"
 #include "hw/block/flash.h"
@@ -1819,6 +1820,19 @@ static void virt_flash_create(VirtMachineState *vms)
     vms->flash[1] = virt_flash_create1(vms, "virt.flash1", "pflash1");
 }
 
+/* No device may stay unrealized. */
+static void virt_flash_remove(VirtMachineState *vms)
+{
+    for (int i = 0; i < ARRAY_SIZE(vms->flash); i++) {
+        g_autofree char *prop = g_strdup_printf("pflash%d", i);
+
+        object_property_del(OBJECT(vms), prop);
+        object_unparent(OBJECT(vms->flash[i]));
+        object_unref(OBJECT(vms->flash[i]));
+        vms->flash[i] = NULL;
+    }
+}
+
 static void virt_flash_map1(PFlashCFI01 *flash,
                             hwaddr base, hwaddr size,
                             MemoryRegion *sysmem)
@@ -1914,11 +1928,25 @@ static bool virt_firmware_init(VirtMachineState *vms,
                                   drive_get(IF_PFLASH, 0, i));
     }
 
+    pflash_blk0 = pflash_cfi01_get_blk(vms->flash[0]);
+    bios_name = MACHINE(vms)->firmware;
+
+    if (arm_machine_is_realm(MACHINE(vms))) {
+        /*
+         * The host's flash is no memory of the Realm's own, and edk2 refuses
+         * to go on in a Realm that has it.
+         */
+        if (pflash_blk0 || pflash_cfi01_get_blk(vms->flash[1]) || bios_name) {
+            error_report("mach-virt: a Realm has no flash: its firmware has "
+                         "to be one that -kernel loads");
+            exit(1);
+        }
+        virt_flash_remove(vms);
+        return false;
+    }
+
     virt_flash_map(vms, sysmem, secure_sysmem);
 
-    pflash_blk0 = pflash_cfi01_get_blk(vms->flash[0]);
-
-    bios_name = MACHINE(vms)->firmware;
     if (bios_name) {
         char *fname;
         MemoryRegion *mr;
@@ -2932,6 +2960,19 @@ static void machvirt_init(MachineState *machine)
         virt_set_memmap(vms, pa_bits);
     }
 
+    if (arm_machine_is_realm(machine)) {
+        if (vms->secure || vms->virt || vms->mte) {
+            error_report("mach-virt: a Realm has neither EL3, EL2, nor MTE");
+            exit(1);
+        }
+        if (vms->gic_version == VIRT_GIC_VERSION_NOSEL) {
+            vms->gic_version = VIRT_GIC_VERSION_3;
+        } else if (vms->gic_version == VIRT_GIC_VERSION_2) {
+            error_report("mach-virt: a Realm needs a GICv3");
+            exit(1);
+        }
+    }
+
     /* We can probe only here because during property set
      * KVM is not available yet
      */
@@ -2963,11 +3004,11 @@ static void machvirt_init(MachineState *machine)
      * The usual case is that we do use QEMU's PSCI implementation;
      * if the guest has EL2 then we will use SMC as the conduit,
      * and otherwise we will use HVC (for backwards compatibility and
-     * because if we're using KVM then we must use HVC).
+     * because if we're using KVM then we must use HVC). A Realm has SMC.
      */
     if (vms->secure && firmware_loaded) {
         vms->psci_conduit = QEMU_PSCI_CONDUIT_DISABLED;
-    } else if (vms->virt) {
+    } else if (vms->virt || arm_machine_is_realm(machine)) {
         vms->psci_conduit = QEMU_PSCI_CONDUIT_SMC;
     } else {
         vms->psci_conduit = QEMU_PSCI_CONDUIT_HVC;
@@ -3070,6 +3111,12 @@ static void machvirt_init(MachineState *machine)
             object_property_set_bool(cpuobj, "has_el2", false, NULL);
         }
 
+        if (arm_machine_is_realm(machine) &&
+            object_property_find(cpuobj, "sme")) {
+            /* No parameter of a Realm lets it have SME. */
+            object_property_set_bool(cpuobj, "sme", false, NULL);
+        }
+
         if (vmc->no_kvm_steal_time &&
             object_property_find(cpuobj, "kvm-steal-time")) {
             object_property_set_bool(cpuobj, "kvm-steal-time", false, NULL);
@@ -3160,12 +3207,19 @@ static void machvirt_init(MachineState *machine)
     fdt_add_timer_nodes(vms);
     fdt_add_cpu_nodes(vms);
 
+    if (arm_machine_is_realm(machine)) {
+        arm_realm_init(machine, vms->memmap[VIRT_MEM].base, vms->highest_gpa,
+                       arm_pamax(ARM_CPU(first_cpu)));
+    }
+
     memory_region_add_subregion(sysmem, vms->memmap[VIRT_MEM].base,
                                 machine->ram);
 
     cxl_fmws_update_mmio();
 
-    virt_flash_fdt(vms, sysmem, secure_sysmem ?: sysmem);
+    if (!arm_machine_is_realm(machine)) {
+        virt_flash_fdt(vms, sysmem, secure_sysmem ?: sysmem);
+    }
 
     create_gic(vms, sysmem);
     create_msi_controller(vms);
