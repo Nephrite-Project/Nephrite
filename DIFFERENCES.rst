@@ -415,6 +415,16 @@ New s390x features (TCG)
   the host key document that images are encrypted for.
 
 
+New POWER features (TCG)
+========================
+
+* The Protected Execution Facility on the ``pseries`` machine, by the
+  ``pef-guest`` object, on any host, without any protection
+  (``docs/system/ppc/pseries.rst``): ESM blobs as ``svm-tool`` makes them, and the
+  Ultravisor's calls for guests. ``scripts/ppc-emulated-wrapping-key.py`` writes
+  the key that blobs are authorized for.
+
+
 FreeBSD vmm accelerator
 =======================
 

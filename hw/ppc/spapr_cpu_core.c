@@ -24,6 +24,8 @@
 #include "system/numa.h"
 #include "system/reset.h"
 #include "system/hw_accel.h"
+#include "system/tcg.h"
+#include "hw/ppc/spapr_pef.h"
 #include "qemu/error-report.h"
 
 static void spapr_reset_vcpu(PowerPCCPU *cpu)
@@ -97,6 +99,9 @@ void spapr_cpu_set_entry_state(PowerPCCPU *cpu, target_ulong nip,
     env->gpr[1] = r1;
     env->gpr[3] = r3;
     env->gpr[4] = r4;
+    if (tcg_enabled() && spapr_pef_secure()) {
+        env->msr |= R_MSR_S_MASK;
+    }
     kvmppc_set_reg_ppc_online(cpu, 1);
     CPU(cpu)->halted = 0;
     /* Enable Power-saving mode Exit Cause exceptions */
