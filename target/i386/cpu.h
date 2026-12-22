@@ -783,6 +783,8 @@ typedef enum X86Seg {
 #define MSR_VM_CR_SVMDIS                (1ULL << 4)
 #define MSR_VM_CR_DEFINED               0x1fULL
 #define MSR_VM_HSAVE_PA                 0xc0010117
+#define MSR_AMD64_SEV_ES_GHCB           0xc0010130
+#define MSR_AMD64_SEV                   0xc0010131
 #define MSR_SVM_KEY                     0xc0010118
 #define MSR_AMD64_AVIC_DOORBELL         0xc001011b
 
@@ -1855,6 +1857,7 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 #define EXCP12_MCHK     18
 #define EXCP14_VE       20
 #define EXCP15_CP       21
+#define EXCP1D_VC       29
 #define EXCP1E_SX       30
 
 #define EXCP_VMEXIT     0x100 /* only for system emulation */
@@ -2737,6 +2740,56 @@ typedef struct SVMSmmGuest {
     uint32_t avic_max_index;
 } SVMSmmGuest;
 
+/* The kinds of confidential guests that TCG runs. */
+typedef enum X86CocoType {
+    X86_COCO_NONE = 0,
+    X86_COCO_SEV,
+    X86_COCO_SEV_ES,
+    X86_COCO_SEV_SNP,
+    X86_COCO_TDX,
+} X86CocoType;
+
+/*
+ * TCG: a confidential guest's vCPU, as the processor and its firmware keep
+ * it; across INIT, which does not reach it.
+ */
+typedef enum X86CocoHold {
+    X86_COCO_HOLD_NONE = 0,
+    X86_COCO_HOLD_MSR,
+    X86_COCO_HOLD_GHCB,
+} X86CocoHold;
+
+typedef struct X86CocoVCPU {
+    X86CocoType type;
+    /*
+     * The bit of a page table entry that makes the page private, SEV's C-bit,
+     * and the one that makes it shared, a part of TDX's guest-physical
+     * addresses: 0 where the guest has none.
+     */
+    uint64_t c_bit;
+    uint64_t s_bit;
+    /*
+     * A page table entry lies where the walk cannot take it from: why, an
+     * X86CocoResult, and where.
+     */
+    bool walk_fault;
+    bool walk_priv;
+    int walk_result;
+    uint64_t walk_gpa;
+    /* The last access that was logged as one that never ends. */
+    uint64_t retried;
+    /* SEV_FEATURES, and MSR C001_0130h: the GHCB's address or a request. */
+    uint64_t features;
+    uint64_t ghcb;
+    /*
+     * SEV-ES: INIT came, and only a SIPI goes on; the first one starts the
+     * vCPU from its launch state, later ones end the AP reset hold it is in.
+     */
+    bool wait_sipi;
+    bool started;
+    X86CocoHold hold;
+} X86CocoVCPU;
+
 typedef struct CPUArchState {
     /* standard registers */
     target_ulong regs[CPU_NB_EREGS];
@@ -3226,6 +3279,8 @@ typedef struct CPUArchState {
     uint64_t osvw_status;
 
     struct {} end_reset_fields;
+
+    X86CocoVCPU coco;
 
     /* Fields after this point are preserved across CPU reset. */
 
@@ -3822,7 +3877,12 @@ typedef enum X86ASIdx {
      * what it reaches at their default base then.
      */
     X86ASIdx_AVIC = 2,
-    X86ASIdx_MAX = X86ASIdx_AVIC
+    /*
+     * TCG: a confidential guest's memory by the view that it is not kept in
+     * (tcg/system/coco_mem.c), at its guest-physical addresses.
+     */
+    X86ASIdx_COCO = 3,
+    X86ASIdx_MAX = X86ASIdx_COCO
 } X86ASIdx;
 
 #ifndef CONFIG_USER_ONLY
@@ -3830,6 +3890,9 @@ static inline int x86_asidx_from_attrs(CPUState *cs, MemTxAttrs attrs)
 {
     if (attrs.avic) {
         return X86ASIdx_AVIC;
+    }
+    if (attrs.cc_cross) {
+        return X86ASIdx_COCO;
     }
     return !!attrs.secure;
 }
@@ -4077,8 +4140,20 @@ static inline uint32_t cpu_compute_eflags(CPUX86State *env)
 
 static inline MemTxAttrs cpu_get_mem_attrs(CPUX86State *env)
 {
-    return ((MemTxAttrs) { .secure = (env->hflags & HF_SMM_MASK) != 0 });
+    return ((MemTxAttrs) {
+        .secure = (env->hflags & HF_SMM_MASK) != 0,
+        .confidential = env->coco.type != X86_COCO_NONE,
+    });
 }
+
+#ifndef CONFIG_USER_ONLY
+/* TCG: a confidential guest's vCPU as launched, at the machine's reset. */
+void x86_coco_cpu_reset(X86CPU *cpu);
+/* Those of the features that TCG has that the machine's guest can have. */
+uint64_t x86_coco_supported_features(FeatureWord w, uint64_t features);
+/* A debugger's access to the view PRIV of the page at GPA. */
+MemTxAttrs x86_coco_debug_attrs(hwaddr gpa, bool priv);
+#endif
 
 /* SMM and VMX operation disable A20M. */
 static inline int32_t x86_get_a20_mask(CPUX86State *env)

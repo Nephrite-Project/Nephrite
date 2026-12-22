@@ -8815,6 +8815,11 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w)
         }
     } else if (tcg_enabled() || qtest_enabled()) {
         r = wi->tcg_features;
+#ifndef CONFIG_USER_ONLY
+        if (tcg_enabled()) {
+            r = x86_coco_supported_features(w, r);
+        }
+#endif
     } else {
         return ~0;
     }
@@ -10035,6 +10040,7 @@ const char *x86_exception_name(int excp)
         [EXCP12_MCHK]       = "MCHK",
         [EXCP14_VE]         = "VE",
         [EXCP15_CP]         = "CP",
+        [EXCP1D_VC]         = "VC",
         [EXCP1E_SX]         = "SX",
         [EXCP_VMEXIT]       = "VMEXIT",
         [EXCP_SYSCALL]      = "SYSCALL",
@@ -10247,6 +10253,9 @@ static void x86_cpu_reset_hold(Object *obj, ResetType type)
 
     env->amd_tsc_scale_msr =  MSR_AMD64_TSC_RATIO_DEFAULT;
 
+    if (tcg_enabled()) {
+        x86_coco_cpu_reset(cpu);
+    }
 #endif
 }
 
@@ -11483,6 +11492,9 @@ int x86_cpu_pending_interrupt(const CPUState *cs, int interrupt_request)
     }
     if (env->vmx.nonroot) {
         return x86_vmx_pending_interrupt(env, interrupt_request);
+    }
+    if (env->coco.wait_sipi) {
+        interrupt_request &= CPU_INTERRUPT_POLL | CPU_INTERRUPT_SIPI;
     }
 #endif
     if (interrupt_request & CPU_INTERRUPT_POLL) {

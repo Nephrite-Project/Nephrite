@@ -26,6 +26,7 @@
 #include "accel/tcg/cpu-ldst.h"
 #include "accel/tcg/cpu-loop.h"
 #include "tcg/helper-tcg.h"
+#include "coco.h"
 #include "../seg_helper.h"
 
 void HELPER(syscall)(CPUX86State *env, int next_eip_addend)
@@ -282,6 +283,11 @@ bool x86_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
         return true;
     }
 
+    /* An AP reset hold that something else than a SIPI ends. */
+    if (interrupt_request & ~(CPU_INTERRUPT_SIPI | CPU_INTERRUPT_POLL)) {
+        env->coco.hold = X86_COCO_HOLD_NONE;
+    }
+
     /* Don't process multiple interrupt requests in a single call.
      * This is required to make icount-driven execution deterministic.
      */
@@ -292,7 +298,11 @@ bool x86_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
         break;
     case CPU_INTERRUPT_SIPI:
         cpu_reset_interrupt(cs, CPU_INTERRUPT_SIPI);
-        do_cpu_sipi(cpu);
+        if (env->coco.type >= X86_COCO_SEV_ES) {
+            x86_coco_sipi(cpu);
+        } else {
+            do_cpu_sipi(cpu);
+        }
         break;
     case CPU_INTERRUPT_SMI:
         cpu_svm_check_smi_intercept(env);

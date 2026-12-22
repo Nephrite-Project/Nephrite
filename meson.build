@@ -4372,6 +4372,9 @@ foreach target : target_dirs
     target_inc += include_directories('linux-headers', is_system: true)
   endif
   if target.endswith('-softmmu')
+    if target_base_arch == 'i386' and host_arch not in ['i386', 'x86_64']
+      target_inc += include_directories('target/i386/linux-headers')
+    endif
     target_type='system'
     if target_base_arch in target_system_arch
       t = target_system_arch[target_base_arch].apply(config_target, strict: false)

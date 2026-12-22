@@ -20,6 +20,9 @@
 #include "qemu/osdep.h"
 #include "cpu.h"
 #include "helper-tcg.h"
+#ifndef CONFIG_USER_ONLY
+#include "system/coco.h"
+#endif
 #include "qemu/accel.h"
 #include "accel/accel-cpu-target.h"
 #include "exec/translation-block.h"
@@ -280,6 +283,11 @@ static void x86_cpu_exec_reset(CPUState *cs)
 {
     CPUArchState *env = cpu_env(cs);
 
+    if (env->coco.type >= X86_COCO_SEV_ES) {
+        x86_coco_init_ipi(env_archcpu(env));
+        cs->exception_index = cs->halted ? EXCP_HALTED : EXCP_INTERRUPT;
+        return;
+    }
     if (x86_vmx_holds_init(env)) {
         cpu_reset_interrupt(cs, CPU_INTERRUPT_INIT);
         return;
@@ -385,6 +393,20 @@ static PropValue x86_tcg_default_props[] = {
     { NULL, NULL },
 };
 
+#ifndef CONFIG_USER_ONLY
+/*
+ * Confidential guests expect KVM: those of its defaults that TCG has too.
+ */
+static PropValue x86_tcg_coco_default_props[] = {
+    { "x2apic", "on" },
+    { "acpi", "off" },
+    { "monitor", "off" },
+    { "svm", "off" },
+    { "rdpru", "off" },
+    { NULL, NULL },
+};
+#endif
+
 static void x86_tcg_cpu_instance_init(CPUState *cs)
 {
     X86CPU *cpu = X86_CPU(cs);
@@ -393,6 +415,11 @@ static void x86_tcg_cpu_instance_init(CPUState *cs)
     if (xcc->model) {
         /* Special cases not set in the X86CPUDefinition structs: */
         x86_cpu_apply_props(cpu, x86_tcg_default_props);
+#ifndef CONFIG_USER_ONLY
+        if (x86_coco.type != X86_COCO_NONE) {
+            x86_cpu_apply_props(cpu, x86_tcg_coco_default_props);
+        }
+#endif
     }
 
     x86_tcg_cpu_xsave_init();

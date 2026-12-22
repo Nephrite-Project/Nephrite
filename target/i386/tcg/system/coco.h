@@ -1,0 +1,145 @@
+/*
+ * Confidential guests under TCG: SEV, SEV-ES, and SEV-SNP guests and TDs
+ *
+ * Nephrite plays the processor, the firmware (the AMD Secure Processor's or
+ * the TDX module), and the hypervisor that such a guest expects; the guest
+ * does not run nested, as it would on a processor's own support.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef TARGET_I386_TCG_COCO_H
+#define TARGET_I386_TCG_COCO_H
+
+#include "cpu.h"
+#include "system/ramblock.h"
+
+/*
+ * What the guest's memory is tagged with, by ram_addr: a page's guard bit
+ * (RAMBlock.guard_bmap) is set where
+ *
+ * - under SEV and SEV-ES, its memory holds what accesses with the C-bit see,
+ *   and those without it, and devices, meet the ciphertext; where clear, it
+ *   holds what DRAM would, and accesses with the C-bit decrypt it;
+ * - under SEV-SNP, the page is assigned to the guest in the RMP, and in a TD,
+ *   it is private. Nothing else reaches it.
+ *
+ * SEV-SNP's and TDX's further state of a page:
+ */
+#define COCO_PAGE_VALIDATED     (1U << 0)   /* TDX: accepted */
+#define COCO_PAGE_VMSA          (1U << 1)
+#define COCO_PAGE_FRESH         (1U << 2)   /* contents undefined so far */
+#define COCO_PAGE_2M            (1U << 3)   /* assigned as part of 2 MiB */
+/* The permissions of VMPL N, 1 to 3, which VMPL0 always has all of. */
+#define COCO_PAGE_PERM_SHIFT(n) (8 * (n))
+#define COCO_PERM_READ          (1U << 0)
+#define COCO_PERM_WRITE         (1U << 1)
+#define COCO_PERM_EXEC_USER     (1U << 2)
+#define COCO_PERM_EXEC_SUPER    (1U << 3)
+#define COCO_PERM_SSS           (1U << 4)
+#define COCO_PERM_ALL           0x1fU
+
+typedef struct X86CocoState {
+    X86CocoType type;
+    /* One of them is set: private with the C-bit, or without TDX's S-bit. */
+    uint64_t c_bit;
+    uint64_t s_bit;
+    /* SEV_FEATURES of the vCPUs. */
+    uint64_t features;
+} X86CocoState;
+
+extern X86CocoState x86_coco;
+
+typedef enum X86CocoResult {
+    /* The access goes on, with the attributes given. */
+    COCO_ACCESS_OK,
+    /* Nothing backs the address with memory. */
+    COCO_ACCESS_MMIO,
+    /* A write to memory that is read-only. */
+    COCO_ACCESS_ROM,
+    /* A private access to a shared page, or the other way around. */
+    COCO_ACCESS_CONVERT,
+    /* A private page that the guest has yet to validate or accept. */
+    COCO_ACCESS_UNACCEPTED,
+    /* The VMPL lacks the permission. */
+    COCO_ACCESS_DENIED,
+} X86CocoResult;
+
+typedef struct X86CocoAccess {
+    /* Without the C-bit or S-bit. */
+    hwaddr gpa;
+    MMUAccessType type;
+    bool priv;
+    bool user;
+    bool secure;
+    bool probe;
+    /* Out: attributes to add, and the permissions left. */
+    MemTxAttrs attrs;
+    int prot;
+} X86CocoAccess;
+
+/* accel init: what the machine's guest is. */
+void x86_coco_init(X86CocoType type, uint64_t c_bit, uint64_t s_bit);
+void x86_coco_cpu_realize(X86CPU *cpu);
+
+static inline bool x86_coco_is_sev_es(const CPUX86State *env)
+{
+    return env->coco.type == X86_COCO_SEV_ES ||
+           env->coco.type == X86_COCO_SEV_SNP;
+}
+
+uint64_t x86_coco_sev_status(CPUX86State *env);
+
+/*
+ * An instruction or event that the hypervisor or the TDX module takes, by its
+ * SVM exit code: #VC or #VE where the guest has to handle it.
+ */
+void x86_coco_check_intercept(CPUX86State *env, uint32_t type,
+                              uint64_t param, uintptr_t ra);
+/* Whether the guest reaches the MSR itself, as its VMSA holds it. */
+bool x86_coco_msr_direct(CPUX86State *env, uint32_t msr, bool write);
+/* The hypervisor's access to a device for the guest. */
+void x86_coco_mmio(CPUX86State *env, hwaddr gpa, void *buf, unsigned int len,
+                   bool write);
+/* INIT and SIPI, which reach no register of a vCPU whose state is encrypted. */
+void x86_coco_init_ipi(X86CPU *cpu);
+void x86_coco_sipi(X86CPU *cpu);
+
+/* ghcb.c */
+void x86_ghcb_reset(CPUX86State *env);
+/* A new guest starts. */
+void x86_ghcb_restart(void);
+void x86_ghcb_hold_sipi(CPUX86State *env);
+
+/* coco_mem.c */
+void coco_mem_init(void);
+/* The memory of a new guest in the place of the last one, all as at first. */
+void coco_mem_restart(void);
+void coco_mem_cpu_init(CPUState *cs);
+/* The RAM block that the guest-physical address is in, or NULL. */
+RAMBlock *coco_ram_block(hwaddr gpa, ram_addr_t *offset, bool *writable);
+X86CocoResult coco_mem_access(CPUX86State *env, X86CocoAccess *a);
+
+void x86_coco_implicit_convert(CPUX86State *env, hwaddr gpa, bool to_private);
+/* The hypervisor cannot go on with the guest: the VM stops. */
+void x86_coco_stop(CPUState *cs, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
+G_NORETURN void x86_coco_fatal(CPUX86State *env, uintptr_t ra,
+                               const char *fmt, ...) G_GNUC_PRINTF(3, 4);
+
+/* Ends the instruction whose access coco_mem_access() did not let through. */
+G_NORETURN void x86_coco_access_fault(CPUX86State *env, X86CocoAccess *a,
+                                      X86CocoResult result, vaddr linear,
+                                      uintptr_t ra);
+
+/* SEV's launch: encrypts what a RAM block holds, in place. */
+void coco_sev_new_key(void);
+void coco_sev_encrypt(RAMBlock *rb, ram_addr_t offset, size_t len);
+void coco_sev_ram_add(RAMBlock *rb);
+
+/*
+ * The page at GPA is from then on kept as that view has it, with the other
+ * vCPUs out of guest code.
+ */
+void coco_convert(hwaddr gpa, bool to_private);
+
+#endif

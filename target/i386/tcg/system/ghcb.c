@@ -1,0 +1,529 @@
+/*
+ * SEV-ES's guest-hypervisor communication, for TCG
+ *
+ * The hypervisor's side of the SEV-ES Guest-Hypervisor Communication Block
+ * Standardization, AMD 56421 rev. 2.04, which its section numbers and tables
+ * below are of. Where it leaves a choice, this does what Linux 7.3's KVM does.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "qemu/osdep.h"
+#include "qemu/bitops.h"
+#include "qemu/error-report.h"
+#include "qemu/log.h"
+#include "qemu/main-loop.h"
+#include "cpu.h"
+#include "coco.h"
+#include "accel/tcg/cpu-loop.h"
+#include "exec/helper-proto.h"
+#include "exec/target_page.h"
+#include "svm.h"
+#include "system/address-spaces.h"
+#include "system/memory.h"
+#include "system/runstate.h"
+#include "tcg/helper-tcg.h"
+
+#define GHCB_VERSION_MAX 2
+#define GHCB_VERSION_MIN 1
+
+/* The GHCB MSR protocol (Table 2). */
+#define GHCB_MSR_INFO_MASK          0xfffULL
+#define GHCB_MSR_SEV_INFO           0x001
+#define GHCB_MSR_SEV_INFO_REQ       0x002
+#define GHCB_MSR_CPUID_REQ          0x004
+#define GHCB_MSR_CPUID_RESP         0x005
+#define GHCB_MSR_RESET_HOLD_REQ     0x006
+#define GHCB_MSR_RESET_HOLD_RESP    0x007
+#define GHCB_MSR_HV_FT_REQ          0x080
+#define GHCB_MSR_HV_FT_RESP         0x081
+#define GHCB_MSR_TERM_REQ           0x100
+
+/* FEATURES (Table 1). */
+#define GHCB_FT_SNP                 (1ULL << 0)
+#define GHCB_FT_SNP_AP_CREATION     (1ULL << 1)
+#define GHCB_FT                     (GHCB_FT_SNP | GHCB_FT_SNP_AP_CREATION)
+
+/* The GHCB page (Table 3). */
+#define GHCB_CPL                    0x0cb
+#define GHCB_RAX                    0x1f8
+#define GHCB_RCX                    0x308
+#define GHCB_RDX                    0x310
+#define GHCB_RBX                    0x318
+#define GHCB_SW_EXITCODE            0x390
+#define GHCB_SW_EXITINFO1           0x398
+#define GHCB_SW_EXITINFO2           0x3a0
+#define GHCB_SW_SCRATCH             0x3a8
+#define GHCB_XCR0                   0x3e8
+#define GHCB_VALID_BITMAP           0x3f0
+#define GHCB_SHARED_BUFFER          0x800
+#define GHCB_SHARED_BUFFER_END      0xff0
+#define GHCB_USAGE                  0xffc
+
+/* SW_EXITCODE beyond SVM's exit codes (Table 7). */
+#define GHCB_EXIT_MMIO_READ         0x80000001
+#define GHCB_EXIT_MMIO_WRITE        0x80000002
+#define GHCB_EXIT_NMI_COMPLETE      0x80000003
+#define GHCB_EXIT_RESET_HOLD        0x80000004
+#define GHCB_EXIT_JUMP_TABLE        0x80000005
+#define GHCB_EXIT_HV_FEATURES       0x8000fffd
+#define GHCB_EXIT_TERM_REQUEST      0x8000fffe
+#define GHCB_EXIT_UNSUPPORTED       0x8000ffff
+
+/* Why a VMGEXIT was malformed (Table 8). */
+#define GHCB_ERR_USAGE              2
+#define GHCB_ERR_SCRATCH            3
+#define GHCB_ERR_MISSING_INPUT      4
+#define GHCB_ERR_INPUT              5
+#define GHCB_ERR_EVENT              6
+
+/* What the GHCB protocol keeps for the whole guest. */
+static uint64_t ap_jump_table;
+
+typedef struct GHCB {
+    CPUX86State *env;
+    hwaddr gpa;
+    uint64_t code;
+    uint64_t info1;
+    uint64_t info2;
+    uint64_t rax, rbx, rcx, rdx;
+    uint8_t valid[16];
+    uint8_t page[4096];
+} GHCB;
+
+/* The hypervisor reaches the guest's shared memory, as devices do. */
+static bool shared_rw(hwaddr gpa, void *buf, size_t len, bool write)
+{
+    return address_space_rw(&address_space_memory, gpa, MEMTXATTRS_UNSPECIFIED,
+                            buf, len, write) == MEMTX_OK;
+}
+
+static bool ghcb_valid(const GHCB *g, unsigned int field)
+{
+    return g->valid[field / 64] & (1 << (field / 8 % 8));
+}
+
+static uint64_t ghcb_get(const GHCB *g, unsigned int field)
+{
+    return ghcb_valid(g, field) ? ldq_le_p(g->page + field) : 0;
+}
+
+static void ghcb_set(GHCB *g, unsigned int field, uint64_t val)
+{
+    stq_le_p(g->page + field, val);
+    g->page[GHCB_VALID_BITMAP + field / 64] |= 1 << (field / 8 % 8);
+}
+
+static void ghcb_result(GHCB *g, uint64_t info1, uint64_t info2)
+{
+    ghcb_set(g, GHCB_SW_EXITINFO1, info1);
+    ghcb_set(g, GHCB_SW_EXITINFO2, info2);
+}
+
+/* The hypervisor asks the guest for an exception, without an error code. */
+static void ghcb_exception(GHCB *g, int vector)
+{
+    ghcb_result(g, 1, vector | SVM_EVTINJ_TYPE_EXEPT | (uint32_t)
+                      SVM_EVTINJ_VALID);
+}
+
+static void ghcb_malformed(GHCB *g, int reason)
+{
+    qemu_log_mask(LOG_GUEST_ERROR, "GHCB: malformed VMGEXIT with code 0x%"
+                  PRIx64 ", info 0x%" PRIx64 " 0x%" PRIx64 ": reason %d\n",
+                  g->code, g->info1, g->info2, reason);
+    ghcb_result(g, 2, reason);
+}
+
+/*
+ * The scratch area's LEN bytes, which protocol version 2 wants within the
+ * GHCB's shared buffer, or NULL.
+ */
+static uint8_t *ghcb_scratch(GHCB *g, uint64_t len)
+{
+    uint64_t gpa = ghcb_get(g, GHCB_SW_SCRATCH);
+    uint64_t offset = gpa - g->gpa;
+
+    if (offset < GHCB_SHARED_BUFFER || offset > GHCB_SHARED_BUFFER_END ||
+        len > GHCB_SHARED_BUFFER_END - offset) {
+        ghcb_malformed(g, GHCB_ERR_SCRATCH);
+        return NULL;
+    }
+    return g->page + offset;
+}
+
+/* Whether the state that Table 7 requires with the event is there. */
+static bool ghcb_input_valid(const GHCB *g)
+{
+    bool rax = ghcb_valid(g, GHCB_RAX), rcx = ghcb_valid(g, GHCB_RCX);
+    bool rdx = ghcb_valid(g, GHCB_RDX);
+
+    if (!ghcb_valid(g, GHCB_SW_EXITCODE) ||
+        !ghcb_valid(g, GHCB_SW_EXITINFO1) ||
+        !ghcb_valid(g, GHCB_SW_EXITINFO2)) {
+        return false;
+    }
+    switch (g->code) {
+    case SVM_EXIT_WRITE_DR7:
+        return rax;
+    case SVM_EXIT_RDPMC:
+        return rcx;
+    case SVM_EXIT_CPUID:
+        return rax && rcx && (g->rax != 0xd || ghcb_valid(g, GHCB_XCR0));
+    case SVM_EXIT_IOIO:
+        if (g->info1 & SVM_IOIO_STR_MASK) {
+            return ghcb_valid(g, GHCB_SW_SCRATCH);
+        }
+        return (g->info1 & SVM_IOIO_TYPE_MASK) || rax;
+    case SVM_EXIT_MSR:
+        return rcx && (!g->info1 || (rax && rdx));
+    case SVM_EXIT_VMMCALL:
+        /* CPL is a byte of the quadword that its bit stands for. */
+        return rax && ghcb_valid(g, GHCB_CPL);
+    case SVM_EXIT_MONITOR:
+        return rax && rcx && rdx;
+    case SVM_EXIT_MWAIT:
+        return rax && rcx;
+    case GHCB_EXIT_MMIO_READ:
+    case GHCB_EXIT_MMIO_WRITE:
+        return ghcb_valid(g, GHCB_SW_SCRATCH);
+    default:
+        return true;
+    }
+}
+
+static void ghcb_cpuid(CPUX86State *env, uint32_t leaf, uint32_t subleaf,
+                       uint32_t r[4])
+{
+    cpu_x86_cpuid(env, leaf, subleaf, &r[0], &r[1], &r[2], &r[3]);
+    x86_amd_cpuid_hide(env, leaf, subleaf, &r[0], &r[1], &r[2], &r[3]);
+}
+
+static void ghcb_ioio(GHCB *g)
+{
+    uint16_t port = g->info1 >> 16;
+    unsigned int size = (g->info1 >> SVM_IOIO_SIZE_SHIFT) & 7;
+    bool in = g->info1 & SVM_IOIO_TYPE_MASK;
+    uint8_t buf[8], *data = buf;
+    uint64_t count = 1;
+
+    if (!size) {
+        return;
+    }
+    if (g->info1 & SVM_IOIO_STR_MASK) {
+        count = g->info2;
+        if (count > GHCB_SHARED_BUFFER_END - GHCB_SHARED_BUFFER) {
+            ghcb_malformed(g, GHCB_ERR_INPUT);
+            return;
+        }
+        data = ghcb_scratch(g, count * size);
+        if (!data) {
+            return;
+        }
+    } else {
+        stq_le_p(buf, in ? 0 : g->rax);
+    }
+    for (uint64_t i = 0; i < count; i++, data += size) {
+        address_space_rw(&address_space_io, port,
+                         cpu_get_mem_attrs(g->env), data, size, !in);
+    }
+    if (in && !(g->info1 & SVM_IOIO_STR_MASK)) {
+        g->rax = ldq_le_p(buf);
+    }
+}
+
+static void ghcb_msr(GHCB *g)
+{
+    CPUX86State *env = g->env;
+    uint32_t msr = g->rcx;
+    uint64_t val;
+
+    /* What the VMSA holds, the hypervisor cannot reach. */
+    if (x86_coco_msr_direct(env, msr, g->info1)) {
+        ghcb_exception(g, EXCP0D_GPF);
+        return;
+    }
+    if (g->info1) {
+        if (!x86_cpu_wrmsr(env, msr, (uint32_t)g->rax | g->rdx << 32)) {
+            ghcb_exception(g, EXCP0D_GPF);
+        }
+    } else if (x86_cpu_rdmsr(env, msr, &val)) {
+        g->rax = (uint32_t)val;
+        g->rdx = val >> 32;
+    } else {
+        ghcb_exception(g, EXCP0D_GPF);
+    }
+}
+
+static void ghcb_mmio(GHCB *g, bool write)
+{
+    uint8_t *data;
+
+    if (!g->info2) {
+        return;
+    }
+    if (g->info2 > 8) {
+        ghcb_malformed(g, GHCB_ERR_INPUT);
+        return;
+    }
+    data = ghcb_scratch(g, g->info2);
+    if (data) {
+        x86_coco_mmio(g->env, g->info1, data, g->info2, write);
+    }
+}
+
+/* The hypervisor ends the guest, as Nephrite does under KVM. */
+static void ghcb_terminate(CPUX86State *env, uint64_t set, uint64_t reason,
+                           uint64_t info)
+{
+    CPUState *cs = env_cpu(env);
+
+    error_report("SEV-ES guest requested termination: reason 0x%" PRIx64
+                 ":0x%" PRIx64 ", info 0x%" PRIx64, set, reason, info);
+    bql_lock();
+    qemu_system_guest_panicked(cpu_get_crash_info(cs));
+    bql_unlock();
+    do_end_instruction(env);
+    cs->halted = 1;
+    cs->exception_index = EXCP_HLT;
+    cpu_loop_exit(cs);
+}
+
+/*
+ * Waits as in HLT, for a SIPI above all (4.3.1). What ends it without one
+ * finds the result of 0 that is there already.
+ */
+static void ghcb_reset_hold(CPUX86State *env, X86CocoHold hold)
+{
+    CPUState *cs = env_cpu(env);
+
+    env->coco.hold = hold;
+    do_end_instruction(env);
+    cs->halted = 1;
+    cs->exception_index = EXCP_HLT;
+    cpu_loop_exit(cs);
+}
+
+/* The SIPI that a vCPU in a reset hold waits for came. */
+void x86_ghcb_hold_sipi(CPUX86State *env)
+{
+    uint64_t info2 = cpu_to_le64(1);
+
+    switch (env->coco.hold) {
+    case X86_COCO_HOLD_MSR:
+        env->coco.ghcb = 1ULL << 12 | GHCB_MSR_RESET_HOLD_RESP;
+        break;
+    case X86_COCO_HOLD_GHCB:
+        shared_rw((env->coco.ghcb & ~GHCB_MSR_INFO_MASK) + GHCB_SW_EXITINFO2,
+                  &info2, sizeof(info2), true);
+        break;
+    default:
+        break;
+    }
+    env->coco.hold = X86_COCO_HOLD_NONE;
+}
+
+static void ghcb_msr_protocol(CPUX86State *env)
+{
+    uint64_t msr = env->coco.ghcb;
+
+    switch (msr & GHCB_MSR_INFO_MASK) {
+    case GHCB_MSR_SEV_INFO_REQ:
+        x86_ghcb_reset(env);
+        break;
+    case GHCB_MSR_CPUID_REQ: {
+        unsigned int reg = extract64(msr, 30, 2);
+        uint32_t r[4];
+
+        ghcb_cpuid(env, msr >> 32, 0, r);
+        env->coco.ghcb = (uint64_t)r[reg] << 32 | (uint64_t)reg << 30 |
+                         GHCB_MSR_CPUID_RESP;
+        break;
+    }
+    case GHCB_MSR_RESET_HOLD_REQ:
+        env->coco.ghcb = GHCB_MSR_RESET_HOLD_RESP;
+        ghcb_reset_hold(env, X86_COCO_HOLD_MSR);
+        break;
+    case GHCB_MSR_HV_FT_REQ:
+        env->coco.ghcb = GHCB_FT << 12 | GHCB_MSR_HV_FT_RESP;
+        break;
+    case GHCB_MSR_TERM_REQ:
+        ghcb_terminate(env, extract64(msr, 12, 4), extract64(msr, 16, 8), msr);
+        break;
+    default:
+        /* An invalid request leaves the MSR as it is (2.3.1). */
+        qemu_log_mask(LOG_GUEST_ERROR, "GHCB: invalid MSR protocol request 0x%"
+                      PRIx64 "\n", msr);
+        break;
+    }
+}
+
+static void ghcb_event(GHCB *g)
+{
+    CPUX86State *env = g->env;
+
+    switch (g->code) {
+    case SVM_EXIT_READ_DR7:
+    case SVM_EXIT_WRITE_DR7:
+        /* The hypervisor cannot change DR7, which the VMSA holds (4.5). */
+    case SVM_EXIT_INVD:
+    case SVM_EXIT_WBINVD:
+    case SVM_EXIT_MONITOR:
+    case SVM_EXIT_MWAIT:
+        break;
+    case SVM_EXIT_RDTSC:
+    case SVM_EXIT_RDTSCP: {
+        uint64_t tsc = x86_tsc_read(env);
+
+        g->rax = (uint32_t)tsc;
+        g->rdx = tsc >> 32;
+        if (g->code == SVM_EXIT_RDTSCP) {
+            g->rcx = env->tsc_aux;
+        }
+        break;
+    }
+    case SVM_EXIT_RDPMC: {
+        uint64_t rax = env->regs[R_EAX], rcx = env->regs[R_ECX];
+        uint64_t rdx = env->regs[R_EDX];
+
+        env->regs[R_ECX] = g->rcx;
+        if (x86_pmu_rdpmc(env)) {
+            g->rax = env->regs[R_EAX];
+            g->rdx = env->regs[R_EDX];
+        } else {
+            ghcb_exception(g, EXCP0D_GPF);
+        }
+        env->regs[R_EAX] = rax;
+        env->regs[R_ECX] = rcx;
+        env->regs[R_EDX] = rdx;
+        break;
+    }
+    case SVM_EXIT_CPUID: {
+        uint32_t r[4];
+
+        ghcb_cpuid(env, g->rax, g->rcx, r);
+        g->rax = r[0];
+        g->rbx = r[1];
+        g->rcx = r[2];
+        g->rdx = r[3];
+        break;
+    }
+    case SVM_EXIT_IOIO:
+        ghcb_ioio(g);
+        break;
+    case SVM_EXIT_MSR:
+        ghcb_msr(g);
+        break;
+    case SVM_EXIT_VMMCALL:
+        /* KVM_ENOSYS: TCG has no hypercalls. */
+        g->rax = -1000;
+        break;
+    case GHCB_EXIT_MMIO_READ:
+        ghcb_mmio(g, false);
+        break;
+    case GHCB_EXIT_MMIO_WRITE:
+        ghcb_mmio(g, true);
+        break;
+    case GHCB_EXIT_NMI_COMPLETE:
+        env->hflags2 &= ~HF2_NMI_MASK;
+        break;
+    case GHCB_EXIT_JUMP_TABLE:
+        if (g->info1 == 0) {
+            ap_jump_table = g->info2;
+        } else if (g->info1 == 1) {
+            ghcb_result(g, 0, ap_jump_table);
+        } else {
+            ghcb_malformed(g, GHCB_ERR_INPUT);
+        }
+        break;
+    case GHCB_EXIT_HV_FEATURES:
+        ghcb_result(g, 0, GHCB_FT);
+        break;
+    case GHCB_EXIT_TERM_REQUEST:
+        ghcb_terminate(env, g->info1 & 0xf, extract64(g->info1, 4, 8),
+                       g->info2);
+        break;
+    case GHCB_EXIT_UNSUPPORTED:
+        /* The guest met a #VC that it cannot handle: KVM ends it. */
+        error_report("SEV-ES guest does not support #VC 0x%" PRIx64, g->info1);
+        ghcb_terminate(env, 0, 0, g->info1);
+        break;
+    default:
+        ghcb_malformed(g, GHCB_ERR_EVENT);
+        break;
+    }
+}
+
+void HELPER(vmgexit)(CPUX86State *env)
+{
+    g_autofree GHCB *g = NULL;
+    uint64_t gpa = env->coco.ghcb;
+    bool hold;
+
+    if (gpa & GHCB_MSR_INFO_MASK) {
+        ghcb_msr_protocol(env);
+        return;
+    }
+    if (!gpa) {
+        qemu_log_mask(LOG_GUEST_ERROR, "VMGEXIT without a GHCB\n");
+        return;
+    }
+    g = g_new0(GHCB, 1);
+    g->env = env;
+    g->gpa = gpa;
+    if (!shared_rw(gpa, g->page, sizeof(g->page), false)) {
+        qemu_log_mask(LOG_GUEST_ERROR, "VMGEXIT with a GHCB at 0x%" PRIx64
+                      ", which is no memory\n", gpa);
+        return;
+    }
+    memcpy(g->valid, g->page + GHCB_VALID_BITMAP, sizeof(g->valid));
+    memset(g->page + GHCB_VALID_BITMAP, 0, sizeof(g->valid));
+    g->rax = ghcb_get(g, GHCB_RAX);
+    g->rbx = ghcb_get(g, GHCB_RBX);
+    g->rcx = ghcb_get(g, GHCB_RCX);
+    g->rdx = ghcb_get(g, GHCB_RDX);
+    g->code = ghcb_get(g, GHCB_SW_EXITCODE);
+    g->info1 = ghcb_get(g, GHCB_SW_EXITINFO1);
+    g->info2 = ghcb_get(g, GHCB_SW_EXITINFO2);
+
+    if (ldl_le_p(g->page + GHCB_USAGE)) {
+        ghcb_malformed(g, GHCB_ERR_USAGE);
+    } else if (!ghcb_input_valid(g)) {
+        ghcb_malformed(g, GHCB_ERR_MISSING_INPUT);
+    } else {
+        ghcb_result(g, 0, 0);
+        if (g->code != GHCB_EXIT_RESET_HOLD) {
+            ghcb_event(g);
+        }
+    }
+    hold = g->code == GHCB_EXIT_RESET_HOLD &&
+           ldl_le_p(g->page + GHCB_SW_EXITINFO1) == 0;
+
+    ghcb_set(g, GHCB_RAX, g->rax);
+    ghcb_set(g, GHCB_RBX, g->rbx);
+    ghcb_set(g, GHCB_RCX, g->rcx);
+    ghcb_set(g, GHCB_RDX, g->rdx);
+    shared_rw(gpa + GHCB_RAX, g->page + GHCB_RAX,
+              GHCB_VALID_BITMAP + sizeof(g->valid) - GHCB_RAX, true);
+    if (ghcb_valid(g, GHCB_SW_SCRATCH)) {
+        shared_rw(gpa + GHCB_SHARED_BUFFER, g->page + GHCB_SHARED_BUFFER,
+                  GHCB_SHARED_BUFFER_END - GHCB_SHARED_BUFFER, true);
+    }
+    if (hold) {
+        g_free(g_steal_pointer(&g));
+        ghcb_reset_hold(env, X86_COCO_HOLD_GHCB);
+    }
+}
+
+void x86_ghcb_restart(void)
+{
+    ap_jump_table = 0;
+}
+
+/* What the GHCB MSR holds before the guest writes it. */
+void x86_ghcb_reset(CPUX86State *env)
+{
+    env->coco.ghcb = (uint64_t)GHCB_VERSION_MAX << 48 |
+                     (uint64_t)GHCB_VERSION_MIN << 32 |
+                     ctz64(env->coco.c_bit) << 24 | GHCB_MSR_SEV_INFO;
+}

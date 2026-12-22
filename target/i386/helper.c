@@ -329,17 +329,42 @@ void cpu_x86_update_cr4(CPUX86State *env, uint64_t new_cr4)
 static bool x86_debug_nested(CPUX86State *env, uint64_t gpa, uint64_t *hpa);
 
 /*
+ * How a debugger reaches *PA as the guest does: a confidential guest's C-bit
+ * or S-bit, which goes, picks a view of the page, as does PRIV, for what is
+ * private whatever the bit says.
+ */
+static MemTxAttrs x86_debug_attrs(CPUX86State *env, uint64_t *pa, bool priv)
+{
+    MemTxAttrs attrs = cpu_get_mem_attrs(env);
+
+    if (tcg_enabled() && env->coco.type != X86_COCO_NONE) {
+        priv = priv || (env->coco.c_bit ? *pa & env->coco.c_bit
+                                        : !(*pa & env->coco.s_bit));
+        *pa &= ~(env->coco.c_bit | env->coco.s_bit);
+        attrs = x86_coco_debug_attrs(*pa, priv);
+    }
+    attrs.debug = 1;
+    return attrs;
+}
+
+/*
  * A debugger's read of the SIZE-byte paging-structure entry at PA, a
  * guest-physical address where NESTED.
  */
 static bool x86_debug_entry(CPUX86State *env, uint64_t pa, bool nested,
                             int size, uint64_t *entry)
 {
+    CPUState *cs = env_cpu(env);
+    MemTxAttrs attrs;
+    AddressSpace *as;
+
     if (nested && !x86_debug_nested(env, pa, &pa)) {
         return false;
     }
-    *entry = size == 8 ? x86_ldq_phys(env_cpu(env), pa)
-                       : x86_ldl_phys(env_cpu(env), pa);
+    attrs = x86_debug_attrs(env, &pa, true);
+    as = cpu_addressspace(cs, attrs);
+    *entry = size == 8 ? address_space_ldq_le(as, pa, attrs, NULL)
+                       : address_space_ldl_le(as, pa, attrs, NULL);
     return true;
 }
 
@@ -531,8 +556,9 @@ bool x86_cpu_translate_for_debug(CPUState *cs, vaddr addr,
         return false;
     }
 
-    result->attrs = cpu_get_mem_attrs(env);
-    result->attrs.debug = 1;
+    /* Without PAE paging, no address has the C-bit, and all is private. */
+    result->attrs = x86_debug_attrs(env, &pa, !(env->cr[0] & CR0_PG_MASK) ||
+                                              !(env->cr[4] & CR4_PAE_MASK));
     result->physaddr = pa;
     result->lg_page_size = nested ? TARGET_PAGE_BITS : ctz64(page_size);
     return true;

@@ -28,6 +28,7 @@
 #include "exec/tlb-flags.h"
 #include "tcg/helper-tcg.h"
 #include "tcg/insn-start-words.h"
+#include "coco.h"
 
 typedef struct TranslateParams {
     target_ulong addr;
@@ -74,6 +75,8 @@ typedef struct TranslateResult {
     bool ipat;
     /* The entry that maps the page. */
     uint64_t leaf;
+    /* A confidential guest's private access. */
+    bool priv;
 } TranslateResult;
 
 typedef enum TranslateFaultStage2 {
@@ -540,12 +543,23 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
         .ra = ra,
     };
     hwaddr pte_addr, paddr;
+    /*
+     * SEV: instruction fetches are private whatever the C-bit, and so is
+     * every access in the paging modes that have none (AMD64 Architecture
+     * Programmer's Manual Volume 2, 24593 rev. 3.46, 15.34.5).
+     */
+    bool priv;
     uint32_t pkr;
     int page_size;
     int error_code;
     int prot;
     /* The page's memory type is WB before the MTRRs; without paging, it is. */
     bool wb = true, mtrr = true;
+    /*
+     * SEV's C-bit is no part of the address in an entry or CR3 (AMD64
+     * Architecture Programmer's Manual Volume 2, 24593 rev. 3.46, 15.34.3).
+     */
+    const uint64_t addr_mask = PG_ADDRESS_MASK & ~env->coco.c_bit;
     /* The PCD and PWT bits for the top table, from CR3 without PCIDs. */
     const uint64_t cr3_ref = in->pcide ? 0 : in->cr3;
     /*
@@ -570,7 +584,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
  restart_all:
     ptep_upper = -1;
     rsvd_mask = ~MAKE_64BIT_MASK(0, env_archcpu(env)->phys_bits);
-    rsvd_mask &= PG_ADDRESS_MASK;
+    rsvd_mask &= addr_mask & ~env->coco.s_bit;
     if (!(pg_mode & PG_MODE_NXE)) {
         rsvd_mask |= PG_NX_MASK;
     }
@@ -584,7 +598,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
                 /*
                  * Page table level 5
                  */
-                pte_addr = (top & PG_ADDRESS_MASK) +
+                pte_addr = (top & addr_mask) +
                            (((addr >> 48) & 0x1ff) << 3);
                 if (!ptw_translate(&pte_trans, pte_addr, top_ref)) {
                     return false;
@@ -617,7 +631,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
             /*
              * Page table level 4
              */
-            pte_addr = (pte & PG_ADDRESS_MASK) + (((addr >> 39) & 0x1ff) << 3);
+            pte_addr = (pte & addr_mask) + (((addr >> 39) & 0x1ff) << 3);
             if (!ptw_translate(&pte_trans, pte_addr,
                                pg_mode & PG_MODE_LA57 ? pte : top_ref)) {
                 return false;
@@ -646,7 +660,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
             /*
              * Page table level 3
              */
-            pte_addr = (pte & PG_ADDRESS_MASK) + (((addr >> 30) & 0x1ff) << 3);
+            pte_addr = (pte & addr_mask) + (((addr >> 30) & 0x1ff) << 3);
             if (!ptw_translate(&pte_trans, pte_addr, pte)) {
                 return false;
             }
@@ -710,7 +724,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
         /*
          * Page table level 2
          */
-        pte_addr = (pte & PG_ADDRESS_MASK) + (((addr >> 21) & 0x1ff) << 3);
+        pte_addr = (pte & addr_mask) + (((addr >> 21) & 0x1ff) << 3);
         if (!ptw_translate(&pte_trans, pte_addr, pte)) {
             return false;
         }
@@ -755,7 +769,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
         /*
          * Page table level 1
          */
-        pte_addr = (pte & PG_ADDRESS_MASK) + (((addr >> 12) & 0x1ff) << 3);
+        pte_addr = (pte & addr_mask) + (((addr >> 12) & 0x1ff) << 3);
         if (!ptw_translate(&pte_trans, pte_addr, pte)) {
             return false;
         }
@@ -840,6 +854,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
         prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
         /* Without paging, a user-mode, read/write, executable page. */
         ptep = PG_USER_MASK | PG_RW_MASK;
+        priv = true;
         goto stage2;
     }
 
@@ -971,7 +986,9 @@ do_check_pk:
     }
 
     /* merge offset within page */
-    paddr = (pte & PG_ADDRESS_MASK & ~(page_size - 1)) | (addr & (page_size - 1));
+    paddr = (pte & addr_mask & ~(page_size - 1)) | (addr & (page_size - 1));
+    priv = (pte & env->coco.c_bit) || !(pg_mode & PG_MODE_PAE) ||
+           access_type == MMU_INST_FETCH;
     wb = pat_wb(env, in->pat, pte, page_size);
     if (hlat_max && page_size > hlat_max) {
         page_size = hlat_max;
@@ -1194,6 +1211,7 @@ do_check_pk:
     out->wb = wb;
     out->mtrr = mtrr;
     out->ipat = false;
+    out->priv = priv;
     return true;
 
  hlat_restart:
@@ -1437,7 +1455,8 @@ static bool get_physical_address(CPUX86State *env, vaddr addr,
         break;
     }
 
-    /* No translation needed. */
+    /* No translation needed: a confidential guest's walks are private too. */
+    out->priv = true;
     out->paddr = addr & x86_get_a20_mask(env);
     out->prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
     out->page_size = TARGET_PAGE_SIZE;
@@ -1554,6 +1573,66 @@ void x86_guest_tlb_forget(CPUX86State *env)
     memset(env->guest_tlb_valid, 0, sizeof(env->guest_tlb_valid));
 }
 
+/*
+ * A confidential guest's access that its page tables allow, before the TLB
+ * takes the translation: false where it goes no further, for a probe.
+ */
+static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
+                          MemTxAttrs *attrs, vaddr addr,
+                          MMUAccessType access_type, int mmu_idx, bool probe,
+                          uintptr_t retaddr)
+{
+    X86CocoAccess a = {
+        .gpa = out->paddr & ~env->coco.s_bit,
+        .type = access_type,
+        .priv = env->coco.s_bit ? !(out->paddr & env->coco.s_bit) : out->priv,
+        .user = is_mmu_index_user(mmu_idx),
+        .secure = attrs->secure,
+        .probe = probe,
+        .prot = out->prot,
+    };
+    X86CocoResult r;
+
+    r = coco_mem_access(env, &a);
+    if (r == COCO_ACCESS_CONVERT && !probe) {
+        /*
+         * The hypervisor hands the page over for the access, as the memory
+         * fault that KVM gives to its user has Nephrite do; and SEV's page,
+         * which has both views, changes to the access's.
+         */
+        x86_coco_implicit_convert(env, a.gpa, a.priv);
+        r = coco_mem_access(env, &a);
+    }
+
+    attrs->confidential = a.attrs.confidential;
+    attrs->cc_cross = a.attrs.cc_cross;
+    out->paddr = a.gpa;
+    out->prot = a.prot;
+    if (r == COCO_ACCESS_OK ||
+        ((r == COCO_ACCESS_MMIO || r == COCO_ACCESS_ROM) &&
+         env->coco.type == X86_COCO_SEV)) {
+        return true;
+    }
+    if (mmu_idx == MMU_PHYS_IDX) {
+        /*
+         * A walk's access to a paging structure: it finds nothing there, and
+         * the walk's own access faults once the walk has ended.
+         */
+        if (!env->coco.walk_fault) {
+            env->coco.walk_fault = true;
+            env->coco.walk_result = r;
+            env->coco.walk_gpa = a.gpa;
+            env->coco.walk_priv = a.priv;
+        }
+        attrs->cc_cross = true;
+        return true;
+    }
+    if (probe) {
+        return false;
+    }
+    x86_coco_access_fault(env, &a, r, addr, retaddr);
+}
+
 bool x86_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
                       MMUAccessType access_type, int mmu_idx,
                       bool probe, uintptr_t retaddr)
@@ -1574,6 +1653,20 @@ bool x86_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
                               !probe, retaddr);
     if (!is_mmu_index_nested(mmu_idx)) {
         env->vmx.spp_size = 0;
+    }
+    if (unlikely(env->coco.walk_fault) && mmu_idx != MMU_PHYS_IDX) {
+        X86CocoAccess a = {
+            .gpa = env->coco.walk_gpa,
+            .type = MMU_DATA_LOAD,
+            .priv = env->coco.walk_priv,
+        };
+
+        env->coco.walk_fault = false;
+        tlb_flush_by_mmuidx(cs, 1 << MMU_PHYS_IDX);
+        if (probe) {
+            return false;
+        }
+        x86_coco_access_fault(env, &a, env->coco.walk_result, addr, retaddr);
     }
     if (ok) {
         MemTxAttrs attrs = cpu_get_mem_attrs(env);
@@ -1624,6 +1717,11 @@ bool x86_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
             out.avic = true;
         }
         attrs.avic = out.avic;
+        if (unlikely(env->coco.type) && !out.avic &&
+            !coco_tlb_fill(env, &out, &attrs, addr, access_type, mmu_idx,
+                           probe, retaddr)) {
+            return false;
+        }
         /* Redirected pages keep the memory type of the address they had. */
         if (out.avic && out.mtrr) {
             out.wb = out.wb && x86_mtrr_wb(env, pa);

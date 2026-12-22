@@ -27,6 +27,7 @@
 #include "system/memory.h"
 
 #include "tcg/tcg-cpu.h"
+#include "coco.h"
 
 static void tcg_cpu_machine_done(Notifier *n, void *unused)
 {
@@ -78,6 +79,7 @@ bool tcg_cpu_realizefn(CPUState *cs, Error **errp)
     svm_avic_init(cpu);
     x86_vmx_init(cpu);
     x86_wait_init(cpu);
+    x86_coco_cpu_realize(cpu);
     /*
      * MONITOR monitors a 64-byte line, which CPUID.05H gives, as Intel's and
      * AMD's processors do (Intel SDM 325462-093 Vol. 2A, CPUID).

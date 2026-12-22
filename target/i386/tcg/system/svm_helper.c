@@ -26,6 +26,7 @@
 #include "accel/tcg/cpu-loop.h"
 #include "system/runstate.h"
 #include "tcg/helper-tcg.h"
+#include "coco.h"
 
 /*
  * The VMCB, the host save area, and the I/O and MSR permission maps: through
@@ -1563,7 +1564,10 @@ static bool svm_pause_exits(CPUX86State *env)
 void cpu_svm_check_intercept_param(CPUX86State *env, uint32_t type,
                                    uint64_t param, uintptr_t retaddr)
 {
-
+    if (unlikely(env->coco.type >= X86_COCO_SEV_ES)) {
+        x86_coco_check_intercept(env, type, param, retaddr);
+        return;
+    }
     if (likely(!(env->hflags & HF_GUEST_MASK))) {
         return;
     }
@@ -1720,6 +1724,11 @@ void HELPER(svm_check_io)(CPUX86State *env, uint32_t port, uint32_t param,
 {
     if (env->vmx.nonroot) {
         x86_vmx_check_io(env, port, param, GETPC());
+        return;
+    }
+    if (env->coco.type >= X86_COCO_SEV_ES) {
+        x86_coco_check_intercept(env, SVM_EXIT_IOIO, param | port << 16,
+                                 GETPC());
         return;
     }
     param &= ~SVM_IOIO_IMM_MASK;

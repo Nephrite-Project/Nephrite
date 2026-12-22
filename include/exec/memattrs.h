@@ -75,7 +75,10 @@ typedef struct MemTxAttrs {
      */
     uint8_t confidential:1;
 
-    uint8_t _reserved1:7;
+    /* x86: an access through the other view of a confidential guest's page */
+    uint8_t cc_cross:1;
+
+    uint8_t _reserved1:6;
     uint16_t _reserved2;
 } MemTxAttrs;
 
