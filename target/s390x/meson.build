@@ -28,6 +28,7 @@ s390x_common_ss.add(files(
 s390x_system_ss.add(gen_features_h)
 s390x_system_ss.add(files(
   'ioinst.c',
+  'pv.c',
 ))
 
 s390x_common_system_ss.add(files(

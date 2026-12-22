@@ -20,6 +20,9 @@ struct S390PVResponse {
     uint16_t rc;
 };
 
+/* What the Ultravisor has where an image is not encrypted for its machine. */
+#define UV_RC_SSC_INVAL_HOSTKEY    0x0108
+
 bool s390_is_pv(void);
 int s390_pv_query_info(void);
 int s390_pv_vm_enable(void);
@@ -34,6 +37,20 @@ int s390_pv_verify(struct S390PVResponse *pv_resp);
 void s390_pv_unshare(void);
 void s390_pv_inject_reset_error(CPUState *cs,
                                 struct S390PVResponse pv_resp);
+
+/* KVM's part of the above. */
+int kvm_s390_pv_query_info(void);
+int kvm_s390_pv_vm_enable(void);
+void kvm_s390_pv_vm_disable(void);
+bool kvm_s390_pv_vm_try_disable_async(S390CcwMachineState *ms);
+int kvm_s390_pv_set_sec_parms(uint64_t origin, uint64_t length,
+                              struct S390PVResponse *pv_resp);
+int kvm_s390_pv_unpack(uint64_t addr, uint64_t size, uint64_t tweak,
+                       struct S390PVResponse *pv_resp);
+void kvm_s390_pv_prep_reset(void);
+int kvm_s390_pv_verify(struct S390PVResponse *pv_resp);
+void kvm_s390_pv_unshare(void);
+int kvm_s390_pv_start_reg(CPUState *cs);
 uint64_t kvm_s390_pv_dmp_get_size_cpu(void);
 uint64_t kvm_s390_pv_dmp_get_size_mem_state(void);
 uint64_t kvm_s390_pv_dmp_get_size_completion_data(void);

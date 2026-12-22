@@ -13,57 +13,53 @@ int kvm_s390_get_protected_dump(void)
     return false;
 }
 
-bool s390_is_pv(void)
+int kvm_s390_pv_query_info(void)
+{
+    return 0;
+}
+
+int kvm_s390_pv_vm_enable(void)
+{
+    return 0;
+}
+
+void kvm_s390_pv_vm_disable(void)
+{
+}
+
+bool kvm_s390_pv_vm_try_disable_async(S390CcwMachineState *ms)
 {
     return false;
 }
 
-int s390_pv_query_info(void)
+int kvm_s390_pv_set_sec_parms(uint64_t origin, uint64_t length,
+                              struct S390PVResponse *pv_resp)
 {
     return 0;
 }
 
-int s390_pv_vm_enable(void)
+int kvm_s390_pv_unpack(uint64_t addr, uint64_t size, uint64_t tweak,
+                       struct S390PVResponse *pv_resp)
 {
     return 0;
 }
 
-void s390_pv_vm_disable(void)
+void kvm_s390_pv_prep_reset(void)
 {
 }
 
-bool s390_pv_vm_try_disable_async(S390CcwMachineState *ms)
-{
-    return false;
-}
-
-int s390_pv_set_sec_parms(uint64_t origin, uint64_t length,
-                          struct S390PVResponse *pv_resp, Error **errp)
+int kvm_s390_pv_verify(struct S390PVResponse *pv_resp)
 {
     return 0;
 }
 
-int s390_pv_unpack(uint64_t addr, uint64_t size, uint64_t tweak,
-                   struct S390PVResponse *pv_resp)
+void kvm_s390_pv_unshare(void)
+{
+}
+
+int kvm_s390_pv_start_reg(CPUState *cs)
 {
     return 0;
-}
-
-void s390_pv_prep_reset(void)
-{
-}
-
-int s390_pv_verify(struct S390PVResponse *pv_resp)
-{
-    return 0;
-}
-
-void s390_pv_unshare(void)
-{
-}
-
-void s390_pv_inject_reset_error(CPUState *cs, struct S390PVResponse pv_resp)
-{
 }
 
 uint64_t kvm_s390_pv_dmp_get_size_cpu(void)
