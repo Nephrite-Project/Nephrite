@@ -80,6 +80,7 @@ if have_block
     'test-write-threshold': [testblock],
     'test-crypto-hash': [crypto],
     'test-crypto-hmac': [crypto],
+    'test-crypto-aes-gcm': [crypto],
     'test-crypto-p384': [crypto],
     'test-crypto-cipher': [crypto],
     'test-crypto-akcipher': [crypto],
