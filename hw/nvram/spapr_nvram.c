@@ -64,7 +64,6 @@ static void rtas_nvram_fetch(PowerPCCPU *cpu, SpaprMachineState *spapr,
 {
     SpaprNvram *nvram = spapr->nvram;
     hwaddr offset, buffer, len;
-    void *membuf;
 
     if ((nargs != 3) || (nret != 2)) {
         rtas_st(rets, 0, RTAS_OUT_PARAM_ERROR);
@@ -90,9 +89,8 @@ static void rtas_nvram_fetch(PowerPCCPU *cpu, SpaprMachineState *spapr,
 
     assert(nvram->buf);
 
-    membuf = physical_memory_map(buffer, &len, true);
-    memcpy(membuf, nvram->buf + offset, len);
-    physical_memory_unmap(membuf, len, 1, len);
+    address_space_write(&address_space_memory, buffer, SPAPR_RTAS_ATTRS,
+                        nvram->buf + offset, len);
 
     rtas_st(rets, 0, RTAS_OUT_SUCCESS);
     rtas_st(rets, 1, len);
@@ -106,7 +104,6 @@ static void rtas_nvram_store(PowerPCCPU *cpu, SpaprMachineState *spapr,
     SpaprNvram *nvram = spapr->nvram;
     hwaddr offset, buffer, len;
     int ret;
-    void *membuf;
 
     if ((nargs != 3) || (nret != 2)) {
         rtas_st(rets, 0, RTAS_OUT_PARAM_ERROR);
@@ -128,17 +125,14 @@ static void rtas_nvram_store(PowerPCCPU *cpu, SpaprMachineState *spapr,
         return;
     }
 
-    membuf = physical_memory_map(buffer, &len, false);
+    assert(nvram->buf);
+    address_space_read(&address_space_memory, buffer, SPAPR_RTAS_ATTRS,
+                       nvram->buf + offset, len);
 
     ret = 0;
     if (nvram->blk) {
-        ret = blk_pwrite(nvram->blk, offset, len, membuf, 0);
+        ret = blk_pwrite(nvram->blk, offset, len, nvram->buf + offset, 0);
     }
-
-    assert(nvram->buf);
-    memcpy(nvram->buf + offset, membuf, len);
-
-    physical_memory_unmap(membuf, len, 0, len);
 
     rtas_st(rets, 0, (ret < 0) ? RTAS_OUT_HW_ERROR : RTAS_OUT_SUCCESS);
     rtas_st(rets, 1, (ret < 0) ? 0 : len);

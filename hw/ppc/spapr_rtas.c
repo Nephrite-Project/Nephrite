@@ -55,7 +55,9 @@
 
 uint32_t rtas_ld(target_ulong phys, int n)
 {
-    return ldl_be_phys(&address_space_memory, ppc64_phys_to_real(phys + 4 * n));
+    return address_space_ldl_be(&address_space_memory,
+                                ppc64_phys_to_real(phys + 4 * n),
+                                SPAPR_RTAS_ATTRS, NULL);
 }
 
 uint64_t rtas_ldq(target_ulong phys, int n)
@@ -65,7 +67,9 @@ uint64_t rtas_ldq(target_ulong phys, int n)
 
 void rtas_st(target_ulong phys, int n, uint32_t val)
 {
-    stl_be_phys(&address_space_memory, ppc64_phys_to_real(phys + 4 * n), val);
+    address_space_stl_be(&address_space_memory,
+                         ppc64_phys_to_real(phys + 4 * n), val,
+                         SPAPR_RTAS_ATTRS, NULL);
 }
 
 static void rtas_display_character(PowerPCCPU *cpu, SpaprMachineState *spapr,
@@ -279,8 +283,10 @@ static inline int sysparm_st(target_ulong addr, target_ulong len,
     if (len < 2) {
         return RTAS_OUT_SYSPARM_PARAM_ERROR;
     }
-    stw_be_phys(&address_space_memory, phys, vallen);
-    physical_memory_write(phys + 2, val, MIN(len - 2, vallen));
+    address_space_stw_be(&address_space_memory, phys, vallen,
+                         SPAPR_RTAS_ATTRS, NULL);
+    address_space_write(&address_space_memory, phys + 2, SPAPR_RTAS_ATTRS, val,
+                        MIN(len - 2, vallen));
     return RTAS_OUT_SUCCESS;
 }
 
@@ -442,7 +448,8 @@ static void rtas_ibm_os_term(PowerPCCPU *cpu,
         return trigger_fadump_boot(spapr, rets);
     }
 
-    physical_memory_read(msgaddr, msg, sizeof(msg) - 1);
+    address_space_read(&address_space_memory, msgaddr, SPAPR_RTAS_ATTRS, msg,
+                       sizeof(msg) - 1);
     msg[sizeof(msg) - 1] = 0;
 
     error_report("OS terminated: %s", msg);

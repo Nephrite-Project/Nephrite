@@ -854,13 +854,17 @@ static void spapr_mce_dispatch_elog(SpaprMachineState *spapr, PowerPCCPU *cpu,
      */
     spapr->fwnmi_machine_check_interlock = cpu->vcpu_id;
 
-    stq_be_phys(&address_space_memory, rtas_addr + RTAS_ERROR_LOG_OFFSET,
-                env->gpr[3]);
-    physical_memory_write(rtas_addr + RTAS_ERROR_LOG_OFFSET +
-                              sizeof(env->gpr[3]), &log, sizeof(log));
-    physical_memory_write(rtas_addr + RTAS_ERROR_LOG_OFFSET +
-                              sizeof(env->gpr[3]) + sizeof(log), ext_elog,
-                              sizeof(*ext_elog));
+    address_space_stq_be(&address_space_memory,
+                         rtas_addr + RTAS_ERROR_LOG_OFFSET, env->gpr[3],
+                         SPAPR_RTAS_ATTRS, NULL);
+    address_space_write(&address_space_memory,
+                        rtas_addr + RTAS_ERROR_LOG_OFFSET +
+                        sizeof(env->gpr[3]), SPAPR_RTAS_ATTRS, &log,
+                        sizeof(log));
+    address_space_write(&address_space_memory,
+                        rtas_addr + RTAS_ERROR_LOG_OFFSET +
+                        sizeof(env->gpr[3]) + sizeof(log), SPAPR_RTAS_ATTRS,
+                        ext_elog, sizeof(*ext_elog));
     g_free(ext_elog);
 
     env->gpr[3] = rtas_addr + RTAS_ERROR_LOG_OFFSET;
@@ -965,9 +969,11 @@ static void check_exception(PowerPCCPU *cpu, SpaprMachineState *spapr,
 
     header.summary = cpu_to_be32(event->summary);
     header.extended_length = cpu_to_be32(event->extended_length);
-    physical_memory_write(buf, &header, sizeof(header));
-    physical_memory_write(buf + sizeof(header), event->extended_log,
-                              event->extended_length);
+    address_space_write(&address_space_memory, buf, SPAPR_RTAS_ATTRS, &header,
+                        sizeof(header));
+    address_space_write(&address_space_memory, buf + sizeof(header),
+                        SPAPR_RTAS_ATTRS, event->extended_log,
+                        event->extended_length);
     rtas_st(rets, 0, RTAS_OUT_SUCCESS);
     g_free(event->extended_log);
     g_free(event);
