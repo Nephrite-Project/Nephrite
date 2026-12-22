@@ -46,3 +46,6 @@ Currently supported confidential guest mechanisms are:
 * AWS Nitro Enclaves (see :doc:`nitro`)
 
 Other mechanisms may be supported in future.
+
+SEV guests and TDs also run under TCG, without the hardware and without its
+protection (see :doc:`i386/confidential-tcg`).
