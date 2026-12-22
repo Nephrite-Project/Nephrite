@@ -878,13 +878,12 @@ int s390_ipl_prepare_pv_header(struct S390PVResponse *pv_resp, Error **errp)
 {
     IplParameterBlock *ipib = s390_ipl_get_iplb_pv();
     IPLBlockPV *ipib_pv = &ipib->pv;
-    void *hdr = g_malloc(ipib_pv->pv_header_len);
+    uint64_t len = be64_to_cpu(ipib_pv->pv_header_len);
+    void *hdr = g_malloc(len);
     int rc;
 
-    physical_memory_read(ipib_pv->pv_header_addr, hdr,
-                             ipib_pv->pv_header_len);
-    rc = s390_pv_set_sec_parms((uintptr_t)hdr, ipib_pv->pv_header_len,
-                               pv_resp, errp);
+    physical_memory_read(be64_to_cpu(ipib_pv->pv_header_addr), hdr, len);
+    rc = s390_pv_set_sec_parms((uintptr_t)hdr, len, pv_resp, errp);
     g_free(hdr);
     return rc;
 }
@@ -895,11 +894,12 @@ int s390_ipl_pv_unpack(struct S390PVResponse *pv_resp)
     IPLBlockPV *ipib_pv = &ipib->pv;
     int i, rc = 0;
 
-    for (i = 0; i < ipib_pv->num_comp; i++) {
-        rc = s390_pv_unpack(ipib_pv->components[i].addr,
-                            TARGET_PAGE_ALIGN(ipib_pv->components[i].size),
-                            ipib_pv->components[i].tweak_pref,
-                            pv_resp);
+    for (i = 0; i < be32_to_cpu(ipib_pv->num_comp); i++) {
+        IPLBlockPVComp *comp = &ipib_pv->components[i];
+
+        rc = s390_pv_unpack(be64_to_cpu(comp->addr),
+                            TARGET_PAGE_ALIGN(be64_to_cpu(comp->size)),
+                            be64_to_cpu(comp->tweak_pref), pv_resp);
         if (rc) {
             break;
         }
