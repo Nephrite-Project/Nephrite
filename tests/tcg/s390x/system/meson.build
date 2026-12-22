@@ -78,7 +78,7 @@ foreach src: tests_s390x_pgm
   }
 endforeach
 
-if 'qemu-system-s390x' in emulators
+if 'nephrite-system-s390x' in emulators
   tcg_tests += {
     's390x-softmmu': {
       'cc': 's390x-linux-gnu-gcc',
@@ -86,7 +86,7 @@ if 'qemu-system-s390x' in emulators
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 's390x',
       'gdb_arch': 's390x',
-      'qemu': emulators['qemu-system-s390x'],
+      'qemu': emulators['nephrite-system-s390x'],
       'tests': tests,
     }
   }

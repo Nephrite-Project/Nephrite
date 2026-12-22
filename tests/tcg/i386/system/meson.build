@@ -38,7 +38,7 @@ tests += {
   'wraparound.S': { 'cflags': cflags, 'qemu_args': ['-m', '4G'] + qemu_def_args }
 }
 
-if 'qemu-system-i386' in emulators
+if 'nephrite-system-i386' in emulators
   tcg_tests += {
     'i386-softmmu': {
       'cc': 'i686-linux-gnu-gcc',
@@ -46,7 +46,7 @@ if 'qemu-system-i386' in emulators
       'cc_dockerfile': 'debian-i686-cross',
       'folder': 'i386/system',
       'gdb_arch': 'i386',
-      'qemu': emulators['qemu-system-i386'],
+      'qemu': emulators['nephrite-system-i386'],
       'tests': tests,
     }
   }

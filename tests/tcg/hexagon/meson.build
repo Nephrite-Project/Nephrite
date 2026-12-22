@@ -175,14 +175,14 @@ tests += [
   },
 ]
 
-if 'qemu-hexagon' in emulators
+if 'nephrite-hexagon' in emulators
   tcg_tests += {
     'hexagon-linux-user': {
       'cc': 'hexagon-unknown-linux-musl-clang',
       'cc_dockerfile': 'debian-hexagon-cross',
       'folder': 'hexagon',
       'gdb_arch': 'hexagon_is_not_supported_by_gdb',
-      'qemu': emulators['qemu-hexagon'],
+      'qemu': emulators['nephrite-hexagon'],
       'tests': tests,
     }
   }

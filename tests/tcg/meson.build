@@ -28,7 +28,7 @@ tcg_tests = {}
 #       'name': ['minimal gdb version supporting feature'],
 #       ...
 #     },
-#     'qemu': emulators['qemu-...'],
+#     'qemu': emulators['nephrite-...'],
 #     'tests': [
 #       {
 #         'src_file': {

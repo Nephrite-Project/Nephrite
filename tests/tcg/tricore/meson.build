@@ -42,14 +42,14 @@ tests += {
   'c/test_context_save_areas.c': setup_c,
 }
 
-if 'qemu-system-tricore' in emulators
+if 'nephrite-system-tricore' in emulators
   tcg_tests += {
     'tricore-softmmu': {
       'cc': 'tricore-gcc',
       'cc_dockerfile': 'debian-tricore-cross',
       'folder': 'tricore',
       'gdb_arch': 'tricore',
-      'qemu': emulators['qemu-system-tricore'],
+      'qemu': emulators['nephrite-system-tricore'],
       'tests': tests,
     }
   }

@@ -128,7 +128,7 @@ tests += {
   },
 }
 
-if 'qemu-s390x' in emulators
+if 'nephrite-s390x' in emulators
   tcg_tests += {
     's390x-linux-user': {
       'cc': 's390x-linux-gnu-gcc',
@@ -140,7 +140,7 @@ if 'qemu-s390x' in emulators
       },
       'folder': 's390x',
       'gdb_arch': 's390x',
-      'qemu': emulators['qemu-s390x'],
+      'qemu': emulators['nephrite-s390x'],
       'tests': tests,
     }
   }

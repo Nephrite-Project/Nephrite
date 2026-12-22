@@ -22,14 +22,14 @@ tests += {
   },
 }
 
-if 'qemu-system-riscv32' in emulators
+if 'nephrite-system-riscv32' in emulators
   tcg_tests += {
     'riscv32-softmmu': {
       'cc': 'riscv64-linux-gnu-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'riscv32',
       'gdb_arch': 'riscv32',
-      'qemu': emulators['qemu-system-riscv32'],
+      'qemu': emulators['nephrite-system-riscv32'],
       'tests': tests,
     }
   }

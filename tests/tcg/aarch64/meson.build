@@ -171,7 +171,7 @@ tests += {
   '../multiarch/arm-compat-semi/semihosting.c': {'cflags': semihosting_cflags},
 }
 
-if 'qemu-aarch64' in emulators
+if 'nephrite-aarch64' in emulators
   tcg_tests += {
     'aarch64-linux-user': {
       'cc': 'aarch64-linux-gnu-gcc',
@@ -194,7 +194,7 @@ if 'qemu-aarch64' in emulators
         'sme-tiles': '14.1',
         'mte': '15.1',
       },
-      'qemu': emulators['qemu-aarch64'],
+      'qemu': emulators['nephrite-aarch64'],
       'tests': tests,
     }
   }

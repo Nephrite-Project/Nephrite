@@ -31,14 +31,14 @@ tests += {
   }
 }
 
-if 'qemu-mips' in emulators
+if 'nephrite-mips' in emulators
   tcg_tests += {
     'mips-linux-user': {
       'cc': 'mips-linux-gnu-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'mips',
       'gdb_arch': 'mips',
-      'qemu': emulators['qemu-mips'],
+      'qemu': emulators['nephrite-mips'],
       'tests': tests,
     }
   }

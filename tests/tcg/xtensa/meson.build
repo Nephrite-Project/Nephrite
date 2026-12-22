@@ -78,27 +78,27 @@ foreach core: cores
   tests_per_core += {core: tests}
 endforeach
 
-if 'qemu-system-xtensa' in emulators
+if 'nephrite-system-xtensa' in emulators
   tcg_tests += {
     'xtensa-softmmu': {
       'cc': 'xtensa-dc232b-elf-gcc',
       'cc_dockerfile': 'debian-xtensa-cross',
       'folder': 'xtensa',
       'gdb_arch': 'xtensa',
-      'qemu': emulators['qemu-system-xtensa'],
+      'qemu': emulators['nephrite-system-xtensa'],
       'tests': tests_per_core['dc232b'],
     }
   }
 endif
 
-if 'qemu-system-xtensaeb' in emulators
+if 'nephrite-system-xtensaeb' in emulators
   tcg_tests += {
     'xtensaeb-softmmu': {
       'cc': 'xtensa-test_kc705_be-elf-gcc',
       'cc_dockerfile': 'debian-xtensa-cross',
       'folder': 'xtensa',
       'gdb_arch': 'xtensaeb',
-      'qemu': emulators['qemu-system-xtensaeb'],
+      'qemu': emulators['nephrite-system-xtensaeb'],
       'tests': tests_per_core['test_kc705_be'],
     }
   }

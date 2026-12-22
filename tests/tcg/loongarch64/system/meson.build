@@ -36,7 +36,7 @@ foreach t: tcg_tests['multiarch-softmmu']['tests']
   endforeach
 endforeach
 
-if 'qemu-system-loongarch64' in emulators
+if 'nephrite-system-loongarch64' in emulators
   tcg_tests += {
     'loongarch64-softmmu': {
       'cc': 'loongarch64-unknown-linux-gnu-gcc',
@@ -48,7 +48,7 @@ if 'qemu-system-loongarch64' in emulators
         # description", exposing a mismatch between our gdbstub and gdb.
         'loongarch64': '16.1',
       },
-      'qemu': emulators['qemu-system-loongarch64'],
+      'qemu': emulators['nephrite-system-loongarch64'],
       'tests': tests,
     }
   }

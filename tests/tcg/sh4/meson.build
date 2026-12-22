@@ -9,14 +9,14 @@ tests += {
   'test-subv.c': {},
 }
 
-if 'qemu-sh4' in emulators
+if 'nephrite-sh4' in emulators
   tcg_tests += {
     'sh4-linux-user': {
       'cc': 'sh4-linux-gnu-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'sh4',
       'gdb_arch': 'sh4',
-      'qemu': emulators['qemu-sh4'],
+      'qemu': emulators['nephrite-sh4'],
       'tests': tests,
     }
   }

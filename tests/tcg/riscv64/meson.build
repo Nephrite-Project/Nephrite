@@ -19,7 +19,7 @@ tests += {
   },
 }
 
-if 'qemu-riscv64' in emulators
+if 'nephrite-riscv64' in emulators
   tcg_tests += {
     'riscv64-linux-user': {
       'cc': 'riscv64-linux-gnu-gcc',
@@ -27,7 +27,7 @@ if 'qemu-riscv64' in emulators
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'riscv64',
       'gdb_arch': 'riscv64',
-      'qemu': emulators['qemu-riscv64'],
+      'qemu': emulators['nephrite-riscv64'],
       'tests': tests,
     }
   }

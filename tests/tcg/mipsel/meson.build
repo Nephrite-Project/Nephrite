@@ -25,14 +25,14 @@ foreach src: tests_dsp
   }
 endforeach
 
-if 'qemu-mipsel' in emulators
+if 'nephrite-mipsel' in emulators
   tcg_tests += {
     'mipsel-linux-user': {
       'cc': 'mipsel-linux-gnu-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'mipsel',
       'gdb_arch': 'mipsel',
-      'qemu': emulators['qemu-mipsel'],
+      'qemu': emulators['nephrite-mipsel'],
       'tests': tests,
     }
   }
@@ -51,14 +51,14 @@ foreach src: tests_mips_msa_groups
   }
 endforeach
 
-if 'qemu-mipsel' in emulators
+if 'nephrite-mipsel' in emulators
   tcg_tests += {
     'mips32r5el-linux-user': {
       'cc': 'mips32r5el-buildroot-linux-gnu-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'mipsel',
       'gdb_arch': 'mipsel',
-      'qemu': emulators['qemu-mipsel'],
+      'qemu': emulators['nephrite-mipsel'],
       'tests': tests,
     }
   }
@@ -85,14 +85,14 @@ foreach src: tests_mips32r6
   }
 endforeach
 
-if 'qemu-mipsel' in emulators
+if 'nephrite-mipsel' in emulators
   tcg_tests += {
     'mips32r6el-linux-user': {
       'cc': 'mipsisa32r6el-linux-gnu-gcc',
       'cc_dockerfile': 'debian-all-test-cross',
       'folder': 'mipsel',
       'gdb_arch': 'mipsel',
-      'qemu': emulators['qemu-mipsel'],
+      'qemu': emulators['nephrite-mipsel'],
       'tests': tests,
     }
   }

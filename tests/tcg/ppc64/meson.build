@@ -40,7 +40,7 @@ tests += {
 # export tests for ppc64le
 tcg_tests_ppc64 = tests
 
-if 'qemu-ppc64' in emulators
+if 'nephrite-ppc64' in emulators
   tcg_tests += {
     'ppc64-linux-user': {
       'cc': 'powerpc64-linux-gnu-gcc',
@@ -51,7 +51,7 @@ if 'qemu-ppc64' in emulators
       },
       'folder': 'ppc64',
       'gdb_arch': 'ppc64',
-      'qemu': emulators['qemu-ppc64'],
+      'qemu': emulators['nephrite-ppc64'],
       'tests': tests,
     }
   }

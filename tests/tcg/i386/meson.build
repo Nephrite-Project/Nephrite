@@ -44,14 +44,14 @@ tests += {
   },
 }
 
-if 'qemu-i386' in emulators
+if 'nephrite-i386' in emulators
   tcg_tests += {
     'i386-linux-user': {
       'cc': 'i686-linux-gnu-gcc',
       'cc_dockerfile': 'debian-i686-cross',
       'folder': 'i386',
       'gdb_arch': 'i386',
-      'qemu': emulators['qemu-i386'],
+      'qemu': emulators['nephrite-i386'],
       'tests': tests,
     }
   }
