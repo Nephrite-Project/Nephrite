@@ -1,0 +1,185 @@
+.. _confidential-tcg:
+
+SEV guests and TDs under TCG
+============================
+
+With ``-accel tcg``, Nephrite runs AMD SEV, SEV-ES, and SEV-SNP guests and
+Intel TDX's Trust Domains (TDs) on any Linux host, whatever its processor and
+kernel support, for work on firmware, operating systems, and tools that have to
+run in such guests. It emulates all that the guest meets: the processor, the
+firmware (that of AMD's Secure Processor, or the TDX module), and the
+hypervisor, which behaves as Linux's KVM does.
+
+.. warning::
+
+   **Nothing is protected.** The guest's memory and registers are plain data
+   in Nephrite's process, and every key comes from a constant in its source
+   that is the same everywhere. A report, a certificate, or a quote from here
+   shows that software can obtain and check one, and says nothing about who
+   can read the guest.
+
+Launching a guest
+-----------------
+
+The objects and their properties are those that KVM has, which
+:doc:`amd-memory-encryption` and :doc:`tdx` describe. ``cbitpos`` is up to the
+command line, 51 being where Zen 3 and later have the C-bit.
+
+SEV, and with ``policy=0x5``, SEV-ES:
+
+.. parsed-literal::
+
+    |qemu_system_x86| \\
+        -accel tcg -cpu EPYC-Milan \\
+        -machine q35,confidential-guest-support=sev0 \\
+        -object sev-guest,id=sev0,cbitpos=51,reduced-phys-bits=1,policy=0x1 \\
+        -drive if=pflash,format=raw,unit=0,readonly=on,file=OVMF_CODE.fd \\
+        -drive if=pflash,format=raw,unit=1,file=OVMF_VARS.fd
+
+SEV-SNP:
+
+.. parsed-literal::
+
+    |qemu_system_x86| \\
+        -accel tcg -cpu EPYC-Milan \\
+        -machine q35,confidential-guest-support=snp0 \\
+        -object sev-snp-guest,id=snp0,cbitpos=51,reduced-phys-bits=1 \\
+        -bios OVMF.fd
+
+A TD, whose processor has to be an Intel one:
+
+.. parsed-literal::
+
+    |qemu_system_x86| \\
+        -accel tcg -cpu SapphireRapids \\
+        -machine q35,confidential-guest-support=tdx0 \\
+        -object tdx-guest,id=tdx0 \\
+        -vga none -bios OVMF.fd
+
+As on the real platforms, devices that use DMA have to go by the guest's shared
+memory. Virtio devices do so with ``iommu_platform=on,disable-legacy=on``, which
+is what they have by default in such a machine.
+
+What the guest finds
+--------------------
+
+SEV
+    Accesses with the C-bit and without it see two views of a page, one the
+    other's ciphertext: AES-128 with a tweak by address, under a key made at
+    each launch. Instruction fetches, page table walks, and all accesses
+    without PAE paging are private. Devices reach what DRAM would hold.
+    The hypervisor can read neither the guest's memory nor its page tables, and
+    so cannot emulate all that it does for others: INS and OUTS are #UD, and
+    #PF is what comes of repeated string instructions, MOVS, and CMPS that
+    access a device. A message under ``-d guest_errors`` says so.
+
+SEV-ES
+    Its instructions and accesses that the hypervisor would have to emulate
+    raise #VC. The hypervisor answers VMGEXIT by protocol version 2 of the
+    Guest-Hypervisor Communication Block, through the MSR and the page, holds
+    APs for their reset, and starts them from the VMSA they were launched
+    with. The DebugSwap feature can be set.
+
+SEV-SNP
+    Pages are private or shared, and private ones are used only once validated.
+    PVALIDATE, RMPADJUST, and RMPQUERY, with permissions by VMPL; page state
+    changes; AP creation from VMSAs that the guest makes; and #VC for private
+    pages that are not validated. CPUID Fn8000_001F has what the processor
+    model has and TCG emulates: RMPQUERY from ``EPYC-Genoa`` on, and #UD for it
+    on ``EPYC-Milan``. The guest is stopped where VMRUN would refuse a VMSA,
+    with a message that says why. The secrets page, the CPUID page, and guest
+    messages to the firmware: attestation reports (version 5), derived keys,
+    the CPUID check, and the TSC's parameters, with Secure TSC (``secure-tsc``,
+    ``tsc-frequency``). The extended guest request comes with an empty
+    certificate table. With ``debug-swap=on``, the guest has the DebugSwap
+    feature.
+    An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
+    registers, as with KVM.
+
+TDX
+    A TDX module 1.5 that supports L2 VMs, on a host that gives the TD none, as
+    KVM does. TDCALL's leaves for the TD itself with their checks and status
+    codes, the metadata that TDG.SYS.RD, TDG.VM.RD, and TDG.VP.RD and their
+    writing counterparts reach, and #VE with its category. TDREPORT, MRTD, and
+    the RTMRs are as the module makes them. Each MSR and CPUID leaf is as
+    Intel's "TDX Module ABI Definitions" have it: the processor's own, a fixed
+    value, #VE, or #GP(0), and fewer #VEs once the TD asks for that by
+    TD_CTLS.REDUCE_VE and FEATURE_PARAVIRT_CTRL.
+
+    The local APIC is in x2APIC mode for good, and IA32_APIC_BASE is #VE to read
+    and to write. INIT, SIPI, and SMI reach no vCPU: all of them start at the
+    reset vector. No interrupt of a vector below 31 is delivered, and no EOI
+    gets to the I/O APIC, which has to be told by its own EOI register before a
+    level-triggered pin interrupts again. The TSC runs at a multiple of 25 MHz,
+    which ``-cpu ...,tsc-frequency=`` can choose, and starts from 0.
+
+    TDG.VP.VMCALL is the Guest-Host Communication Interface 1.5 as far as KVM
+    has it: the host sees only the registers that RCX names, MapGPA returns with
+    TDG.VP.VMCALL_RETRY after 2 MiB where an interrupt waits, and
+    Instruction.WBINVD is not there.
+
+    Memory has to be accepted, by pages of 4 KiB: Linux 7.3's KVM maps a TD's
+    private memory by no larger ones, so that TDG.MEM.PAGE.ACCEPT of 2 MiB is
+    TDX_PAGE_SIZE_MISMATCH. ``huge-pages=on`` of the ``tdx-guest`` object is a
+    host that has pages of 2 MiB. An access to memory that the TD has not
+    accepted stops the VM, or with ``sept-ve-disable=off`` is #VE. Code is not
+    fetched from shared memory, and no page table can be there.
+
+    The shared bit is bit 47 of a guest-physical address, or bit 51 where the
+    processor's physical addresses have 52 bits, as they do on most hosts that
+    have TDX: ``-cpu SapphireRapids,phys-bits=52``, to which
+    ``guest-phys-bits=48`` adds the narrower ones again.
+
+An access to a private page as a shared one, or the other way around, converts
+the page as KVM has Nephrite do, and what was in it is lost. Shared memory that
+devices reach, the monitor's physical memory commands, and dumps never show
+private memory: SEV's reads as ciphertext, and SEV-SNP's and a TD's as zeroes,
+with a message under ``-d guest_errors``, as for a device's DMA to it. The
+exception is the GDB stub and the monitor's commands that take virtual
+addresses, which see what the guest sees, as an aid that no real platform gives.
+
+SMM, nested virtualization, MONITOR and MWAIT, migration, and snapshots are
+absent, as on the real platforms. A reset launches the guest anew.
+
+Checking what the firmware signs
+--------------------------------
+
+The guest owner's side can be tested against ``query-sev-capabilities``,
+``query-sev-launch-measure``, ``sev-inject-launch-secret``, and
+``query-sev-attestation-report``, which work as with KVM. The certificate chain
+ends at the emulated chip's endorsement key (CEK), which no AMD key signs.
+
+The keys that sign SEV-SNP's attestation reports (VCEK) and TDREPORTs are
+constants too. ``scripts/snp-emulated-vcek.py`` prints the VCEK's public key.
+
+A TD's quote needs a Quote Generation Service, and Intel's cannot make one of
+an emulated TDREPORT. ``scripts/tdx-emulated-qgs.py`` stands in for it:
+
+.. parsed-literal::
+
+    scripts/tdx-emulated-qgs.py /tmp/qgs.sock &
+    scripts/tdx-emulated-qgs.py --print-root > root.pem
+    |qemu_system_x86| ... \\
+        -object '{"qom-type":"tdx-guest","id":"tdx0",
+                  "quote-generation-socket":{"type":"unix",
+                                             "path":"/tmp/qgs.sock"}}'
+
+What is not emulated
+--------------------
+
+* SEV and SEV-ES: the firmware's commands for migration, debugging, and the
+  owner's platform certificates, which Nephrite does not use with KVM either.
+* SEV-SNP: Restricted and Alternate Injection, vTOM, VMSA register protection,
+  Secure AVIC, and guests at several VMPLs that ask the hypervisor to run
+  another one, as Linux 7.3's KVM has none of them.
+* TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER
+  and its like refuse every VM. Service TDs and migration, sealing, TD signing,
+  TDX Connect, page release, and enhanced interrupt virtualization, whose bits
+  in TDX_FEATURES0 are 0 and whose leaves are not there. Off-TD debugging, which
+  is the host's, and which KVM refuses.
+* TDX: the control of #VE by CPUID leaf (TDVPS.CPUID_CONTROL,
+  TDX_FEATURES0.CPUID_VIRT_GUEST_CTRL), as the order of its elements is not
+  public; the VMX capability MSRs that are for L2 VMs alone, but for those with
+  fixed values; the TD's view of its virtual-APIC page as metadata; and
+  notifications of suspected single-stepping, which nothing here sets off.
+* MOVDIRI and MOVDIR64B, which every TD has by CPUID, but TCG does not.

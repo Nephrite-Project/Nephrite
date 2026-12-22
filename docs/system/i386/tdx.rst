@@ -8,6 +8,9 @@ in a CPU mode that is designed to protect the confidentiality of its memory
 contents and its CPU state from any other software, including the hosting
 Virtual Machine Monitor (VMM), unless explicitly shared by the TD itself.
 
+Without such a processor, TCG can emulate TDs, unprotected: see
+:doc:`confidential-tcg`.
+
 Prerequisites
 -------------
 
