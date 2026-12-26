@@ -58,6 +58,8 @@ prints none of these; ``-cpu max`` and the default memory map make it bit 40.
 * Devices reach only the memory that the Realm shares, by either address. Their
   DMA to its own memory reads zeroes and writes nothing, with a message under
   ``-d guest_errors``; virtio devices need ``iommu_platform=on``.
+* ID_AA64PFR0_EL1 has the Realm Management Extension, by which edk2 tells that
+  it may be in a Realm before it asks the RSI.
 * PSCI and the RSI are there by SMC. HVC is undefined, and the host call has no
   hypercalls behind it.
 

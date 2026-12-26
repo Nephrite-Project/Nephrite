@@ -36,6 +36,9 @@
 #include "cpregs.h"
 #include "target/arm/gtimer.h"
 #include "qemu/plugin.h"
+#ifndef CONFIG_USER_ONLY
+#include "target/arm/tcg/realm.h"
+#endif
 
 static void switch_mode(CPUARMState *env, int mode);
 #ifndef CONFIG_USER_ONLY
@@ -5399,6 +5402,14 @@ static uint64_t id_aa64pfr0_read(CPUARMState *env, const ARMCPRegInfo *ri)
 
     if (env->gicv3state) {
         pfr0 = FIELD_DP64(pfr0, ID_AA64PFR0, GIC, 1);
+    }
+    if (tcg_enabled() && arm_realm) {
+        /*
+         * The processor has the extension that Realms are of, and the RMM
+         * does not hide it (DEN0137 2.0-rel0, R_JGHYJ), though this vCPU has
+         * no EL3 to use it from.
+         */
+        pfr0 = FIELD_DP64(pfr0, ID_AA64PFR0, RME, 1);
     }
     return pfr0;
 }
