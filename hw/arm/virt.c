@@ -1851,6 +1851,19 @@ static void virt_flash_create(VirtMachineState *vms)
     vms->flash[1] = virt_flash_create1(vms, "virt.flash1", "pflash1");
 }
 
+/* No device may stay unrealized. */
+static void virt_flash_remove(VirtMachineState *vms)
+{
+    for (int i = 0; i < ARRAY_SIZE(vms->flash); i++) {
+        g_autofree char *prop = g_strdup_printf("pflash%d", i);
+
+        object_property_del(OBJECT(vms), prop);
+        object_unparent(OBJECT(vms->flash[i]));
+        object_unref(OBJECT(vms->flash[i]));
+        vms->flash[i] = NULL;
+    }
+}
+
 static void virt_flash_map1(PFlashCFI01 *flash,
                             hwaddr base, hwaddr size,
                             MemoryRegion *sysmem)
@@ -1946,11 +1959,25 @@ static bool virt_firmware_init(VirtMachineState *vms,
                                   drive_get(IF_PFLASH, 0, i));
     }
 
+    pflash_blk0 = pflash_cfi01_get_blk(vms->flash[0]);
+    bios_name = MACHINE(vms)->firmware;
+
+    if (arm_machine_is_realm(MACHINE(vms))) {
+        /*
+         * The host's flash is no memory of the Realm's own, and edk2 refuses
+         * to go on in a Realm that has it.
+         */
+        if (pflash_blk0 || pflash_cfi01_get_blk(vms->flash[1]) || bios_name) {
+            error_report("mach-virt: a Realm has no flash: its firmware has "
+                         "to be one that -kernel loads");
+            exit(1);
+        }
+        virt_flash_remove(vms);
+        return false;
+    }
+
     virt_flash_map(vms, sysmem, secure_sysmem);
 
-    pflash_blk0 = pflash_cfi01_get_blk(vms->flash[0]);
-
-    bios_name = MACHINE(vms)->firmware;
     if (bios_name) {
         char *fname;
         MemoryRegion *mr;
@@ -3014,12 +3041,6 @@ static void machvirt_init(MachineState *machine)
     firmware_loaded = virt_firmware_init(vms, sysmem,
                                          secure_sysmem ?: sysmem);
 
-    if (firmware_loaded && arm_machine_is_realm(machine)) {
-        error_report("mach-virt: a Realm cannot run from flash: its firmware "
-                     "has to be one that -kernel loads");
-        exit(1);
-    }
-
     if (firmware_loaded && arm_machine_is_pkvm(machine)) {
         error_report("mach-virt: a protected guest cannot run from flash: its "
                      "firmware has to be one that -kernel loads");
@@ -3255,7 +3276,9 @@ static void machvirt_init(MachineState *machine)
 
     cxl_fmws_update_mmio();
 
-    virt_flash_fdt(vms, sysmem, secure_sysmem ?: sysmem);
+    if (!arm_machine_is_realm(machine)) {
+        virt_flash_fdt(vms, sysmem, secure_sysmem ?: sysmem);
+    }
 
     create_gic(vms, sysmem);
     create_msi_controller(vms);

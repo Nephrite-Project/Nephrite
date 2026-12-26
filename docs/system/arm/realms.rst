@@ -36,9 +36,9 @@ The object's ``measurement-algorithm``, ``sha512`` or ``sha256``, is that of the
 Realm's measurements, and its ``personalization-value``, up to 64 bytes encoded
 with base64, is in its attestation tokens.
 
-The machine has a GICv3 or later, and neither EL2, EL3, MTE, nor SME. Its flash
-is out of a Realm's reach as memory of its own, so firmware has to be of the
-kind that ``-kernel`` loads.
+The machine has a GICv3 or later, and neither EL2, EL3, MTE, SME, nor flash,
+which could be no memory of the Realm's own: firmware has to be of the kind that
+``-kernel`` loads.
 
 What the Realm finds
 --------------------
