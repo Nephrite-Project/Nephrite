@@ -613,6 +613,7 @@ static uint64_t td_page_accept(CPUX86State *env, uint64_t rcx, uintptr_t ra)
     unsigned int level = rcx & 7;
     uint64_t gpa = rcx & 0xffffffffff000ULL;
     uint64_t size = level ? 2 * MiB : TARGET_PAGE_SIZE;
+    uint64_t accepted = 0;
     RAMBlock *rb;
     ram_addr_t offset;
     uint32_t *flags;
@@ -638,9 +639,13 @@ static uint64_t td_page_accept(CPUX86State *env, uint64_t rcx, uintptr_t ra)
             x86_coco_implicit_convert(env, gpa, true);
         }
         if (qatomic_read(flags) & COCO_PAGE_VALIDATED) {
-            return level && o ? TDX_PAGE_SIZE_MISMATCH
-                              : TDX_PAGE_ALREADY_ACCEPTED | level;
+            accepted += TARGET_PAGE_SIZE;
         }
+    }
+    if (accepted) {
+        /* A part that was accepted on its own is mapped at a lower level. */
+        return accepted < size ? TDX_PAGE_SIZE_MISMATCH
+                               : TDX_PAGE_ALREADY_ACCEPTED | level;
     }
     for (uint64_t o = 0; o < size; o += TARGET_PAGE_SIZE) {
         flags = coco_page_flags(gpa + o, &rb, &offset);
