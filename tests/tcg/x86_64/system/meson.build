@@ -99,6 +99,10 @@ tests += {
   'apic-base.c': {
     'cflags': cflags + ['-mgeneral-regs-only'],
     'qemu_args': ['-cpu', 'max,phys-bits=46'] + qemu_def_args
+  },
+  'x2apic-mmio.c': {
+    'cflags': cflags,
+    'qemu_args': ['-cpu', 'max'] + qemu_def_args
   }
 }
 
