@@ -2788,7 +2788,7 @@ typedef struct X86CocoVCPU {
     bool walk_priv;
     int walk_result;
     uint64_t walk_gpa;
-    /* x86_coco_translate() asks the TLB fill for the address alone. */
+    /* x86_coco_translate() asks the next TLB fill for the address alone. */
     bool translate;
     bool translated_priv;
     uint64_t translated_gpa;

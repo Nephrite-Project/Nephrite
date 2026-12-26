@@ -363,7 +363,6 @@ hwaddr x86_coco_translate(CPUX86State *env, vaddr linear, bool *priv,
     env->coco.translated_gpa = -1;
     x86_cpu_tlb_fill(cs, linear, 1, MMU_DATA_LOAD, cpu_mmu_index(cs, false),
                      false, ra);
-    env->coco.translate = false;
     *priv = env->coco.translated_priv;
     return env->coco.translated_gpa;
 }
