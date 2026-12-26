@@ -45,6 +45,10 @@ tests += {
     },
     'wrapper': [prog_check_plugin_output,
                 find_program('./validate-patch.py')]
+  },
+  'x2apic-mmio.c': {
+    'cflags': cflags,
+    'qemu_args': ['-cpu', 'max'] + qemu_def_args
   }
 }
 

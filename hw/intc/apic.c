@@ -1576,6 +1576,14 @@ static void apic_mem_write(void *opaque, hwaddr addr, uint64_t val,
         return;
     }
 
+    /*
+     * The registers are not there while the APIC is disabled, nor in x2APIC
+     * mode (Intel SDM 325462-093 Vol. 3A, 13.4.3 and Table 13-7).
+     */
+    if (!(s->apicbase & MSR_IA32_APICBASE_ENABLE) || is_x2apic_mode(s)) {
+        return;
+    }
+
     apic_register_write(s, index, val);
 }
 
