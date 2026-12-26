@@ -35,12 +35,12 @@ class ConfidentialGuest(QemuSystemTest):
             file.write(b'\xff' * (4 * 1024 * 1024 - len(data)) + data)
         return path
 
-    def boot(self, cpu, guest, active, vga='none'):
+    def boot(self, cpu, guest, active, vga='none', memory='2G'):
         self.require_accelerator('tcg')
         self.set_machine('q35')
         self.vm.set_console()
         self.vm.add_args('-accel', 'tcg,thread=multi', '-smp', '2',
-                         '-m', '2G', '-cpu', cpu, '-nographic', '-nodefaults',
+                         '-m', memory, '-cpu', cpu, '-nographic', '-nodefaults',
                          '-object', f'{guest},id=cgs0',
                          '-machine', 'confidential-guest-support=cgs0',
                          '-vga', vga, '-bios', self.firmware(),
@@ -71,6 +71,13 @@ class ConfidentialGuest(QemuSystemTest):
         self.boot('EPYC-Milan',
                   'sev-snp-guest,cbitpos=51,reduced-phys-bits=1',
                   'active: AMD SEV SEV-ES SEV-SNP')
+
+    def test_sev_snp_high_memory(self):
+        """Linux validates memory above 4 GiB before it has mapped it: the
+        page faults of PVALIDATE have it do so."""
+        self.boot('EPYC-Milan',
+                  'sev-snp-guest,cbitpos=51,reduced-phys-bits=1',
+                  'active: AMD SEV SEV-ES SEV-SNP', memory='6G')
 
     def test_tdx(self):
         self.boot('SapphireRapids', 'tdx-guest', 'active: Intel TDX')
