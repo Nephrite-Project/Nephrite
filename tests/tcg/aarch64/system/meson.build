@@ -56,6 +56,12 @@ tests += {
                   '-object', 'pkvm-guest,id=pkvm0', '-cpu', 'max',
                   qemu_base_args],
   },
+  'realm.c': {
+    'cflags': cflags,
+    'qemu_args': ['-M', 'virt,confidential-guest-support=realm0',
+                  '-object', 'rme-guest,id=realm0', '-cpu', 'max',
+                  qemu_base_args],
+  },
   'rme_gdi.c': {'cflags': cflags, 'qemu_args': qemu_def_args},
   'semiheap.c': {'cflags': cflags, 'qemu_args': qemu_def_args},
   'semiconsole.c': {
