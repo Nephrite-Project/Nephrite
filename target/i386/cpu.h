@@ -2806,6 +2806,8 @@ typedef struct X86CocoVCPU {
     bool wait_sipi;
     bool started;
     X86CocoHold hold;
+    /* A SIPI came before the AP reset hold that it is to end. */
+    bool sipi_early;
     /*
      * SEV-SNP: no VMSA is there to run, and the one that the next INIT
      * brings.

@@ -115,6 +115,7 @@ void x86_coco_cpu_reset(X86CPU *cpu)
     env->coco.wait_sipi = !cpu_is_bsp(cpu);
     env->coco.started = cpu_is_bsp(cpu);
     env->coco.hold = X86_COCO_HOLD_NONE;
+    env->coco.sipi_early = false;
     env->coco.ghcb_registered = -1;
     env->coco.offline = false;
     env->coco.vmsa_pending = false;
@@ -452,6 +453,7 @@ void x86_coco_init_ipi(X86CPU *cpu)
     x86_snp_init_ipi(env);
     if (!cpu_is_bsp(cpu)) {
         env->coco.wait_sipi = true;
+        env->coco.sipi_early = false;
         cs->halted = 1;
     }
 }
@@ -468,6 +470,12 @@ void x86_coco_sipi(X86CPU *cpu)
     cs->halted = 0;
     if (!env->coco.started) {
         env->coco.started = true;
+    } else if (env->coco.hold == X86_COCO_HOLD_NONE) {
+        /*
+         * An AP that says it is done just before it asks for a reset hold,
+         * as edk2's do, can be started again in between.
+         */
+        env->coco.sipi_early = true;
     } else {
         x86_ghcb_hold_sipi(env);
     }

@@ -409,13 +409,19 @@ static void ghcb_terminate(CPUX86State *env, uint64_t set, uint64_t reason,
 
 /*
  * Waits as in HLT, for a SIPI above all (4.3.1). What ends it without one
- * finds the result of 0 that is there already.
+ * finds the result of 0 that is there already. A SIPI that came already ends
+ * it at once.
  */
-static G_NORETURN void ghcb_reset_hold(CPUX86State *env, X86CocoHold hold)
+static void ghcb_reset_hold(CPUX86State *env, X86CocoHold hold)
 {
     CPUState *cs = env_cpu(env);
 
     env->coco.hold = hold;
+    if (env->coco.sipi_early) {
+        env->coco.sipi_early = false;
+        x86_ghcb_hold_sipi(env);
+        return;
+    }
     do_end_instruction(env);
     cs->halted = 1;
     cs->exception_index = EXCP_HLT;
@@ -462,6 +468,7 @@ static void ghcb_msr_protocol(CPUX86State *env)
     case GHCB_MSR_RESET_HOLD_REQ:
         env->coco.ghcb = GHCB_MSR_RESET_HOLD_RESP;
         ghcb_reset_hold(env, X86_COCO_HOLD_MSR);
+        break;
     case GHCB_MSR_HV_FT_REQ:
         env->coco.ghcb = GHCB_FT << 12 | GHCB_MSR_HV_FT_RESP;
         break;
