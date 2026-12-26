@@ -40,6 +40,10 @@ class RealmTest(TuxRunBaselineTest):
         self.vm.launch()
         self.login()
         exec_command_and_wait_for_pattern(self, 'nproc', '2')
+        # edk2 refuses to go on where the device tree has flash.
+        exec_command_and_wait_for_pattern(
+            self, 'ls -d /proc/device-tree/flash@*',
+            'No such file or directory')
 
         # A reset makes a new Realm.
         exec_command_and_wait_for_pattern(self, 'reboot',
