@@ -789,6 +789,8 @@ Memory and KVM:
 * SEV-ES and SEV-SNP guests' APs whose reset vector the firmware gives start
   with the x87 control word and the MXCSR of a reset, as the BSP does, rather
   than with 0, also in the launch measurement.
+* A ``tdx-guest`` object that no machine uses no longer crashes the emulator
+  at a reset.
 
 Tools:
 
