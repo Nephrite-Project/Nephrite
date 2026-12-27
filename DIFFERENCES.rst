@@ -363,6 +363,8 @@ Confidential guests, on any Linux host, without any protection
   AP creation, the secrets and CPUID pages, Secure TSC, and the guest messages
   for attestation reports and derived keys. ``scripts/snp-emulated-vcek.py``
   checks such a report.
+* The ``EPYC-Venice`` CPU model, of AMD Family 1Ah Model 50h, with what TCG has
+  of it.
 * CPUID Fn8000_001F has the SEV capabilities of the processor model that TCG
   emulates (``vmpl``, ``rmpquery``, ``snp-secure-tsc``, ``sme-coherent``, and
   ``sev-debug-swap``), which other models can be given by hand. RMPQUERY is
