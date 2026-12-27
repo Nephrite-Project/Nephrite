@@ -108,24 +108,14 @@ static void plugin_exit(void *p)
 }
 
 /*
- * Update the region tracking info for the access. We split up accesses
- * that span regions even though the plugin infrastructure will deliver
- * it as a single access.
+ * Update the tracking info of one region for what an access does in it.
+ * Without data, the access is only counted.
  */
-static void update_region_info(uint64_t region, uint64_t offset,
-                               qemu_plugin_meminfo_t meminfo,
-                               qemu_plugin_mem_value value,
-                               unsigned size)
+static void update_region(uint64_t region, uint64_t offset, bool is_store,
+                          const void *data, unsigned size)
 {
-    bool be = qemu_plugin_mem_is_big_endian(meminfo);
-    bool is_store = qemu_plugin_mem_is_store(meminfo);
     RegionInfo *ri;
     bool unseen_data = false;
-    void *val_ptr;
-    unsigned int val_size;
-    qemu_plugin_mem_value swapped_value;
-
-    g_assert(offset + size <= region_size);
 
     g_mutex_lock(&lock);
     ri = (RegionInfo *) g_hash_table_lookup(regions, &region);
@@ -144,45 +134,15 @@ static void update_region_info(uint64_t region, uint64_t offset,
         ri->reads++;
     }
 
-    void *ri_data = &ri->data[offset];
-
-    swapped_value.type = value.type;
-    switch (value.type) {
-    case QEMU_PLUGIN_MEM_VALUE_U8:
-        swapped_value.data.u8 = value.data.u8;
-        val_ptr = &swapped_value.data.u8;
-        val_size = 1;
-        break;
-    case QEMU_PLUGIN_MEM_VALUE_U16:
-        swapped_value.data.u16 = be ? GUINT16_TO_BE(value.data.u16) :
-            GUINT16_TO_LE(value.data.u16);
-        val_ptr = &swapped_value.data.u16;
-        val_size = 2;
-        break;
-    case QEMU_PLUGIN_MEM_VALUE_U32:
-        swapped_value.data.u32 = be ? GUINT32_TO_BE(value.data.u32) :
-            GUINT32_TO_LE(value.data.u32);
-        val_ptr = &swapped_value.data.u32;
-        val_size = 4;
-        break;
-    case QEMU_PLUGIN_MEM_VALUE_U64:
-        swapped_value.data.u64 = be ? GUINT64_TO_BE(value.data.u64) :
-            GUINT64_TO_LE(value.data.u64);
-        val_ptr = &swapped_value.data.u64;
-        val_size = 8;
-        break;
-    case QEMU_PLUGIN_MEM_VALUE_U128:
-        /* none in test so skip */
+    if (!data) {
         goto done;
-    default:
-        g_assert_not_reached();
     }
 
-    /* ri_data may not be aligned, so we use memcpy/memcmp */
+    /* The data may not be aligned, so we use memcpy/memcmp */
     if (is_store) {
-        memcpy(ri_data, val_ptr, val_size);
+        memcpy(&ri->data[offset], data, size);
     } else {
-        unseen_data = memcmp(ri_data, val_ptr, val_size) != 0;
+        unseen_data = memcmp(&ri->data[offset], data, size) != 0;
     }
 
     /*
@@ -203,6 +163,59 @@ done:
     g_mutex_unlock(&lock);
 }
 
+/*
+ * Update the region tracking info for the access. We split up accesses
+ * that span regions even though the plugin infrastructure will deliver
+ * it as a single access.
+ */
+static void update_region_info(uint64_t vaddr,
+                               qemu_plugin_meminfo_t meminfo,
+                               qemu_plugin_mem_value value,
+                               unsigned size)
+{
+    bool be = qemu_plugin_mem_is_big_endian(meminfo);
+    bool is_store = qemu_plugin_mem_is_store(meminfo);
+    uint64_t offset = vaddr & region_mask;
+    unsigned first = MIN(size, region_size - offset);
+    const void *val_ptr;
+    qemu_plugin_mem_value swapped_value;
+
+    swapped_value.type = value.type;
+    switch (value.type) {
+    case QEMU_PLUGIN_MEM_VALUE_U8:
+        swapped_value.data.u8 = value.data.u8;
+        val_ptr = &swapped_value.data.u8;
+        break;
+    case QEMU_PLUGIN_MEM_VALUE_U16:
+        swapped_value.data.u16 = be ? GUINT16_TO_BE(value.data.u16) :
+            GUINT16_TO_LE(value.data.u16);
+        val_ptr = &swapped_value.data.u16;
+        break;
+    case QEMU_PLUGIN_MEM_VALUE_U32:
+        swapped_value.data.u32 = be ? GUINT32_TO_BE(value.data.u32) :
+            GUINT32_TO_LE(value.data.u32);
+        val_ptr = &swapped_value.data.u32;
+        break;
+    case QEMU_PLUGIN_MEM_VALUE_U64:
+        swapped_value.data.u64 = be ? GUINT64_TO_BE(value.data.u64) :
+            GUINT64_TO_LE(value.data.u64);
+        val_ptr = &swapped_value.data.u64;
+        break;
+    case QEMU_PLUGIN_MEM_VALUE_U128:
+        /* none in test so skip */
+        val_ptr = NULL;
+        break;
+    default:
+        g_assert_not_reached();
+    }
+
+    update_region(vaddr & ~region_mask, offset, is_store, val_ptr, first);
+    if (first < size) {
+        update_region((vaddr & ~region_mask) + region_size, 0, is_store,
+                      val_ptr ? val_ptr + first : NULL, size - first);
+    }
+}
+
 static void vcpu_mem(unsigned int cpu_index, qemu_plugin_meminfo_t meminfo,
                      uint64_t vaddr, void *udata)
 {
@@ -219,12 +232,10 @@ static void vcpu_mem(unsigned int cpu_index, qemu_plugin_meminfo_t meminfo,
     }
 
     if (do_region_summary) {
-        uint64_t region = vaddr & ~region_mask;
-        uint64_t offset = vaddr & region_mask;
         qemu_plugin_mem_value value = qemu_plugin_mem_get_value(meminfo);
         unsigned size = 1 << qemu_plugin_mem_size_shift(meminfo);
 
-        update_region_info(region, offset, meminfo, value, size);
+        update_region_info(vaddr, meminfo, value, size);
     }
 }
 
