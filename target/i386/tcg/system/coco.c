@@ -121,7 +121,9 @@ void x86_coco_cpu_reset(X86CPU *cpu)
     env->coco.ghcb_registered = -1;
     env->coco.offline = false;
     env->coco.vmsa_pending = false;
+    env->coco.leaving = false;
     env->coco.vmpl = 0;
+    env->coco.slot = 0;
     env->coco.vtom_on = x86_coco.features & SVM_SEV_FEAT_VTOM;
     env->coco.vtom = x86_coco.vtom;
     env->coco.savic_registered = 0;
@@ -137,6 +139,9 @@ void x86_coco_cpu_reset(X86CPU *cpu)
         }
         sev_es_set_reset_vector(CPU(cpu));
         x86_ghcb_reset(env);
+        if (x86_coco.type == X86_COCO_SEV_SNP) {
+            x86_snp_reset(env);
+        }
         return;
     }
 #ifdef CONFIG_TDX

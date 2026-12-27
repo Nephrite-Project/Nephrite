@@ -91,6 +91,8 @@ uint64_t sev_msr_protocol(uint64_t request);
 uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
                    uint64_t rax);
 
+/* An event without any register. */
+uint64_t sev_event_bare(uint64_t code, uint64_t info1, uint64_t info2);
 /* The hypervisor's accesses to a device and to an MSR for the guest. */
 uint64_t sev_mmio_read(uint64_t gpa, int len);
 void sev_mmio_write(uint64_t gpa, int len, uint64_t val);

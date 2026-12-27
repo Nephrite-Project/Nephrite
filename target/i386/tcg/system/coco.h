@@ -50,6 +50,8 @@ typedef struct X86CocoState {
     uint32_t tsc_khz;
     /* Virtual TOM of the vCPUs that the guest is launched with. */
     uint64_t vtom;
+    /* The hypervisor runs vCPUs at other VMPLs than 0. */
+    bool multi_vmpl;
     /* The host converts no page that the guest did not ask it to. */
     bool strict;
 } X86CocoState;
@@ -148,18 +150,23 @@ bool x86_tdx_wrmsr(CPUX86State *env, uint32_t msr, uint64_t *val,
                    uintptr_t ra);
 G_NORETURN void x86_tdx_vmcall(CPUX86State *env, uintptr_t ra);
 
-/* SEV-SNP: snp.c and snp_fw.c. */
-void x86_snp_init_ipi(CPUX86State *env);
+/* SEV-SNP: snp_fw.c, and vmpl.c for the vCPUs' VMSAs. */
 uint64_t x86_snp_guest_request(hwaddr req, hwaddr resp);
+void x86_snp_reset(CPUX86State *env);
+void x86_snp_init_ipi(CPUX86State *env);
+bool x86_snp_run_vmpl(CPUX86State *env, uint64_t vmpl);
 bool x86_snp_ap_creation(CPUX86State *env, uint64_t info1, hwaddr vmsa,
                          uint64_t features);
 
 /* The VMSA of a SEV-SNP guest's vCPU: vmsa.c. */
 struct sev_es_save_area;
-/* Why VMRUN refuses it, or NULL. */
+/* Why VMRUN refuses it, which is to have the features ALLOWED, or NULL. */
 const char *x86_vmsa_illegal(CPUX86State *env,
-                             const struct sev_es_save_area *v);
+                             const struct sev_es_save_area *v,
+                             uint64_t allowed);
 void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v);
+void x86_vmsa_save(CPUX86State *env, struct sev_es_save_area *v,
+                   uint64_t exit_code);
 
 /*
  * SEV-SNP's Restricted Injection: restricted.c. The hypervisor looks at what

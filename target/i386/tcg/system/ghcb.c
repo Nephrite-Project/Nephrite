@@ -44,6 +44,10 @@
 #define GHCB_MSR_REG_GPA_RESP       0x013
 #define GHCB_MSR_PSC_REQ            0x014
 #define GHCB_MSR_PSC_RESP           0x015
+#define GHCB_MSR_RUN_VMPL_REQ       0x016
+#define GHCB_MSR_RUN_VMPL_RESP      0x017
+#define GHCB_MSR_UNREG_GPA_REQ      0x018
+#define GHCB_MSR_UNREG_GPA_RESP     0x019
 #define GHCB_MSR_HV_FT_REQ          0x080
 #define GHCB_MSR_HV_FT_RESP         0x081
 #define GHCB_MSR_TERM_REQ           0x100
@@ -54,6 +58,8 @@
 #define GHCB_FT_SNP_RESTRICTED      (1ULL << 2)
 #define GHCB_FT_SNP_TIMER           (1ULL << 3)
 #define GHCB_FT_APIC_IDS            (1ULL << 4)
+#define GHCB_FT_SNP_MULTI_VMPL      (1ULL << 5)
+#define GHCB_FT_UNREGISTER          (1ULL << 8)
 
 /* The GHCB page (Table 3). */
 #define GHCB_CPL                    0x0cb
@@ -86,6 +92,7 @@
 #define GHCB_EXIT_HV_IPI            0x80000015
 #define GHCB_EXIT_HV_TIMER          0x80000016
 #define GHCB_EXIT_APIC_IDS          0x80000017
+#define GHCB_EXIT_RUN_VMPL          0x80000018
 #define GHCB_EXIT_SECURE_AVIC       0x8000001a
 #define GHCB_EXIT_HV_FEATURES       0x8000fffd
 #define GHCB_EXIT_TERM_REQUEST      0x8000fffe
@@ -149,6 +156,10 @@ static uint64_t ghcb_features(void)
     if (x86_coco.features & SVM_SEV_FEAT_RESTRICTED_INJ) {
         features |= GHCB_FT_SNP_RESTRICTED | GHCB_FT_SNP_TIMER |
                     GHCB_FT_APIC_IDS;
+    }
+    if (x86_coco.multi_vmpl) {
+        features |= GHCB_FT_SNP_MULTI_VMPL | GHCB_FT_APIC_IDS |
+                    GHCB_FT_UNREGISTER;
     }
     return features;
 }
@@ -305,7 +316,7 @@ static bool ghcb_input_valid(const GHCB *g)
     case SVM_EXIT_MWAIT:
         return rax && rcx;
     case GHCB_EXIT_AP_CREATION:
-        return rax || (uint32_t)g->info1 == 2;
+        return rax || (uint16_t)g->info1 == 2;
     case GHCB_EXIT_HV_TIMER:
         return g->info1 != 0 ||
                ((!(g->info2 & HV_TIMER_LVT) || rax) &&
@@ -570,6 +581,13 @@ void x86_ghcb_hold_sipi(CPUX86State *env)
     env->coco.hold = X86_COCO_HOLD_NONE;
 }
 
+/* An invalid request leaves the MSR as it is (2.3.1). */
+static void ghcb_msr_unknown(uint64_t msr)
+{
+    qemu_log_mask(LOG_GUEST_ERROR, "GHCB: invalid MSR protocol request 0x%"
+                  PRIx64 "\n", msr);
+}
+
 static void ghcb_msr_protocol(CPUX86State *env)
 {
     uint64_t msr = env->coco.ghcb;
@@ -633,13 +651,35 @@ static void ghcb_msr_protocol(CPUX86State *env)
         env->coco.ghcb = (uint64_t)!ok << 32 | GHCB_MSR_PSC_RESP;
         break;
     }
+    case GHCB_MSR_RUN_VMPL_REQ:
+        if (!(ghcb_features() & GHCB_FT_SNP_MULTI_VMPL)) {
+            ghcb_msr_unknown(msr);
+            break;
+        }
+        strict_request(env, msr, MAKE_64BIT_MASK(40, 24) |
+                                 MAKE_64BIT_MASK(12, 20));
+        env->coco.ghcb = GHCB_MSR_RUN_VMPL_RESP;
+        if (!x86_snp_run_vmpl(env, extract64(msr, 32, 8))) {
+            env->coco.ghcb |= 1ULL << 32;
+        }
+        break;
+    case GHCB_MSR_UNREG_GPA_REQ:
+        if (!(ghcb_features() & GHCB_FT_UNREGISTER)) {
+            ghcb_msr_unknown(msr);
+            break;
+        }
+        strict_request(env, msr, ~GHCB_MSR_INFO_MASK);
+        env->coco.ghcb = GHCB_MSR_UNREG_GPA_RESP;
+        if (env->coco.ghcb_registered != -1) {
+            env->coco.ghcb |= env->coco.ghcb_registered;
+        }
+        env->coco.ghcb_registered = -1;
+        break;
     case GHCB_MSR_TERM_REQ:
         ghcb_terminate(env, extract64(msr, 12, 4), extract64(msr, 16, 8), msr);
         break;
     default:
-        /* An invalid request leaves the MSR as it is (2.3.1). */
-        qemu_log_mask(LOG_GUEST_ERROR, "GHCB: invalid MSR protocol request 0x%"
-                      PRIx64 "\n", msr);
+        ghcb_msr_unknown(msr);
         break;
     }
 }
@@ -886,6 +926,13 @@ static void ghcb_event(GHCB *g)
         }
         ghcb_apic_ids(g);
         break;
+    case GHCB_EXIT_RUN_VMPL:
+        if (!(ghcb_features() & GHCB_FT_SNP_MULTI_VMPL)) {
+            ghcb_malformed(g, GHCB_ERR_EVENT);
+        } else if (!x86_snp_run_vmpl(env, (uint32_t)g->info1)) {
+            ghcb_malformed(g, GHCB_ERR_INPUT);
+        }
+        break;
     case GHCB_EXIT_SECURE_AVIC:
         if (!(env->coco.features & SVM_SEV_FEAT_SECURE_AVIC)) {
             ghcb_malformed(g, GHCB_ERR_EVENT);
@@ -904,7 +951,7 @@ static void ghcb_event(GHCB *g)
     }
 }
 
-void HELPER(vmgexit)(CPUX86State *env)
+static void ghcb_vmgexit(CPUX86State *env)
 {
     g_autofree GHCB *g = NULL;
     uint64_t gpa = env->coco.ghcb;
@@ -976,6 +1023,19 @@ void HELPER(vmgexit)(CPUX86State *env)
     if (hold) {
         g_free(g_steal_pointer(&g));
         ghcb_reset_hold(env, X86_COCO_HOLD_GHCB);
+    }
+}
+
+void HELPER(vmgexit)(CPUX86State *env)
+{
+    ghcb_vmgexit(env);
+    if (env->coco.leaving) {
+        CPUState *cs = env_cpu(env);
+
+        env->coco.leaving = false;
+        do_end_instruction(env);
+        cs->exception_index = EXCP_INTERRUPT;
+        cpu_loop_exit(cs);
     }
 }
 

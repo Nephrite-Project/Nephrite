@@ -137,6 +137,15 @@ static const VMSAField vmsa_fields[] = {
     FRD(8, fred_config, true),
 };
 
+static void vmsa_save_seg(struct vmcb_seg *s, const SegmentCache *sc)
+{
+    s->selector = cpu_to_le16(sc->selector);
+    s->attrib = cpu_to_le16((sc->flags >> 8 & 0xff) |
+                            (sc->flags >> 12 & 0xf00));
+    s->limit = cpu_to_le32(sc->limit);
+    s->base = cpu_to_le64(sc->base);
+}
+
 static bool vmsa_field_used(CPUX86State *env, const VMSAField *f,
                             uint64_t features)
 {
@@ -179,7 +188,8 @@ static void vmsa_load_seg(CPUX86State *env, int reg, const struct vmcb_seg *s,
  * conditions on the VMCB's control area are the hypervisor's to meet.
  */
 const char *x86_vmsa_illegal(CPUX86State *env,
-                             const struct sev_es_save_area *v)
+                             const struct sev_es_save_area *v,
+                             uint64_t allowed)
 {
     uint64_t efer = le64_to_cpu(v->efer), cr0 = le64_to_cpu(v->cr0);
     uint64_t cr3 = le64_to_cpu(v->cr3), cr4 = le64_to_cpu(v->cr4);
@@ -251,13 +261,62 @@ const char *x86_vmsa_illegal(CPUX86State *env,
         !x86_savic_ctl_valid(le64_to_cpu(v->secure_avic_ctl))) {
         return "SECURE_AVIC_CTL has a reserved bit or no page";
     }
-    if (features != x86_coco.features) {
-        return "SEV_FEATURES are not those that the guest was launched with";
+    if (features != allowed) {
+        return "SEV_FEATURES are not those that the guest was launched with "
+               "or gave with the VMSA";
     }
     return NULL;
 }
 
 /* The x87 registers and the vector registers, by type C of Table B-4. */
+static void vmsa_save_fpu(CPUX86State *env, struct sev_es_save_area *v)
+{
+    uint8_t *page = (uint8_t *)v;
+    uint16_t ftw = 0;
+
+    for (int i = 0; i < 8; i++) {
+        const floatx80 *st = &env->fpregs[(env->fpstt + i) & 7].d;
+        int exp = env->fpregs[i].d.high & 0x7fff;
+        uint64_t mant = env->fpregs[i].d.low;
+
+        stq_le_p(v->fpreg_x87 + i * 10, st->low);
+        stw_le_p(v->fpreg_x87 + i * 10 + 8, st->high);
+        /* Empty, zero, special, or valid, as FNSAVE has them. */
+        if (env->fptags[i]) {
+            ftw |= 3 << (i * 2);
+        } else if (!exp && !mant) {
+            ftw |= 1 << (i * 2);
+        } else if (!exp || exp == 0x7fff || !(mant >> 63)) {
+            ftw |= 2 << (i * 2);
+        }
+    }
+    v->x87_ftw = cpu_to_le16(ftw);
+    v->x87_fsw = cpu_to_le16((env->fpus & ~0x3800) |
+                             (env->fpstt & 7) << 11);
+    v->x87_fcw = cpu_to_le16(env->fpuc);
+    update_mxcsr_from_sse_status(env);
+    v->mxcsr = cpu_to_le32(env->mxcsr);
+    for (int i = 0; i < CPU_NB_REGS; i++) {
+        const ZMMReg *r = &env->xmm_regs[i];
+
+        for (int j = 0; j < 2; j++) {
+            stq_le_p(v->fpreg_xmm + i * 16 + j * 8, r->ZMM_Q(j));
+            stq_le_p(v->fpreg_ymm + i * 16 + j * 8, r->ZMM_Q(2 + j));
+        }
+        for (int j = 0; j < 4; j++) {
+            stq_le_p(page + VMSA_FPREG_ZMMHI + i * 32 + j * 8,
+                     r->ZMM_Q(4 + j));
+        }
+        for (int j = 0; j < 8; j++) {
+            stq_le_p(page + VMSA_FPREG_HIZMM + i * 64 + j * 8,
+                     env->xmm_regs[CPU_NB_REGS + i].ZMM_Q(j));
+        }
+    }
+    for (int i = 0; i < NB_OPMASK_REGS; i++) {
+        stq_le_p(page + VMSA_FPREG_K + i * 8, env->opmask_regs[i]);
+    }
+}
+
 static void vmsa_load_fpu(CPUX86State *env, const struct sev_es_save_area *v)
 {
     const uint8_t *page = (const uint8_t *)v;
@@ -356,13 +415,63 @@ void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
     env->coco.features = features;
     env->coco.vtom_on = features & SVM_SEV_FEAT_VTOM;
     env->coco.vtom = le64_to_cpu(v->virtual_tom) & X86_COCO_VTOM_MASK;
-    if (features & SVM_SEV_FEAT_SECURE_AVIC) {
-        x86_savic_load(env, le64_to_cpu(v->secure_avic_ctl));
-    }
+    /* A VMSA without the feature ends that of the VMPL that ran before. */
+    x86_savic_load(env, features & SVM_SEV_FEAT_SECURE_AVIC ?
+                        le64_to_cpu(v->secure_avic_ctl) : 0);
     env->hflags2 |= HF2_GIF_MASK | HF2_VGIF_MASK;
     env->hflags2 &= ~HF2_NMI_MASK;
     env->hflags &= ~(HF_INHIBIT_IRQ_MASK | HF_RF_MASK);
     env->old_exception = -1;
     x86_update_hflags(env);
     tlb_flush(env_cpu(env));
+}
+
+/*
+ * What an automatic exit with the exit code writes to the page V, which holds
+ * what VMRUN found there, on the vCPU's thread out of cpu_exec().
+ */
+void x86_vmsa_save(CPUX86State *env, struct sev_es_save_area *v,
+                   uint64_t exit_code)
+{
+    uint8_t *page = (uint8_t *)v;
+
+    vmsa_save_seg(&v->es, &env->segs[R_ES]);
+    vmsa_save_seg(&v->cs, &env->segs[R_CS]);
+    vmsa_save_seg(&v->ss, &env->segs[R_SS]);
+    vmsa_save_seg(&v->ds, &env->segs[R_DS]);
+    vmsa_save_seg(&v->fs, &env->segs[R_FS]);
+    vmsa_save_seg(&v->gs, &env->segs[R_GS]);
+    vmsa_save_seg(&v->gdtr, &env->gdt);
+    vmsa_save_seg(&v->idtr, &env->idt);
+    vmsa_save_seg(&v->ldtr, &env->ldt);
+    vmsa_save_seg(&v->tr, &env->tr);
+    v->cpl = env->hflags & HF_CPL_MASK;
+    v->efer = cpu_to_le64(env->efer | MSR_EFER_SVME);
+    v->cr0 = cpu_to_le64(env->cr[0]);
+    v->cr3 = cpu_to_le64(env->cr[3]);
+    v->cr4 = cpu_to_le64(env->cr[4]);
+    v->dr7 = cpu_to_le64(env->dr[7]);
+    v->rflags = cpu_to_le64(env->eflags | 2);
+    v->dbgctl = cpu_to_le64(env->debugctl);
+    for (int i = 0; i < ARRAY_SIZE(vmsa_fields); i++) {
+        const VMSAField *f = &vmsa_fields[i];
+
+        if (vmsa_field_used(env, f, env->coco.features)) {
+            stn_le_p(page + f->vmsa, f->vmsa_size,
+                     ldn_he_p((char *)env + f->reg, f->size));
+        }
+    }
+    vmsa_save_fpu(env, v);
+    if (env->coco.vtom_on) {
+        v->virtual_tom = cpu_to_le64(env->coco.vtom);
+    }
+    if (env->coco.features & SVM_SEV_FEAT_SECURE_AVIC) {
+        v->secure_avic_ctl = cpu_to_le64(env->coco.savic_ctl);
+    }
+    /* 15.36.9: every automatic exit has these, not reflected #VCs alone. */
+    v->guest_exit_code = cpu_to_le64(exit_code);
+    v->guest_exit_info_1 = 0;
+    v->guest_exit_info_2 = 0;
+    v->guest_exit_int_info = 0;
+    v->guest_nrip = cpu_to_le64(env->eip);
 }

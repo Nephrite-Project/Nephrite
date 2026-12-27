@@ -139,6 +139,14 @@ SEV-SNP
     any other. INIT, SIPI, and the AP reset hold do nothing there: APs start by
     AP creation. edk2 gets by without interrupts there, but Linux 7.3 refuses
     to run.
+    With ``multi-vmpl=on``, the hypervisor runs a vCPU at any VMPL that the
+    guest gives it a VMSA for by AP creation, one at a time, as software at
+    VMPL0 like an SVSM needs. SNP Run VMPL switches, by the GHCB or its MSR,
+    and the VMSA of the VMPL that is left has its registers and the exit code
+    in the guest's memory. Each VMPL has a GHCB and a doorbell page of its own.
+    A vCPU that gets a VMSA for another VMPL from another vCPU runs that one at
+    once; one that makes it for itself goes on until it asks. The guest can
+    also ask for the APIC IDs and unregister its GHCB.
     An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
     registers, as with KVM.
 
@@ -232,9 +240,8 @@ What is not emulated
 
 * SEV and SEV-ES: the firmware's commands for migration, debugging, and the
   owner's platform certificates, which Nephrite does not use with KVM either.
-* SEV-SNP: Alternate Injection, VMSA register protection,
-  and guests at several VMPLs that ask the hypervisor to run another one, as
-  Linux 7.3's KVM has none of them.
+* SEV-SNP: Alternate Injection and VMSA register protection, as Linux 7.3's KVM
+  has neither.
 * TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER
   and its like refuse every VM. Service TDs and migration, sealing, TD signing,
   TDX Connect, page release, and enhanced interrupt virtualization, whose bits

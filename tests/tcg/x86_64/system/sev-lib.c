@@ -97,6 +97,14 @@ uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
     return result;
 }
 
+uint64_t sev_event_bare(uint64_t code, uint64_t info1, uint64_t info2)
+{
+    ghcb_begin(code, info1, info2);
+    vmgexit();
+    last_info2 = ghcb()[GHCB_EXITINFO2];
+    return ghcb()[GHCB_EXITINFO1];
+}
+
 uint64_t sev_event_regs(uint64_t code, uint64_t info1, uint64_t info2,
                         uint64_t regs[4])
 {

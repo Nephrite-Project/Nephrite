@@ -162,6 +162,11 @@ void sev_fw_set_virtual_tom(uint64_t vtom)
     x86_coco.vtom = vtom;
 }
 
+void sev_fw_set_multi_vmpl(bool on)
+{
+    x86_coco.multi_vmpl = on;
+}
+
 void sev_fw_set_implicit_conversion(bool on)
 {
     x86_coco.strict = !on;
