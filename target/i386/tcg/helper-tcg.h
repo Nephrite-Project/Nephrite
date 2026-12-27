@@ -116,6 +116,8 @@ uint64_t x86_tsc_read(CPUX86State *env);
 #ifndef CONFIG_USER_ONLY
 /* CPUID as the TDX module has it, where it is not #VE. */
 void x86_tdx_cpuid(CPUX86State *env);
+/* A task switch, which ends a TD. */
+G_NORETURN void x86_tdx_task_switch(CPUX86State *env, uintptr_t ra);
 #endif
 
 /* seg_helper.c */

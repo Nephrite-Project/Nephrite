@@ -306,9 +306,6 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
     uint64_t pdpte[4];
     bool load = false;
 
-    if (env->coco.type == X86_COCO_TDX) {
-        x86_tdx_check_cr(env, reg, t0, GETPC());
-    }
     if (env->vmx.nonroot) {
         t0 = x86_vmx_cr_write(env, reg, t0, env->svm_decode_info & 0x1f,
                               GETPC());
@@ -317,6 +314,9 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
     case 0:
         if (!cr0_valid(env, t0)) {
             raise_exception_ra(env, EXCP0D_GPF, GETPC());
+        }
+        if (env->coco.type == X86_COCO_TDX) {
+            x86_tdx_check_cr(env, reg, t0, GETPC());
         }
         t0 &= CR0_DEFINED_MASK;
         x86_svm_late_intercept(env, SVM_EXIT_WRITE_CR0, GETPC());
@@ -368,8 +368,13 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
         cpu_x86_update_cr3(env, t0);
         break;
     case 4:
-        if (!cr4_valid(env, t0)) {
+        if (!cr4_valid(env, env->coco.type == X86_COCO_TDX ?
+                            t0 & ~(CR4_VMXE_MASK | CR4_SMXE_MASK) : t0)) {
             raise_exception_ra(env, EXCP0D_GPF, GETPC());
+        }
+        if (env->coco.type == X86_COCO_TDX) {
+            /* It says of CR4.VMXE and SMXE itself that a TD has none. */
+            x86_tdx_check_cr(env, reg, t0, GETPC());
         }
         x86_svm_late_intercept(env, SVM_EXIT_WRITE_CR0 + 4, GETPC());
         load = cr_loads_pdptes(env, 4, env->cr[0], t0);

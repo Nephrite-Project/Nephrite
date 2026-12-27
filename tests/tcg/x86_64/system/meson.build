@@ -49,6 +49,7 @@ if 'CONFIG_TDX' in config_all_devices
                 '-Wl,--build-id=none']
   tdx_variants = {
     'tdx-cpuid.c': {'': []},
+    'tdx-insn.c': {'': []},
     'tdx-memory.c': {
       '': [],
       '-pending-ve': ['', ',sept-ve-disable=off', '-DPENDING_VE'],

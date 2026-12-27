@@ -38,6 +38,11 @@ void x86_tdx_cpuid(CPUX86State *env)
     g_assert_not_reached();
 }
 
+G_NORETURN void x86_tdx_task_switch(CPUX86State *env, uintptr_t ra)
+{
+    g_assert_not_reached();
+}
+
 G_NORETURN void x86_tdx_vmcall(CPUX86State *env, uintptr_t ra)
 {
     g_assert_not_reached();

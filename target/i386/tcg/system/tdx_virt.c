@@ -11,6 +11,7 @@
 
 #include "qemu/osdep.h"
 #include "accel/tcg/cpu-loop.h"
+#include "exec/cpu-common.h"
 #include "cpu.h"
 #include "cpu-internal.h"
 #include "svm.h"
@@ -894,6 +895,25 @@ bool x86_tdx_wrmsr(CPUX86State *env, uint32_t msr, uint64_t *val, uintptr_t ra)
     return true;
 }
 
+/* The linear address of an INS's or OUTS's operand, by SVM's EXITINFO1. */
+static uint64_t string_io_gla(CPUX86State *env, uint64_t param)
+{
+    bool in = param & SVM_IOIO_TYPE_MASK;
+    int seg = in ? R_ES : param >> SVM_IOIO_SEG_SHIFT & 7;
+    uint64_t offset = env->regs[in ? R_EDI : R_ESI];
+    bool long_mode = env->hflags & HF_CS64_MASK;
+
+    if (param >> SVM_IOIO_ASIZE_SHIFT & 1) {
+        offset = (uint16_t)offset;
+    } else if (param >> SVM_IOIO_ASIZE_SHIFT & 2) {
+        offset = (uint32_t)offset;
+    }
+    if (!long_mode || seg == R_FS || seg == R_GS) {
+        offset += env->segs[seg].base;
+    }
+    return long_mode ? offset : (uint32_t)offset;
+}
+
 /*
  * The instructions and events that VMX takes from the TD, by the exit codes
  * that TCG's checks use, and the VM exits they are to the module.
@@ -902,7 +922,7 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
                              uintptr_t ra)
 {
     int category = VE_NON_CONFIG_PARAVIRT;
-    uint64_t qual = 0;
+    uint64_t qual = 0, gla = 0;
     uint32_t reason;
 
     switch (type) {
@@ -950,13 +970,16 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
                (param & SVM_IOIO_REP_MASK ? 1 << 5 : 0) |
                (param & SVM_IOIO_IMM_MASK ? 1 << 6 : 0) |
                (param & 0xffff0000);
+        if (param & SVM_IOIO_STR_MASK) {
+            gla = string_io_gla(env, param);
+        }
         reason = VMX_EXIT_IO;
         break;
     }
     default:
         return;
     }
-    tdx_ve(env, category, reason, qual, 0, 0, ra);
+    tdx_ve(env, category, reason, qual, gla, 0, ra);
 }
 
 /* CPUID, where it is not #VE. */
@@ -971,6 +994,16 @@ void x86_tdx_cpuid(CPUX86State *env)
     env->regs[R_EDX] = r[3];
 }
 
+/*
+ * The module lets the host know of a task switch, which cannot get past one
+ * (11.28.2): KVM has no handler for it, and Nephrite stops the VM.
+ */
+G_NORETURN void x86_tdx_task_switch(CPUX86State *env, uintptr_t ra)
+{
+    x86_coco_fatal(env, ra, "TDX: the TD made a task switch, which TDs "
+                   "cannot");
+}
+
 /* VMCALL. */
 G_NORETURN void x86_tdx_vmcall(CPUX86State *env, uintptr_t ra)
 {
@@ -978,39 +1011,71 @@ G_NORETURN void x86_tdx_vmcall(CPUX86State *env, uintptr_t ra)
 }
 
 /*
- * MOV to CR0 and CR4 (11.9): the bits that the module holds on to. It lets
- * the value through to the architecture's own checks otherwise.
+ * The general-purpose register that the MOV to a control register at EIP
+ * takes its value from, for the exit qualification, which the translator does
+ * not keep: [prefixes] 0F 22 /r.
+ */
+static unsigned int mov_cr_gpr(CPUX86State *env)
+{
+    CPUState *cs = env_cpu(env);
+    vaddr pc = env->segs[R_CS].base + env->eip;
+    uint8_t byte, rex = 0;
+
+    for (int i = 0; i < 13; i++) {
+        if (cpu_memory_rw_debug(cs, pc + i, &byte, 1, false)) {
+            break;
+        }
+        if (byte == 0x0f) {
+            if (cpu_memory_rw_debug(cs, pc + i + 2, &byte, 1, false)) {
+                break;
+            }
+            return (byte & 7) | (rex & 1) << 3;
+        }
+        rex = (env->hflags & HF_CS64_MASK) && (byte & 0xf0) == 0x40 ? byte : 0;
+    }
+    return 0;
+}
+
+/*
+ * MOV to CR0 and CR4 (11.9), of a value that the architecture allows: the
+ * bits that the module holds on to.
  */
 void x86_tdx_check_cr(CPUX86State *env, int reg, uint64_t val, uintptr_t ra)
 {
-    bool ve = false;
+    int category = 0;
 
     switch (reg) {
     case 0:
-        ve = !(val & CR0_PE_MASK) || !(val & CR0_NE_MASK) ||
-             (val & (CR0_CD_MASK | CR0_NW_MASK));
+        if (!(val & CR0_PE_MASK) || !(val & CR0_NE_MASK) ||
+            (val & (CR0_CD_MASK | CR0_NW_MASK))) {
+            category = VE_UNSUPPORTED_FEATURE;
+        }
         break;
     case 4:
-        if (!(val & CR4_MCE_MASK) != !(env->cr[4] & CR4_MCE_MASK)) {
-            if (!(tdcs.td_ctls & TD_CTLS_REDUCE_VE)) {
-                ve = true;
-            } else if (val & CR4_MCE_MASK) {
-                raise_exception_err_ra(env, EXCP0D_GPF, 0, ra);
-            }
-        }
-        ve |= !!(val & (CR4_VMXE_MASK | CR4_SMXE_MASK));
         if (((val & CR4_PKE_MASK) && !(tdcs.xfam & TD_XFAM_PKRU)) ||
             ((val & CR4_CET_MASK) && !(tdcs.xfam & TD_XFAM_CET)) ||
             ((val & CR4_UINTR_MASK) && !(tdcs.xfam & TD_XFAM_UINTR)) ||
             ((val & CR4_PKS_MASK) && !(tdcs.attributes & TD_ATTR_PKS))) {
             raise_exception_err_ra(env, EXCP0D_GPF, 0, ra);
         }
+        if (val & (CR4_VMXE_MASK | CR4_SMXE_MASK)) {
+            category = VE_UNSUPPORTED_FEATURE;
+        } else if (!((val ^ env->cr[4]) & CR4_MCE_MASK)) {
+            break;
+        } else if (!(tdcs.td_ctls & TD_CTLS_REDUCE_VE)) {
+            category = VE_CONFIG_PARAVIRT;
+        } else if ((val & CR4_MCE_MASK) && !mce_feature(env)) {
+            /* The TD may clear it, but not set it again. */
+            raise_exception_err_ra(env, EXCP0D_GPF, 0, ra);
+        }
         break;
     default:
         return;
     }
-    if (ve) {
-        tdx_ve(env, VE_UNSUPPORTED_FEATURE, VMX_EXIT_CR_ACCESS, reg, 0, 0,
-               ra);
+    if (category) {
+        /* Intel SDM 325462-093 Vol. 3C, Table 30-3. */
+        cpu_restore_state(env_cpu(env), ra);
+        tdx_ve(env, category, VMX_EXIT_CR_ACCESS, reg | mov_cr_gpr(env) << 8,
+               0, 0, ra);
     }
 }
