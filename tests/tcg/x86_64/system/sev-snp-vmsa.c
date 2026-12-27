@@ -3,111 +3,114 @@
  *
  * A SEV-SNP guest that starts an AP from a VMSA of its own (SEV-ES
  * Guest-Hypervisor Communication Block Standardization, 56421 rev. 2.04,
- * 4.1.9). VMSA_BREAK, where it is defined, spoils the VMSA in a way that VMRUN
- * refuses (AMD64 Architecture Programmer's Manual Volume 2, 24593 rev. 3.46,
- * 15.5.1).
+ * 4.1.9), and what the AP finds of it (AMD64 Architecture Programmer's Manual
+ * Volume 2, 24593 rev. 3.46, Table B-4). VMSA_BREAK, where it is defined,
+ * spoils the VMSA in a way that VMRUN refuses (15.5.1).
  */
 #include "sev-lib.h"
 
-#define EXIT_AP_CREATION    0x80000013
-#define AP_CREATE           1
+#define MIB2                (2ULL << 20)
 
-#define EFER_LME            (1 << 8)
-#define EFER_LMA            (1 << 10)
-#define EFER_SVME           (1 << 12)
+#define MSR_LBR_FROM        0x1db
+#define MSR_FS_BASE         0xc0000100
+#define MSR_PL0_SSP         0x6a4
 
-/* The VMSA's fields, by quadword (Table B-4). */
-#define VMSA_ES             (0x000 / 8)
-#define VMSA_CS             (0x010 / 8)
-#define VMSA_SS             (0x020 / 8)
-#define VMSA_DS             (0x030 / 8)
-#define VMSA_TR             (0x090 / 8)
-#define VMSA_U_CET          (0x0c0 / 8)
-#define VMSA_EFER           (0x0d0 / 8)
-#define VMSA_CR4            (0x148 / 8)
-#define VMSA_CR3            (0x150 / 8)
-#define VMSA_CR0            (0x158 / 8)
-#define VMSA_DR7            (0x160 / 8)
-#define VMSA_DR6            (0x168 / 8)
-#define VMSA_RFLAGS         (0x170 / 8)
-#define VMSA_RIP            (0x178 / 8)
-#define VMSA_RSP            (0x1d8 / 8)
-#define VMSA_G_PAT          (0x268 / 8)
-#define VMSA_FEATURES       (0x3b0 / 8)
-#define VMSA_XCR0           (0x3e8 / 8)
-#define VMSA_MXCSR          (0x408 / 8)
+#define FLAG_CF             (1 << 0)
+#define FLAG_ZF             (1 << 6)
+#define FLAG_DF             (1 << 10)
+#define FLAGS               (FLAG_CF | FLAG_ZF | FLAG_DF)
+
+#define STATUS_DEBUG_SWAP   (1 << 7)
 
 static uint64_t vmsa[512] __attribute__((aligned(4096)));
 static uint8_t ap_stack[4096] __attribute__((aligned(16)));
 /* volatile, as the AP sets it */
 static volatile uint32_t ap_ran;
 
-static void ap_main(void)
+/* What the AP starts with, and what it reads then. */
+uint64_t ap_flags;
+uint8_t ap_fxsave[512] __attribute__((aligned(16)));
+static bool shstk;
+static uint64_t ap_cs, ap_fs_base, ap_pl0_ssp, ap_lbr_from, ap_dr0;
+
+static void __attribute__((used)) ap_main(void)
 {
+    asm volatile("movq %%cs, %0" : "=r"(ap_cs));
+    ap_fs_base = sev_rdmsr(MSR_FS_BASE);
+    if (shstk) {
+        ap_pl0_ssp = sev_rdmsr(MSR_PL0_SSP);
+    }
+    ap_lbr_from = sev_rdmsr(MSR_LBR_FROM);
+    asm volatile("movq %%dr0, %0" : "=r"(ap_dr0));
     ap_ran = 1;
     for (;;) {
         asm volatile("hlt");
     }
 }
 
-static void segment(int field, uint16_t selector, uint16_t attrib)
+static void __attribute__((naked)) ap_entry(void)
 {
-    vmsa[field] = selector | (uint64_t)attrib << 16 | 0xffffffffULL << 32;
-}
-
-static uint64_t cr(int which)
-{
-    uint64_t val;
-
-    if (which == 0) {
-        asm volatile("movq %%cr0, %0" : "=r"(val));
-    } else if (which == 3) {
-        asm volatile("movq %%cr3, %0" : "=r"(val));
-    } else {
-        asm volatile("movq %%cr4, %0" : "=r"(val));
-    }
-    return val;
+    asm volatile("pushfq\n\t"
+                 "popq ap_flags\n\t"
+                 "cld\n\t"
+                 "fxsave64 ap_fxsave\n\t"
+                 "call ap_main");
 }
 
 int main(void)
 {
-    uint64_t rax = (uintptr_t)vmsa;
+    /* volatile, to be read as the AP wrote it */
+    const volatile uint64_t *fx = (const volatile uint64_t *)ap_fxsave;
+    bool debug_swap;
 
     sev_init();
-    segment(VMSA_ES, 16, 0xc93);
-    segment(VMSA_CS, 24, 0xa9b);
-    segment(VMSA_SS, 16, 0xc93);
-    segment(VMSA_DS, 16, 0xc93);
-    segment(VMSA_TR, 0, 0x8b);
-    vmsa[VMSA_EFER] = EFER_SVME | EFER_LMA | EFER_LME;
-    vmsa[VMSA_CR0] = cr(0);
-    vmsa[VMSA_CR3] = cr(3);
-    vmsa[VMSA_CR4] = cr(4);
-    vmsa[VMSA_DR6] = 0xffff0ff0;
-    vmsa[VMSA_DR7] = 0x400;
-    vmsa[VMSA_RFLAGS] = 2;
-    vmsa[VMSA_RIP] = (uintptr_t)ap_main;
-    vmsa[VMSA_RSP] = (uintptr_t)ap_stack + sizeof(ap_stack) - 8;
-    vmsa[VMSA_G_PAT] = 0x0007040600070406;
-    vmsa[VMSA_FEATURES] = 1;
-    vmsa[VMSA_XCR0] = 1;
-    /* The tag word is the upper half's lower word, the control word next. */
-    vmsa[VMSA_MXCSR] = 0x1f80 | 0xffffULL << 32;
-    vmsa[VMSA_MXCSR + 1] = 0x37f;
+    shstk = sev_cpuid(7, 2) & 1 << 7;
+    debug_swap = sev_rdmsr(MSR_SEV_STATUS) & STATUS_DEBUG_SWAP;
+    sev_vmsa_init(vmsa, ap_entry, ap_stack + sizeof(ap_stack));
+    vmsa[VMSA_RFLAGS] |= FLAGS;
+    /* The CPL is the VMSA's own, 0, not that of SS, which says 3. */
+    sev_vmsa_segment(vmsa, VMSA_SS, 16, 0xcf3);
+    vmsa[VMSA_FS + 1] = 0x1200000000005000;
+    vmsa[VMSA_PL0_SSP] = 0x7008;
+    vmsa[VMSA_BR_FROM] = 0x8888;
+    vmsa[VMSA_DR0] = 0x9999;
+    /* ST(0) and ST(1) are physical registers 6 and 7, the only valid ones. */
+    vmsa[VMSA_MXCSR] = 0x1f80 | 0x0fffULL << 32 | 0x3000ULL << 48;
+    vmsa[VMSA_X87] = 0xc000000000000000;
+    vmsa[VMSA_X87 + 1] = 0x4000 | 0x1111ULL << 16;
+    vmsa[VMSA_X87 + 2] = 0x3fff8000;
+    vmsa[VMSA_XMM + 2] = 0x5555666677778888;
 #ifdef VMSA_BREAK
     VMSA_BREAK;
 #endif
 
     /* RMPADJUST makes the page a VMSA, for VMPL1 without permissions. */
-    SEV_TRY(".byte 0xf3, 0x0f, 0x01, 0xfe",
-            "+a"(rax) : "c"(0), "d"(1 | 1 << 16) : "cc", "memory");
-    sev_check("RMPADJUST", (uint32_t)rax, 0);
-    sev_check("creating the AP",
-              (uint32_t)sev_event(EXIT_AP_CREATION, 1ULL << 32 | AP_CREATE,
-                                  (uintptr_t)vmsa, 1), 0);
-    for (uint64_t i = 0; i < 2000000000 && !ap_ran; i++) {
-        asm volatile("pause");
-    }
-    sev_check("the AP", ap_ran, 1);
+    sev_check("RMPADJUST", sev_rmpadjust((uintptr_t)vmsa, 1, RMP_VMSA), 0);
+    sev_check("creating the AP", sev_ap_create(vmsa, 1, 0), 0);
+    sev_check("the AP", sev_wait(&ap_ran, 1), true);
+    sev_check("its flags", ap_flags, FLAGS | 2);
+    sev_check("its CPL", ap_cs & 3, 0);
+    sev_check("its FS base", ap_fs_base, 0x5000);
+    sev_check("its PL0_SSP", ap_pl0_ssp, shstk ? 0x7008 : 0);
+    sev_check("its last branch", ap_lbr_from, 0x8888);
+    sev_check("its DR0", ap_dr0, debug_swap ? 0x9999 : 0);
+    sev_check("its x87 status and control", (uint32_t)fx[0], 0x3000037f);
+    sev_check("its x87 tags", fx[0] >> 32 & 0xff, 0xc0);
+    sev_check("its ST(0)", fx[4], 0xc000000000000000);
+    sev_check("its ST(0)'s exponent", (uint16_t)fx[5], 0x4000);
+    sev_check("its ST(1)", fx[6], 0x8000000000001111);
+    sev_check("its XMM1", fx[22], 0x5555666677778888);
+
+    /*
+     * KVM takes no VMSA that a 2 MiB page starts with, for AMD's erratum
+     * 1467 (56683 rev. 1.08, 57095 rev. 1.05).
+     */
+    sev_check("taking 2 MiB's first page", sev_page_state(MIB2, false, true),
+              0);
+    sev_check("validating it", sev_pvalidate(MIB2, false, true), 0);
+    sev_check("a VMSA there", sev_rmpadjust(MIB2, 1, RMP_VMSA), 0);
+    sev_vmsa_init((uint64_t *)MIB2, ap_entry, ap_stack);
+    sev_check("creating the AP from it", sev_ap_create((uint64_t *)MIB2, 1, 0),
+              2);
     return sev_errors != 0;
 }

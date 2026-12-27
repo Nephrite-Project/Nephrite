@@ -397,6 +397,11 @@ Confidential guests, on any Linux host, without any protection
 * MONITOR, MWAIT, MONITORX, MWAITX, RDPRU, and SVM's instructions are #VC in
   SEV-ES and SEV-SNP guests, although CPUID does not have them, and INVLPGB and
   TLBSYNC work there on processors that have them, whatever CPUID says.
+* A SEV-SNP guest is stopped at every VMSA that VMRUN refuses, with the
+  reason in the message, and a vCPU that starts from one has all of its
+  registers from there: also the CPL, whatever SS says, RFLAGS's status flags,
+  the x87 and AVX-512 registers, the debug registers with ``debug-swap=on``,
+  and the shadow stack pointers.
 * Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,
   TDG.VP.VMCALL, private memory that has to be accepted, and the measurement
   registers and TDREPORT. ``scripts/tdx-emulated-qgs.py`` makes quotes of them.
