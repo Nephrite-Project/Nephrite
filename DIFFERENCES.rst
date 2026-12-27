@@ -363,6 +363,10 @@ Confidential guests, on any Linux host, without any protection
   AP creation, the secrets and CPUID pages, Secure TSC, and the guest messages
   for attestation reports and derived keys. ``scripts/snp-emulated-vcek.py``
   checks such a report.
+* CPUID Fn8000_001F has the SEV capabilities of the processor model that TCG
+  emulates (``vmpl``, ``rmpquery``, ``snp-secure-tsc``, ``sme-coherent``, and
+  ``sev-debug-swap``), which other models can be given by hand. RMPQUERY is
+  #UD without its bit, as on ``EPYC-Milan``.
 * A SEV-SNP guest is stopped at every VMSA that VMRUN refuses, with the
   reason in the message.
 * Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,

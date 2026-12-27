@@ -949,6 +949,7 @@ typedef enum FeatureWord {
     FEAT_8000_0007_EBX, /* CPUID[8000_0007].EBX */
     FEAT_8000_0007_EDX, /* CPUID[8000_0007].EDX */
     FEAT_8000_0008_EBX, /* CPUID[8000_0008].EBX */
+    FEAT_8000_001F_EAX, /* CPUID[8000_001F].EAX */
     FEAT_8000_0021_EAX, /* CPUID[8000_0021].EAX */
     FEAT_8000_0021_EBX, /* CPUID[8000_0021].EBX */
     FEAT_8000_0021_ECX, /* CPUID[8000_0021].ECX */
@@ -1542,6 +1543,17 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 
 /* Performance Monitoring Version 2 */
 #define CPUID_8000_0022_EAX_PERFMON_V2  (1U << 0)
+
+/*
+ * SEV's capabilities (AMD64 Architecture Programmer's Manual Volume 3, 24594
+ * rev. 3.39, E.4.17), but for SEV, SEV-ES, and SEV-SNP themselves, which the
+ * guest object decides.
+ */
+#define CPUID_8000_001F_EAX_VMPL          (1U << 5)
+#define CPUID_8000_001F_EAX_RMPQUERY      (1U << 6)
+#define CPUID_8000_001F_EAX_SECURE_TSC    (1U << 8)
+#define CPUID_8000_001F_EAX_SME_COHERENT  (1U << 10)
+#define CPUID_8000_001F_EAX_DEBUG_SWAP    (1U << 14)
 
 #define CPUID_XSAVE_XSAVEOPT   (1U << 0)
 #define CPUID_XSAVE_XSAVEC     (1U << 1)

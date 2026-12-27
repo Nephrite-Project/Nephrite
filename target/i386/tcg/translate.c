@@ -166,6 +166,8 @@ typedef struct DisasContext {
     bool sev_es;
     bool sev_snp;
     bool tdx;
+    /* CPUID Fn8000_001F_EAX[RMPQUERY]. */
+    bool rmpquery;
     /* The TB counts its instructions for the PMU (tcg/system/pmu.c). */
     bool pmu;
     /* AMD's: far control transfers count as mispredicted branches. */
@@ -4364,7 +4366,8 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
 
 #ifndef CONFIG_USER_ONLY
         case 0xfd: /* RDPRU, RMPQUERY with f3 */
-            if (gen_snp(s, PREFIX_REPZ, gen_helper_rmpquery)) {
+            if (s->rmpquery &&
+                gen_snp(s, PREFIX_REPZ, gen_helper_rmpquery)) {
                 break;
             }
             if (!(s->cpuid_8000_0008_ebx_features &
@@ -4739,6 +4742,8 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
                  env->coco.type == X86_COCO_SEV_SNP;
     dc->sev_snp = env->coco.type == X86_COCO_SEV_SNP;
     dc->tdx = env->coco.type == X86_COCO_TDX;
+    dc->rmpquery = env->features[FEAT_8000_001F_EAX] &
+                   CPUID_8000_001F_EAX_RMPQUERY;
     dc->pmu = x86_pmu_enabled(env);
     dc->pmu_far_misses = !IS_INTEL_CPU(env);
     if (flags & HF_CS64_MASK) {

@@ -79,7 +79,10 @@ SEV-SNP
     Pages are private or shared, and private ones are used only once validated.
     PVALIDATE, RMPADJUST, and RMPQUERY, with permissions by VMPL; page state
     changes; AP creation from VMSAs that the guest makes; and #VC for private
-    pages that are not validated. The secrets page, the CPUID page, and guest
+    pages that are not validated. CPUID Fn8000_001F has what the processor
+    model has and TCG emulates: RMPQUERY from ``EPYC-Genoa`` on, and #UD for it
+    on ``EPYC-Milan``. The guest is stopped where VMRUN would refuse a VMSA,
+    with a message that says why. The secrets page, the CPUID page, and guest
     messages to the firmware: attestation reports (version 5), derived keys,
     the CPUID check, and the TSC's parameters, with Secure TSC (``secure-tsc``,
     ``tsc-frequency``). The extended guest request comes with an empty

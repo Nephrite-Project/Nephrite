@@ -1071,6 +1071,9 @@ void x86_cpu_vendor_words2str(char *dst, uint32_t vendor1,
 #else
 #define TCG_8000_0022_EAX_FEATURES CPUID_8000_0022_EAX_PERFMON_V2
 #endif
+#define TCG_8000_001F_EAX_FEATURES (CPUID_8000_001F_EAX_VMPL | \
+          CPUID_8000_001F_EAX_RMPQUERY | CPUID_8000_001F_EAX_SECURE_TSC | \
+          CPUID_8000_001F_EAX_SME_COHERENT | CPUID_8000_001F_EAX_DEBUG_SWAP)
 #define TCG_8000_000A_ECX_FEATURES (CPUID_SVM_ECX_PML | \
           CPUID_SVM_ECX_X2AVIC_EXT | CPUID_SVM_ECX_PW | CPUID_SVM_ECX_VPW | \
           CPUID_SVM_ECX_GAAT | CPUID_SVM_ECX_GUEST_PMC_FILTER)
@@ -1697,6 +1700,22 @@ FeatureWordInfo feature_word_info[FEATURE_WORDS] = {
         .unmigratable_flags = 0,
         /* A processor that lacks EFER.LMSLE, not a feature. */
         .no_autoenable_flags = CPUID_8000_0008_EBX_EFER_LMSLE_MBZ,
+    },
+    [FEAT_8000_001F_EAX] = {
+        .type = CPUID_FEATURE_WORD,
+        .feat_names = {
+            NULL, NULL, NULL, NULL,
+            NULL, "vmpl", "rmpquery", NULL,
+            "snp-secure-tsc", NULL, "sme-coherent", NULL,
+            NULL, NULL, "sev-debug-swap", NULL,
+            NULL, NULL, NULL, NULL,
+            NULL, NULL, NULL, NULL,
+            NULL, NULL, NULL, NULL,
+            NULL, NULL, NULL, NULL,
+        },
+        .cpuid = { .eax = 0x8000001F, .reg = R_EAX, },
+        .tcg_features = TCG_8000_001F_EAX_FEATURES,
+        .unmigratable_flags = 0,
     },
     [FEAT_8000_0021_EAX] = {
         .type = CPUID_FEATURE_WORD,
@@ -7446,6 +7465,10 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         .tcg_features[FEAT_6_ECX] = CPUID_6_ECX_APERFMPERF,
         .tcg_features[FEAT_8000_0007_EDX] = CPUID_APM_EFF_FREQ_RO,
         .tcg_features[FEAT_8000_0008_EBX] = CPUID_8000_0008_EBX_RDPRU,
+        /* AMD PPR 55898 rev. 0.50, CPUID_Fn8000001F_EAX, for what TCG has. */
+        .tcg_features[FEAT_8000_001F_EAX] =
+            CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Milan Processor",
         .cache_info = &epyc_milan_cache_info,
         .versions = (X86CPUVersionDefinition[]) {
@@ -7576,6 +7599,12 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         .tcg_features[FEAT_8000_0007_EDX] = CPUID_APM_EFF_FREQ_RO,
         .tcg_features[FEAT_8000_0008_EBX] = CPUID_8000_0008_EBX_RDPRU,
         .tcg_features[FEAT_8000_0021_EAX] = CPUID_8000_0021_EAX_UAI,
+        /* AMD PPR 55901 rev. 0.47, CPUID_Fn8000001F_EAX, for what TCG has. */
+        .tcg_features[FEAT_8000_001F_EAX] =
+            CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
+            CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Genoa Processor",
         .cache_info = &epyc_genoa_cache_info,
         .versions = (X86CPUVersionDefinition[]) {
@@ -7853,6 +7882,12 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         .tcg_features[FEAT_8000_0007_EDX] = CPUID_APM_EFF_FREQ_RO,
         .tcg_features[FEAT_8000_0008_EBX] = CPUID_8000_0008_EBX_RDPRU,
         .tcg_features[FEAT_8000_0021_EAX] = CPUID_8000_0021_EAX_UAI,
+        /* AMD PPR 57238 rev. 0.49, CPUID_Fn8000001F_EAX, for what TCG has. */
+        .tcg_features[FEAT_8000_001F_EAX] =
+            CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
+            CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Turin Processor",
         .cache_info = &epyc_turin_cache_info,
         .versions = (X86CPUVersionDefinition[]) {
@@ -9180,6 +9215,24 @@ uint32_t cpu_x86_virtual_addr_width(CPUX86State *env)
     }
 }
 
+/*
+ * What the processor offers to the kind of SEV guest that there is, in CPUID
+ * Fn8000_001F_EAX's bits.
+ */
+static uint32_t x86_sev_capabilities(CPUX86State *env)
+{
+    uint32_t caps = env->features[FEAT_8000_001F_EAX];
+
+    if (!sev_es_enabled()) {
+        caps &= ~CPUID_8000_001F_EAX_DEBUG_SWAP;
+    }
+    if (!sev_snp_enabled()) {
+        caps &= ~(CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
+                  CPUID_8000_001F_EAX_SECURE_TSC);
+    }
+    return caps;
+}
+
 void cpu_x86_cpuid(CPUX86State *env, uint32_t index, uint32_t count,
                    uint32_t *eax, uint32_t *ebx,
                    uint32_t *ecx, uint32_t *edx)
@@ -9936,6 +9989,11 @@ void cpu_x86_cpuid(CPUX86State *env, uint32_t index, uint32_t count,
             *eax |= sev_snp_enabled() ? 0x10 : 0;
             *ebx = sev_get_cbit_position() & 0x3f; /* EBX[5:0] */
             *ebx |= (sev_get_reduced_phys_bits() & 0x3f) << 6; /* EBX[11:6] */
+            if (tcg_enabled()) {
+                *eax |= x86_sev_capabilities(env);
+                /* NumVMPL. */
+                *ebx |= *eax & CPUID_8000_001F_EAX_VMPL ? 4 << 12 : 0;
+            }
         }
         break;
     case 0x80000021:
@@ -10479,6 +10537,7 @@ static const uint64_t amd_only_features[FEATURE_WORDS] = {
     [FEAT_8000_0007_EBX] = UINT32_MAX,
     [FEAT_8000_0007_EDX] = (uint32_t)~CPUID_APM_INVTSC,
     [FEAT_8000_0008_EBX] = (uint32_t)~CPUID_8000_0008_EBX_WBNOINVD,
+    [FEAT_8000_001F_EAX] = UINT32_MAX,
     [FEAT_8000_0021_EAX] = UINT32_MAX,
     [FEAT_8000_0021_EBX] = UINT32_MAX,
     [FEAT_8000_0021_ECX] = UINT32_MAX,

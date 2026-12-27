@@ -133,6 +133,8 @@ expect_output = find_program('./expect-output.py')
 # The source, what its executable's name ends in with the flags that it takes,
 # the processor, the guest object's options, and the line to wait for.
 sev_tests = [
+  ['sev-snp-rmp.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', '', '^PASS'],
   ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', '', '^PASS'],
 ]
 
