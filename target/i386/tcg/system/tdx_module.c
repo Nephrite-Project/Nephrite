@@ -45,6 +45,7 @@ enum {
     TDG_VP_RD = 9,
     TDG_VP_WR = 10,
     TDG_SYS_RD = 11,
+    TDG_SYS_RDALL = 12,
     TDG_MR_VERIFYREPORT = 22,
     TDG_MEM_PAGE_ATTR_RD = 23,
     TDG_MEM_PAGE_ATTR_WR = 24,
@@ -52,24 +53,6 @@ enum {
     TDG_VP_INVEPT = 26,
     TDG_VP_INVGLA = 27,
 };
-
-/* Metadata fields (ABI, 3.10), without the parts that reads ignore. */
-#define FIELD_MASK                      0xbf0000ff00ffffffULL
-#define MD_FIELD(id)                       ((id) & FIELD_MASK)
-#define MD_ATTRIBUTES                   0x1110000300000000ULL
-#define MD_XFAM                         0x1110000300000001ULL
-#define MD_CONFIG_FLAGS                 0x1110000300000016ULL
-#define MD_TD_CTLS                      0x1110000300000017ULL
-#define MD_NOTIFY_ENABLES               0x9100000000000010ULL
-#define MD_TOPOLOGY_ENUM_CONFIGURED     0x9100000000000019ULL
-#define MD_SYS_FEATURES0                0x0a00000300000008ULL
-#define MD_SYS_VENDOR_ID                0x0800000200000000ULL
-#define MD_SYS_MINOR_VERSION            0x0800000100000003ULL
-#define MD_SYS_MAJOR_VERSION            0x0800000100000004ULL
-
-/* TDX_FEATURES0: PENDING_EPT_VIOLATION_V2, TOPOLOGY_ENUM, and so on. */
-#define TDX_FEATURES0                   (1ULL << 16 | 1ULL << 20 | \
-                                         1ULL << 29 | 1ULL << 30)
 
 TDCS tdcs;
 
@@ -397,88 +380,22 @@ static uint64_t td_rtmr_extend(CPUX86State *env, uintptr_t ra)
     return TDX_SUCCESS;
 }
 
-static uint64_t td_vm_rd(CPUX86State *env)
+static uint64_t td_sys_rdall(CPUX86State *env, uintptr_t ra)
 {
-    uint64_t *val = &env->regs[R_R8];
+    g_autofree uint64_t *list = g_malloc(TARGET_PAGE_SIZE);
+    uint64_t status;
 
-    *val = 0;
-    if (env->regs[R_ECX]) {
-        return TDX_OPERAND_INVALID | OPERAND_RCX;
+    if (env->regs[R_EDX] & ~TARGET_PAGE_MASK) {
+        status = TDX_OPERAND_INVALID | OPERAND_RDX;
+    } else {
+        status = tdx_metadata_list(env, env->regs[R_R8], list);
     }
-    switch (MD_FIELD(env->regs[R_EDX])) {
-    case MD_FIELD(MD_ATTRIBUTES):
-        *val = tdcs.attributes;
-        break;
-    case MD_FIELD(MD_XFAM):
-        *val = tdcs.xfam;
-        break;
-    case MD_FIELD(MD_CONFIG_FLAGS):
-        *val = tdcs.config_flags;
-        break;
-    case MD_FIELD(MD_TD_CTLS):
-        *val = qatomic_read(&tdcs.td_ctls);
-        break;
-    case MD_FIELD(MD_NOTIFY_ENABLES):
-        break;
-    case MD_FIELD(MD_TOPOLOGY_ENUM_CONFIGURED):
-        *val = 1;
-        break;
-    default:
-        return TDX_METADATA_FIELD_NOT_READABLE | OPERAND_RDX;
+    if (!status) {
+        status = td_operand(env, env->regs[R_EDX], list, TARGET_PAGE_SIZE,
+                            true, true, OPERAND_RDX, ra);
     }
-    return TDX_SUCCESS;
-}
-
-static uint64_t td_vm_wr(CPUX86State *env)
-{
-    uint64_t val = env->regs[R_R8], mask = env->regs[R_R9], old;
-
-    if (env->regs[R_ECX]) {
-        return TDX_OPERAND_INVALID | OPERAND_RCX;
-    }
-    switch (MD_FIELD(env->regs[R_EDX])) {
-    case MD_FIELD(MD_TD_CTLS):
-        if (!(tdcs.config_flags & CONFIG_FLAGS_FLEXIBLE_PENDING_VE)) {
-            mask &= ~TD_CTLS_PENDING_VE_DISABLE;
-        }
-        mask &= TD_CTLS_PENDING_VE_DISABLE | TD_CTLS_ENUM_TOPOLOGY |
-                TD_CTLS_VIRT_CPUID2 | TD_CTLS_REDUCE_VE;
-        old = qatomic_read(&tdcs.td_ctls);
-        qatomic_set(&tdcs.td_ctls, (old & ~mask) | (val & mask));
-        env->regs[R_R8] = old;
-        return TDX_SUCCESS;
-    case MD_FIELD(MD_NOTIFY_ENABLES):
-        /* Of single-stepping defences, which nothing here sets off. */
-        env->regs[R_R8] = 0;
-        return TDX_SUCCESS;
-    default:
-        env->regs[R_R8] = 0;
-        return TDX_METADATA_FIELD_NOT_WRITABLE | OPERAND_RDX;
-    }
-}
-
-static uint64_t td_sys_rd(CPUX86State *env)
-{
-    uint64_t *val = &env->regs[R_R8];
-
-    *val = 0;
-    switch (MD_FIELD(env->regs[R_EDX])) {
-    case MD_FIELD(MD_SYS_FEATURES0):
-        *val = TDX_FEATURES0;
-        break;
-    case MD_FIELD(MD_SYS_VENDOR_ID):
-        *val = 0x8086;
-        break;
-    case MD_FIELD(MD_SYS_MAJOR_VERSION):
-        *val = TDX_MODULE_MAJOR;
-        break;
-    case MD_FIELD(MD_SYS_MINOR_VERSION):
-        *val = TDX_MODULE_MINOR;
-        break;
-    default:
-        return TDX_METADATA_FIELD_NOT_READABLE | OPERAND_RDX;
-    }
-    return TDX_SUCCESS;
+    env->regs[R_R8] = -1;
+    return status;
 }
 
 static uint64_t td_veinfo(CPUX86State *env)
@@ -530,23 +447,39 @@ static uint64_t td_leaf(CPUX86State *env, unsigned int leaf,
         if (r[R_ECX] & ~3ULL) {
             return TDX_OPERAND_INVALID | OPERAND_RCX;
         }
+        if (tdcs.td_ctls & TD_CTLS_LOCK) {
+            return TDX_METADATA_FIELD_CURRENTLY_NOT_WRITABLE;
+        }
         env->coco.cpuid_ve[0] = r[R_ECX] & 1;
         env->coco.cpuid_ve[1] = r[R_ECX] >> 1 & 1;
         return TDX_SUCCESS;
     case TDG_MEM_PAGE_ACCEPT:
         return td_page_accept(env, r[R_ECX], ra);
     case TDG_VM_RD:
-        return td_vm_rd(env);
-    case TDG_VM_WR:
-        return td_vm_wr(env);
     case TDG_VP_RD:
-        r[R_R8] = 0;
-        return TDX_METADATA_FIELD_NOT_READABLE | OPERAND_RDX;
-    case TDG_VP_WR:
-        r[R_R8] = 0;
-        return TDX_METADATA_FIELD_NOT_WRITABLE | OPERAND_RDX;
+        if (r[R_ECX]) {
+            r[R_R8] = 0;
+            return TDX_OPERAND_INVALID | OPERAND_RCX;
+        }
+        return tdx_metadata_read(env, leaf == TDG_VM_RD ? TDX_SCOPE_VM
+                                                        : TDX_SCOPE_VP,
+                                 r[R_EDX], &r[R_R8],
+                                 leaf == TDG_VM_RD && !version ? NULL
+                                                               : &r[R_EDX]);
     case TDG_SYS_RD:
-        return td_sys_rd(env);
+        return tdx_metadata_read(env, TDX_SCOPE_SYS, r[R_EDX], &r[R_R8],
+                                 &r[R_EDX]);
+    case TDG_VM_WR:
+    case TDG_VP_WR:
+        if (r[R_ECX]) {
+            r[R_R8] = 0;
+            return TDX_OPERAND_INVALID | OPERAND_RCX;
+        }
+        return tdx_metadata_write(env, leaf == TDG_VM_WR ? TDX_SCOPE_VM
+                                                         : TDX_SCOPE_VP,
+                                  r[R_EDX], r[R_R8], r[R_R9], &r[R_R8]);
+    case TDG_SYS_RDALL:
+        return td_sys_rdall(env, ra);
     case TDG_MR_VERIFYREPORT:
         return td_verify_report(env, ra);
     case TDG_MEM_PAGE_ATTR_RD:
@@ -661,6 +594,8 @@ static int tdx_init_vm(struct kvm_tdx_init_vm *init)
     memcpy(tdcs.mrownerconfig, init->mrownerconfig, SHA384);
     memset(tdcs.rtmr, 0, sizeof(tdcs.rtmr));
     tdcs.td_ctls = 0;
+    tdcs.paravirt_ctls = 0;
+    tdcs.notify_enables = 0;
     tdcs.gpaw = 48;
     for (uint32_t i = 0; i < init->cpuid.nent; i++) {
         if (init->cpuid.entries[i].function == 0x80000008 &&

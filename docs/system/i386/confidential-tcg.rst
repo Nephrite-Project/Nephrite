@@ -88,12 +88,20 @@ SEV-SNP
     registers, as with KVM.
 
 TDX
-    TDCALL with the leaves that the TDX module 1.5 has for a TD without service
-    TDs and nested VMs, #VE for what the module does not do itself, and
-    TDG.VP.VMCALL by the Guest-Host Communication Interface 1.5. Memory has to
-    be accepted; TDREPORT, MRTD, and the RTMRs are as the module makes them; the
-    local APIC is in x2APIC mode only; and the TSC runs at a multiple of 25 MHz,
+    A TDX module 1.5 that supports L2 VMs, on a host that gives the TD none, as
+    KVM does. TDCALL's leaves for the TD itself with their checks and status
+    codes, the metadata that TDG.SYS.RD, TDG.VM.RD, and TDG.VP.RD and their
+    writing counterparts reach, and #VE. TDREPORT, MRTD, and the RTMRs are as
+    the module makes them.
+
+    The local APIC is in x2APIC mode only. The TSC runs at a multiple of 25 MHz,
     which ``-cpu ...,tsc-frequency=`` can choose.
+
+    TDG.VP.VMCALL is the Guest-Host Communication Interface 1.5 as far as KVM
+    has it.
+
+    Memory has to be accepted. An access to memory that the TD has not accepted
+    stops the VM, or with ``sept-ve-disable=off`` is #VE.
 
 An access to a private page as a shared one, or the other way around, converts
 the page as KVM has Nephrite do, and what was in it is lost. Shared memory that
@@ -137,5 +145,12 @@ What is not emulated
 * SEV-SNP: Restricted and Alternate Injection, vTOM, VMSA register protection,
   Secure AVIC, and guests at several VMPLs that ask the hypervisor to run
   another one, as Linux 7.3's KVM has none of them.
-* TDX: partitioning into L2 VMs, service TDs and migration, off-TD debugging,
-  and TDX Connect.
+* TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER
+  and its like refuse every VM. Service TDs and migration, sealing, TD signing,
+  TDX Connect, page release, and enhanced interrupt virtualization, whose bits
+  in TDX_FEATURES0 are 0 and whose leaves are not there. Off-TD debugging, which
+  is the host's, and which KVM refuses.
+* TDX: the control of #VE by CPUID leaf (TDVPS.CPUID_CONTROL,
+  TDX_FEATURES0.CPUID_VIRT_GUEST_CTRL), as the order of its elements is not
+  public; the TD's view of its virtual-APIC page as metadata; and notifications
+  of suspected single-stepping, which nothing here sets off.

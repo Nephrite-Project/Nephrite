@@ -21,8 +21,13 @@
 #define TDX_NO_VALID_VE_INFO            0xc000070400000000ULL
 #define TDX_PAGE_ALREADY_ACCEPTED       0x00000b0a00000000ULL
 #define TDX_PAGE_SIZE_MISMATCH          0xc0000b0b00000000ULL
+#define TDX_METADATA_FIELD_ID_INCORRECT 0xc0000c0000000000ULL
 #define TDX_METADATA_FIELD_NOT_WRITABLE 0xc0000c0100000000ULL
 #define TDX_METADATA_FIELD_NOT_READABLE 0xc0000c0200000000ULL
+#define TDX_METADATA_FIELD_VALUE_NOT_VALID 0xc0000c0300000000ULL
+#define TDX_METADATA_FIELD_CURRENTLY_NOT_WRITABLE 0xc0000c0900000000ULL
+#define TDX_METADATA_FIRST_FIELD_ID_IN_CONTEXT 0x00000c0b00000000ULL
+#define TDX_METADATA_FIELD_SKIP         0x00000c0c00000000ULL
 #define TDX_INVALID_CPUSVN              0xc000100000000000ULL
 #define TDX_INVALID_REPORTMACSTRUCT     0xc000100100000000ULL
 #define OPERAND_RAX                     0
@@ -65,6 +70,8 @@
 #define TD_CTLS_ENUM_TOPOLOGY           (1ULL << 1)
 #define TD_CTLS_VIRT_CPUID2             (1ULL << 2)
 #define TD_CTLS_REDUCE_VE               (1ULL << 3)
+#define TD_CTLS_ENABLE_HW_KEYS          (1ULL << 4)
+#define TD_CTLS_LOCK                    (1ULL << 63)
 
 /* The bits of FEATURE_PARAVIRT_CTRL (ABI, Table 4.6). */
 enum {
@@ -90,6 +97,8 @@ typedef struct TDCS {
     uint64_t xfam;
     uint64_t config_flags;
     uint64_t td_ctls;
+    uint64_t paravirt_ctls;
+    uint64_t notify_enables;
     int gpaw;
     uint32_t tsc_khz;
     uint8_t mrconfigid[SHA384];
@@ -105,6 +114,23 @@ extern TDCS tdcs;
 
 /* tdx_module.c: whether GPA is one of the TD's private addresses. */
 bool tdx_gpa_valid(CPUX86State *env, uint64_t gpa);
+
+/*
+ * tdx_meta.c: the metadata that TDG.SYS.RD, TDG.VM.RD, TDG.VP.RD, and their
+ * like reach, with TDCALL's completion status. NEXT, where it is not NULL,
+ * gets the identifier of the next field.
+ */
+typedef enum TDXScope {
+    TDX_SCOPE_SYS,
+    TDX_SCOPE_VM,
+    TDX_SCOPE_VP,
+} TDXScope;
+
+uint64_t tdx_metadata_read(CPUX86State *env, TDXScope scope, uint64_t id,
+                           uint64_t *val, uint64_t *next);
+uint64_t tdx_metadata_write(CPUX86State *env, TDXScope scope, uint64_t id,
+                            uint64_t val, uint64_t mask, uint64_t *old);
+uint64_t tdx_metadata_list(CPUX86State *env, uint64_t id, uint64_t *list);
 
 /*
  * tdx_host.c: TDG.VP.VMCALL, as KVM answers it, and what the module checks of
