@@ -626,10 +626,15 @@ static void apic_set_irq(APICCommonState *s, int vector_num, int trigger_mode)
     kvm_report_irq_delivered(!apic_get_bit(s->irr, vector_num));
 
     apic_set_bit(s->irr, vector_num);
-    if (trigger_mode)
+    /*
+     * KVM has no way into the TMR of a TD, nor does it learn of the TD's EOIs
+     * (kvm_arch.has_protected_eoi), so none of them gets to the I/O APIC.
+     */
+    if (trigger_mode && !apic_in_td(s)) {
         apic_set_bit(s->tmr, vector_num);
-    else
+    } else {
         apic_reset_bit(s->tmr, vector_num);
+    }
     if (s->vapic_paddr) {
         apic_sync_vapic(s, SYNC_ISR_IRR_TO_VAPIC);
         /*

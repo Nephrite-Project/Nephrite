@@ -169,6 +169,84 @@ static void low_vectors(void)
     check("vector 30 later", take_irqs(), 0);
 }
 
+#define IOAPIC          0xfec00000ULL
+#define IOAPIC_EOI      0x40
+#define HPET            0xfed00000ULL
+#define HPET_CONFIG     0x010
+#define HPET_STATUS     0x020
+#define HPET_COUNTER    0x0f0
+#define HPET_T0_CONFIG  0x100
+#define HPET_T0_COMPARE 0x108
+#define PIN             16
+#define VECTOR          0x50
+
+static uint32_t mmio_read(uint64_t addr)
+{
+    struct tdcall_regs r;
+
+    vmcall(EXIT_EPT, 4, 0, addr | shared_bit, 0, &r);
+    return r.r11;
+}
+
+static void mmio_write(uint64_t addr, uint32_t val)
+{
+    vmcall(EXIT_EPT, 4, 1, addr | shared_bit, val, NULL);
+}
+
+static uint32_t ioapic_read(uint32_t reg)
+{
+    mmio_write(IOAPIC, reg);
+    return mmio_read(IOAPIC + 0x10);
+}
+
+static void ioapic_write(uint32_t reg, uint32_t val)
+{
+    mmio_write(IOAPIC, reg);
+    mmio_write(IOAPIC + 0x10, val);
+}
+
+/* Has the HPET raise its line, until its status is cleared. */
+static void hpet_raise(void)
+{
+    mmio_write(HPET + HPET_T0_COMPARE,
+               mmio_read(HPET + HPET_COUNTER) + 100000);
+    for (unsigned int i = 0; i < 10000000; i++) {
+        if (mmio_read(HPET + HPET_STATUS) & 1) {
+            return;
+        }
+    }
+    check("the HPET", 0, 1);
+}
+
+/*
+ * KVM does not learn of a TD's EOIs, so a level-triggered pin of the I/O APIC
+ * interrupts once, and again after a write to the I/O APIC's EOI register.
+ */
+static void level_triggered(void)
+{
+    uint64_t tmr;
+
+    ioapic_write(0x11 + 2 * PIN, 0);
+    ioapic_write(0x10 + 2 * PIN, 1 << 15 | VECTOR);
+    mmio_write(HPET + HPET_T0_CONFIG, PIN << 9 | 1 << 2 | 1 << 1);
+    mmio_write(HPET + HPET_CONFIG, 1);
+
+    hpet_raise();
+    check("a level-triggered interrupt", take_irqs(), 1);
+    check("the vector", last_irq, VECTOR);
+    rdmsr(0x818 + VECTOR / 32, &tmr);
+    check("the TMR", tmr, 0);
+    check("the Remote IRR", ioapic_read(0x10 + 2 * PIN) >> 14 & 1, 1);
+    mmio_write(HPET + HPET_STATUS, 1);
+
+    hpet_raise();
+    check("another one", take_irqs(), 0);
+    mmio_write(IOAPIC + IOAPIC_EOI, VECTOR);
+    check("another one after the I/O APIC's EOI", take_irqs(), 1);
+    ioapic_write(0x10 + 2 * PIN, 1 << 16);
+    mmio_write(HPET + HPET_CONFIG, 0);
+}
+
 static unsigned int nmis;
 
 static void nmi(unsigned int vector)
@@ -230,6 +308,7 @@ int main(void)
     /* The host's local APIC has the spurious vector's register. */
     check("the APIC", vmcall(EXIT_WRMSR, 0x80f, 0x1ff, 0, 0, NULL), 0);
     low_vectors();
+    level_triggered();
     held_nmi();
     if (ncpus > 1) {
         ipis();
