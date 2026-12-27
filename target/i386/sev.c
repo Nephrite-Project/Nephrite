@@ -1872,6 +1872,7 @@ static int sev_init_supported_features(ConfidentialGuestSupport *cgs,
         sev_common->supported_sev_features = SVM_SEV_FEAT_DEBUG_SWAP |
             (sev_snp_enabled() ? SVM_SEV_FEAT_SNP_ACTIVE |
                                  SVM_SEV_FEAT_VTOM |
+                                 SVM_SEV_FEAT_RESTRICTED_INJ |
                                  SVM_SEV_FEAT_SECURE_TSC |
                                  SVM_SEV_FEAT_SECURE_AVIC : 0);
         return 0;
@@ -3434,6 +3435,17 @@ static bool sev_snp_guest_get_secure_tsc(Object *obj, Error **errp)
     return is_sev_feature_set(SEV_COMMON(obj), SVM_SEV_FEAT_SECURE_TSC);
 }
 
+static bool sev_snp_guest_get_restricted_injection(Object *obj, Error **errp)
+{
+    return is_sev_feature_set(SEV_COMMON(obj), SVM_SEV_FEAT_RESTRICTED_INJ);
+}
+
+static void sev_snp_guest_set_restricted_injection(Object *obj, bool value,
+                                                   Error **errp)
+{
+    sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_RESTRICTED_INJ, value);
+}
+
 static bool sev_snp_guest_get_secure_avic(Object *obj, Error **errp)
 {
     return is_sev_feature_set(SEV_COMMON(obj), SVM_SEV_FEAT_SECURE_AVIC);
@@ -3538,6 +3550,9 @@ sev_snp_guest_class_init(ObjectClass *oc, const void *data)
     object_class_property_add_bool(oc, "secure-avic",
                                   sev_snp_guest_get_secure_avic,
                                   sev_snp_guest_set_secure_avic);
+    object_class_property_add_bool(oc, "restricted-injection",
+                                   sev_snp_guest_get_restricted_injection,
+                                   sev_snp_guest_set_restricted_injection);
     object_class_property_add(oc, "virtual-tom", "uint64", &uint64_type_info,
                               sev_snp_guest_get_virtual_tom,
                               sev_snp_guest_set_virtual_tom, NULL, NULL);

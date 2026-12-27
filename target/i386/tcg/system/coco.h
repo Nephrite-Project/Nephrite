@@ -161,6 +161,16 @@ const char *x86_vmsa_illegal(CPUX86State *env,
                              const struct sev_es_save_area *v);
 void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v);
 
+/*
+ * SEV-SNP's Restricted Injection: restricted.c. The hypervisor looks at what
+ * the guest did to its doorbell page, before an explicit EOI for EOI; rings,
+ * which tells whether it did; and answers the doorbell page's events.
+ */
+void x86_doorbell_sync(CPUX86State *env, bool eoi);
+bool x86_doorbell_ring(CPUX86State *env);
+bool x86_doorbell_waiting(CPUX86State *env);
+bool x86_doorbell_set(CPUX86State *env, hwaddr gpa);
+
 /* SEV-SNP's Secure AVIC: savic.c, and avic.c, which asks it for the page. */
 bool x86_savic_ctl_valid(uint64_t ctl);
 void x86_savic_load(CPUX86State *env, uint64_t ctl);

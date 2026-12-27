@@ -124,6 +124,7 @@ void x86_coco_cpu_reset(X86CPU *cpu)
     env->coco.vtom_on = x86_coco.features & SVM_SEV_FEAT_VTOM;
     env->coco.vtom = x86_coco.vtom;
     env->coco.savic_registered = 0;
+    env->coco.doorbell = (X86CocoDoorbell) { 0 };
     if (x86_coco.type == X86_COCO_SEV_SNP) {
         x86_savic_load(env, 0);
     }
@@ -145,11 +146,15 @@ void x86_coco_cpu_reset(X86CPU *cpu)
 
 /*
  * A TD's is in x2APIC mode for good, its timer's clock at 25 MHz. Secure AVIC
- * has the x2APIC's interface only (15.36.21.1).
+ * has the x2APIC's interface only (15.36.21.1), and so do the events of the
+ * GHCB that Restricted Injection has in place of an APIC (56421 rev. 2.04,
+ * 4.1.11 and 5.2).
  */
 void x86_coco_cpu_after_reset(X86CPU *cpu)
 {
-    if ((x86_coco.features & SVM_SEV_FEAT_SECURE_AVIC) && cpu->apic_state) {
+    if ((x86_coco.features & (SVM_SEV_FEAT_SECURE_AVIC |
+                              SVM_SEV_FEAT_RESTRICTED_INJ)) &&
+        cpu->apic_state) {
         cpu_set_apic_base(cpu->apic_state,
                           APIC_DEFAULT_ADDRESS | MSR_IA32_APICBASE_ENABLE |
                           MSR_IA32_APICBASE_EXTD |
@@ -593,6 +598,12 @@ void x86_coco_init_ipi(X86CPU *cpu)
         qemu_log_mask(LOG_GUEST_ERROR, "TDX: an INIT, which no TD gets\n");
         return;
     }
+    if (env->coco.features & SVM_SEV_FEAT_RESTRICTED_INJ) {
+        /* The guest has to use SNP AP Creation (56421 rev. 2.04, 4.3.1). */
+        qemu_log_mask(LOG_GUEST_ERROR, "SEV-SNP: INIT for CPU %d, which has "
+                      "Restricted Injection, does nothing\n", cs->cpu_index);
+        return;
+    }
     if (env->coco.offline && !env->coco.vmsa_pending) {
         return;
     }
@@ -609,7 +620,8 @@ void x86_coco_sipi(X86CPU *cpu)
     CPUState *cs = CPU(cpu);
     CPUX86State *env = &cpu->env;
 
-    if (!env->coco.wait_sipi) {
+    if (!env->coco.wait_sipi ||
+        (env->coco.features & SVM_SEV_FEAT_RESTRICTED_INJ)) {
         return;
     }
     env->coco.wait_sipi = false;

@@ -172,7 +172,13 @@ stubs:
 	.endr
 
 exception:
-	pushq	%rax
+	/* #HV says that there is something in the doorbell page, no more. */
+	cmpq	$28, (%rsp)
+	jne	7f
+	lock incl	sev_hv_count(%rip)
+	addq	$16, %rsp
+	iretq
+7:	pushq	%rax
 	movq	8(%rsp), %rax
 	movq	%rax, sev_exc(%rip)
 	movq	16(%rsp), %rax
@@ -238,6 +244,8 @@ idt:	.skip	512
 	.skip	16384
 stack_end:
 
+	.globl	sev_hv_count
+sev_hv_count:	.skip	8
 	.globl	sev_exc, sev_fixup
 sev_exc:	.skip	32
 sev_fixup:	.skip	8

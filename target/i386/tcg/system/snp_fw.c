@@ -367,6 +367,19 @@ static bool snp_processor_valid(CPUX86State *env)
                      "TSC (snp-secure-tsc), as from EPYC-Genoa on");
         return false;
     }
+    if ((x86_coco.features & SVM_SEV_FEAT_RESTRICTED_INJ) &&
+        !(env->features[FEAT_8000_001F_EAX] &
+          CPUID_8000_001F_EAX_RESTRICTED_INJ)) {
+        error_report("SEV-SNP: restricted-injection=on needs a processor with "
+                     "Restricted Injection (restricted-injection)");
+        return false;
+    }
+    if ((x86_coco.features & SVM_SEV_FEAT_RESTRICTED_INJ) &&
+        (x86_coco.features & SVM_SEV_FEAT_SECURE_AVIC)) {
+        error_report("SEV-SNP: restricted-injection=on and secure-avic=on "
+                     "exclude one another");
+        return false;
+    }
     if ((x86_coco.features & SVM_SEV_FEAT_SECURE_AVIC) &&
         !(env->features[FEAT_8000_001F_EAX] &
           CPUID_8000_001F_EAX_SECURE_AVIC)) {

@@ -2527,6 +2527,10 @@ G_NORETURN void HELPER(hlt)(CPUX86State *env)
         do_end_instruction(env);
         raise_debug_exception(env, 0, 0);
     }
+    if (x86_doorbell_waiting(env)) {
+        do_end_instruction(env);
+        cpu_loop_exit_noexc(env_cpu(env));
+    }
     do_hlt(env);
 }
 

@@ -1152,6 +1152,10 @@
 #     leaves the feature off.  Only TCG has it.
 #     (default: 0) (since 11.2)
 #
+# @restricted-injection: enable Restricted Injection: the hypervisor
+#     injects #HV alone, and the guest finds its events in a doorbell
+#     page.  Only TCG has it.  (default: false) (since 11.2)
+#
 # Features:
 #
 # @confidential-guest-reset: If present, the hypervisor supports
@@ -1172,7 +1176,8 @@
             '*secure-tsc': 'bool',
             '*tsc-frequency': 'uint32',
             '*secure-avic': 'bool',
-            '*virtual-tom': 'uint64' },
+            '*virtual-tom': 'uint64',
+            '*restricted-injection': 'bool' },
   'features': [ 'confidential-guest-reset' ] }
 
 ##

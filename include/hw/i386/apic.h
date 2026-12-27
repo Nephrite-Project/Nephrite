@@ -25,6 +25,13 @@ void apic_write_eoi(APICCommonState *s);
  * level-triggered ones stay in service here until an EOI.
  */
 void apic_take_requests(APICCommonState *s, uint32_t irr[8]);
+/*
+ * For a guest that takes interrupts by itself: the vector to give it next,
+ * whatever the TPR, or -1 where none is or one in service goes first; how many
+ * wait, and whether any is in service. The guest took VECTOR.
+ */
+int apic_next_vector(APICCommonState *s, int *waiting, bool *in_service);
+void apic_acknowledge(APICCommonState *s, int vector);
 int apic_get_sipi_vector(APICCommonState *s);
 void apic_send_fixed_ipi(uint32_t dest, uint8_t vector);
 void apic_send_user_ipi(APICCommonState *s, uint32_t ndst, uint8_t vector);

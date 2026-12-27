@@ -601,7 +601,8 @@ static void apic_update_irq(APICCommonState *s)
     cpu = CPU(s->cpu);
     if (!qemu_cpu_is_self(cpu)) {
         cpu_interrupt(cpu, CPU_INTERRUPT_POLL);
-    } else if (apic_irq_pending(s) > 0) {
+    } else if (apic_irq_pending(s) > 0 ||
+               (s->cpu->env.coco.doorbell.gpa && apic_highest_irr(s) >= 0)) {
         cpu_interrupt(cpu, CPU_INTERRUPT_HARD);
     } else if (!apic_extint_open(s) || !pic_get_output(isa_pic)) {
         cpu_reset_interrupt(cpu, CPU_INTERRUPT_HARD);
@@ -722,6 +723,31 @@ void apic_take_requests(APICCommonState *s, uint32_t irr[8])
         s->isr[i] |= irr[i] & s->tmr[i];
     }
     apic_update_irq(s);
+}
+
+int apic_next_vector(APICCommonState *s, int *waiting, bool *in_service)
+{
+    int irrv = get_highest_priority_int(s->irr);
+    int isrv = get_highest_priority_int(s->isr);
+
+    *waiting = 0;
+    *in_service = isrv >= 0;
+    if (!(s->spurious_vec & APIC_SV_ENABLE)) {
+        return -1;
+    }
+    for (int i = 0; i < 8; i++) {
+        *waiting += ctpop32(s->irr[i]);
+    }
+    return irrv >> 4 > isrv >> 4 ? irrv : -1;
+}
+
+void apic_acknowledge(APICCommonState *s, int vector)
+{
+    if (apic_get_bit(s->irr, vector)) {
+        apic_reset_bit(s->irr, vector);
+        apic_set_bit(s->isr, vector);
+        apic_update_irq(s);
+    }
 }
 
 /*

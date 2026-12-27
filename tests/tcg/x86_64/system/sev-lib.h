@@ -42,6 +42,9 @@ typedef struct SevException {
 /* The last exception, and where to go on after the next one. */
 extern SevException sev_exc;
 extern uint64_t sev_fixup;
+/* How many #HV came. */
+/* volatile, as they come at any time */
+extern volatile uint32_t sev_hv_count;
 /* The page table for each GiB, and that of the first 2 MiB. */
 extern uint64_t sev_pdpt[512];
 extern uint64_t sev_pt[512];
@@ -92,6 +95,11 @@ uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
 uint64_t sev_mmio_read(uint64_t gpa, int len);
 void sev_mmio_write(uint64_t gpa, int len, uint64_t val);
 void sev_msr_event(uint32_t msr, uint64_t val);
+/* An event with all of RAX to RDX in REGS, in both directions. */
+uint64_t sev_event_regs(uint64_t code, uint64_t info1, uint64_t info2,
+                        uint64_t regs[4]);
+/* SW_EXITINFO2 of the last of these events. */
+uint64_t sev_event_info2(void);
 
 /*
  * A page state change of the 4 KiB or, where HUGE, 2 MiB at GPA by the GHCB:

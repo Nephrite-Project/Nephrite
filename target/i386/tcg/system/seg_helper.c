@@ -342,6 +342,9 @@ bool x86_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
         x86_machine_check(env);
         break;
     case CPU_INTERRUPT_HARD:
+        if (env->coco.doorbell.gpa) {
+            return x86_doorbell_ring(env);
+        }
         if (env->coco.savic) {
             cpu_reset_interrupt(cs, CPU_INTERRUPT_HARD);
             x86_savic_enter(env);

@@ -1556,6 +1556,7 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 #define CPUID_8000_001F_EAX_SECURE_TSC    (1U << 8)
 #define CPUID_8000_001F_EAX_TSC_AUX_VIRT  (1U << 9)
 #define CPUID_8000_001F_EAX_SME_COHERENT  (1U << 10)
+#define CPUID_8000_001F_EAX_RESTRICTED_INJ (1U << 12)
 #define CPUID_8000_001F_EAX_DEBUG_SWAP    (1U << 14)
 #define CPUID_8000_001F_EAX_VTOM_MSR      (1U << 18)
 #define CPUID_8000_001F_EAX_SECURE_AVIC   (1U << 26)
@@ -1875,6 +1876,7 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 #define EXCP12_MCHK     18
 #define EXCP14_VE       20
 #define EXCP15_CP       21
+#define EXCP1C_HV       28
 #define EXCP1D_VC       29
 #define EXCP1E_SX       30
 
@@ -2789,6 +2791,17 @@ typedef struct X86CocoVE {
     uint64_t gpa;
 } X86CocoVE;
 
+/*
+ * SEV-SNP's Restricted Injection: the page that events are announced in, or 0,
+ * and what the hypervisor remembers of what it wrote there: the vector that it
+ * presented, or 0, and whether it asked for no EOI.
+ */
+typedef struct X86CocoDoorbell {
+    uint64_t gpa;
+    uint8_t vector;
+    bool no_eoi;
+} X86CocoDoorbell;
+
 typedef struct X86CocoVCPU {
     X86CocoType type;
     /*
@@ -2842,6 +2855,7 @@ typedef struct X86CocoVCPU {
     uint64_t savic_ctl;
     bool savic;
     uint64_t savic_registered;
+    X86CocoDoorbell doorbell;
     /*
      * The guest's TSC against TCG's: an 8.32 fixed-point number, or 0 where
      * they are the same, and what it is ahead.
