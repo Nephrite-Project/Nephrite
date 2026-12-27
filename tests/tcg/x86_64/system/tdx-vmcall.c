@@ -133,6 +133,42 @@ static void msrs(void)
     check("IA32_APIC_BASE", r.r11, 0xfee00d00);
 }
 
+static unsigned int irqs, last_irq;
+
+static void irq(unsigned int vector)
+{
+    irqs++;
+    last_irq = vector;
+    wrmsr(0x80b, 0);
+}
+
+/* Takes the interrupts that wait: how many. */
+static unsigned int take_irqs(void)
+{
+    irqs = 0;
+    asm volatile("sti; nop; nop; cli" : : : "memory");
+    return irqs;
+}
+
+/*
+ * The processor delivers no interrupt of a vector below 31 to a TD (Intel
+ * Trust Domain CPU Architectural Extensions 343754-003, 3.2).
+ */
+static void low_vectors(void)
+{
+    uint64_t irr;
+
+    irq_handler = irq;
+    wrmsr(0x83f, 30);
+    rdmsr(0x820, &irr);
+    check("vector 30 in the IRR", irr, 1 << 30);
+    check("vector 30", take_irqs(), 0);
+    wrmsr(0x83f, 31);
+    check("vector 31", take_irqs(), 1);
+    check("the vector", last_irq, 31);
+    check("vector 30 later", take_irqs(), 0);
+}
+
 static unsigned int nmis;
 
 static void nmi(unsigned int vector)
@@ -166,7 +202,6 @@ static void ipis(void)
 {
     static const uint32_t icr[] = { 0x4500, 0x4601, 0x4200 };
 
-    vmcall(EXIT_WRMSR, 0x80f, 0x1ff, 0, 0, NULL);
     for (size_t i = 0; i < sizeof(icr) / sizeof(icr[0]); i++) {
         unsigned int before;
         bool runs = false;
@@ -192,6 +227,9 @@ int main(void)
     registers();
     leaves();
     msrs();
+    /* The host's local APIC has the spurious vector's register. */
+    check("the APIC", vmcall(EXIT_WRMSR, 0x80f, 0x1ff, 0, 0, NULL), 0);
+    low_vectors();
     held_nmi();
     if (ncpus > 1) {
         ipis();

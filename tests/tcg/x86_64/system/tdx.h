@@ -103,7 +103,7 @@ extern uint64_t shared_bit;
 extern unsigned int ncpus;
 /* Leaves a #VE's information for the test to ask for. */
 extern bool trap_keep_ve;
-/* A test's own handler of NMIs and of the interrupts from 32 on. */
+/* A test's own handler of NMIs and of the interrupts from 31 on. */
 extern void (*irq_handler)(unsigned int vector);
 
 #define BARRIER() asm volatile("" : : : "memory")

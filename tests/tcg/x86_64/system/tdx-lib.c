@@ -72,7 +72,7 @@ static void done(int status)
 
 void trap_handler(struct frame *f)
 {
-    if (f->vector >= 32 || f->vector == VEC_NMI) {
+    if (f->vector >= 31 || f->vector == VEC_NMI) {
         irq_handler(f->vector);
         return;
     }
