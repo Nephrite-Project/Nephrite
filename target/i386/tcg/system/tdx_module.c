@@ -141,7 +141,7 @@ static uint64_t td_operand(CPUX86State *env, uint64_t gpa, void *buf,
     }
     r = coco_mem_access(env, &a);
     if (r == COCO_ACCESS_CONVERT) {
-        x86_coco_implicit_convert(env, a.gpa, a.priv);
+        x86_coco_implicit_convert(env, a.gpa, a.priv, "a TDCALL", ra);
         r = coco_mem_access(env, &a);
     }
     if (r != COCO_ACCESS_OK) {
@@ -183,7 +183,7 @@ static uint32_t *td_private_page(CPUX86State *env, uint64_t gpa,
                        ", which is no memory", gpa);
     }
     if (!coco_page_private(gpa)) {
-        x86_coco_implicit_convert(env, gpa, true);
+        x86_coco_implicit_convert(env, gpa, true, "a TDCALL", ra);
     }
     return flags;
 }
@@ -794,7 +794,8 @@ int tdx_module_set_tsc_khz(uint32_t khz)
     return 0;
 }
 
-void tdx_module_set_host(bool huge_pages)
+void tdx_module_set_host(bool implicit_conversion, bool huge_pages)
 {
+    x86_coco.strict = !implicit_conversion;
     tdcs.huge_pages = huge_pages;
 }

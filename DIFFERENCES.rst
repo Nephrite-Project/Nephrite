@@ -369,8 +369,10 @@ Confidential guests, on any Linux host, without any protection
   specifications and ABI definitions of the TDX module say, and the host is what
   Linux's KVM is, down to pages of 4 KiB; guest-physical addresses have 48 or 52
   bits.
-* The ``tdx-guest`` object's ``huge-pages=on``, for a host that maps private
-  memory by 2 MiB.
+* The ``tdx-guest`` object's ``implicit-conversion=off``, which stops the VM
+  where a TD accesses private memory as shared memory or the other way around,
+  instead of converting the page, and ``huge-pages=on``, for a host that maps
+  private memory by 2 MiB.
 
 
 New Arm features (TCG)

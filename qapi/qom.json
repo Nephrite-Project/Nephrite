@@ -1176,6 +1176,13 @@
 #     it, the guest will not be able to get a TD quote for
 #     attestation.
 #
+# @implicit-conversion: whether an access to a private page as shared
+#     memory, or to a shared page as private memory, converts the
+#     page.  If false, which needs TCG, the VM stops at such an access
+#     with a message that says what it was.  Pages that the guest has
+#     converted by TDG.VP.VMCALL<MapGPA> are fine in either case.
+#     (default: true) (since 11.2)
+#
 # @huge-pages: whether the host maps the guest's private memory by
 #     pages of 2 MiB where it can, so that the guest can accept them
 #     as such.  This needs TCG; Linux's KVM has pages of 4 KiB alone.
@@ -1195,6 +1202,7 @@
             '*mrowner': 'str',
             '*mrownerconfig': 'str',
             '*quote-generation-socket': 'SocketAddress',
+            '*implicit-conversion': 'bool',
             '*huge-pages': 'bool' },
    'features': ['confidential-guest-reset']}
 

@@ -80,7 +80,7 @@ static uint32_t *rmp_operand(CPUX86State *env, bool huge, hwaddr *gpa,
                        ", which is no memory, for private memory", *gpa);
     }
     if (!coco_page_private(*gpa)) {
-        x86_coco_implicit_convert(env, *gpa, true);
+        x86_coco_implicit_convert(env, *gpa, true, "an RMP instruction", ra);
     }
     if (!huge && (*flags & COCO_PAGE_2M)) {
         coco_smash(*gpa);
