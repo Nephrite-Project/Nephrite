@@ -21,7 +21,14 @@ void x86_tdx_check_cr(CPUX86State *env, int reg, uint64_t val, uintptr_t ra)
     g_assert_not_reached();
 }
 
-bool x86_tdx_efer_valid(uint64_t val)
+bool x86_tdx_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *val,
+                   uintptr_t ra)
+{
+    g_assert_not_reached();
+}
+
+bool x86_tdx_wrmsr(CPUX86State *env, uint32_t msr, uint64_t *val,
+                   uintptr_t ra)
 {
     g_assert_not_reached();
 }

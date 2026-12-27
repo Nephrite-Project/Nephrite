@@ -119,6 +119,9 @@ typedef struct TDCS {
 
 extern TDCS tdcs;
 
+/* tdx_virt.c: TDH.VP.INIT's part in what the module keeps of a vCPU. */
+void tdx_virt_vcpu_init(CPUX86State *env);
+
 /* tdx_module.c: whether GPA is one of the TD's private addresses. */
 bool tdx_gpa_valid(CPUX86State *env, uint64_t gpa);
 

@@ -981,9 +981,6 @@ bool x86_cpu_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val)
 
         if (x86_coco_is_sev_es(env)) {
             val &= ~MSR_EFER_SVME;
-        } else if (env->coco.type == X86_COCO_TDX &&
-                   !x86_tdx_efer_valid(val)) {
-            return false;
         }
 
         /*
@@ -1536,6 +1533,10 @@ static void msr_write(CPUX86State *env, uint32_t msr, uint64_t val,
 {
     bool ok;
 
+    if (env->coco.type == X86_COCO_TDX && x86_tdx_wrmsr(env, msr, &val, ra)) {
+        return;
+    }
+
     /*
      * Guest PMC event filtering refuses some values with a WRMSR exit
      * (AMD64 Architecture Programmer's Manual Volume 2, 24593 rev. 3.46,
@@ -2058,6 +2059,10 @@ static uint64_t msr_read(CPUX86State *env, uint32_t msr, uintptr_t ra)
 {
     uint64_t val;
     bool ok;
+
+    if (env->coco.type == X86_COCO_TDX && x86_tdx_rdmsr(env, msr, &val, ra)) {
+        return val;
+    }
 
     if (unlikely(env->svm_x2avic) &&
         msr >= MSR_APIC_START && msr <= MSR_APIC_END) {

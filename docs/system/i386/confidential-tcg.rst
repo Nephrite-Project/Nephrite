@@ -92,10 +92,14 @@ TDX
     KVM does. TDCALL's leaves for the TD itself with their checks and status
     codes, the metadata that TDG.SYS.RD, TDG.VM.RD, and TDG.VP.RD and their
     writing counterparts reach, and #VE with its category. TDREPORT, MRTD, and
-    the RTMRs are as the module makes them.
+    the RTMRs are as the module makes them. Each MSR is as Intel's "TDX Module
+    ABI Definitions" have it: the processor's own, a fixed value, #VE, or
+    #GP(0), and fewer #VEs once the TD asks for that by TD_CTLS.REDUCE_VE and
+    FEATURE_PARAVIRT_CTRL.
 
-    The local APIC is in x2APIC mode only. The TSC runs at a multiple of 25 MHz,
-    which ``-cpu ...,tsc-frequency=`` can choose.
+    The local APIC is in x2APIC mode for good, and IA32_APIC_BASE is #VE to read
+    and to write. The TSC runs at a multiple of 25 MHz, which
+    ``-cpu ...,tsc-frequency=`` can choose.
 
     TDG.VP.VMCALL is the Guest-Host Communication Interface 1.5 as far as KVM
     has it.
@@ -152,5 +156,6 @@ What is not emulated
   is the host's, and which KVM refuses.
 * TDX: the control of #VE by CPUID leaf (TDVPS.CPUID_CONTROL,
   TDX_FEATURES0.CPUID_VIRT_GUEST_CTRL), as the order of its elements is not
-  public; the TD's view of its virtual-APIC page as metadata; and notifications
-  of suspected single-stepping, which nothing here sets off.
+  public; the VMX capability MSRs that are for L2 VMs alone, but for those with
+  fixed values; the TD's view of its virtual-APIC page as metadata; and
+  notifications of suspected single-stepping, which nothing here sets off.

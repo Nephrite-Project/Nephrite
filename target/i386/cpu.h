@@ -2825,6 +2825,10 @@ typedef struct X86CocoVCPU {
     /* TDX: every CPUID is #VE, at CPL 0 and at others. */
     bool cpuid_ve[2];
     X86CocoVE ve;
+    /* What the TDX module keeps for the TD of registers that the host has. */
+    uint64_t misc_enable;
+    uint32_t smi_count;
+    uint32_t self_ipi;
 } X86CocoVCPU;
 
 typedef struct CPUArchState {

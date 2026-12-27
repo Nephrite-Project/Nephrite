@@ -126,7 +126,14 @@ void x86_ghcb_hold_sipi(CPUX86State *env);
 void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
                              uintptr_t ra);
 void x86_tdx_check_cr(CPUX86State *env, int reg, uint64_t val, uintptr_t ra);
-bool x86_tdx_efer_valid(uint64_t val);
+/*
+ * MSR accesses, with the exceptions that they are: whether nothing is left to
+ * do for the processor.
+ */
+bool x86_tdx_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *val,
+                   uintptr_t ra);
+bool x86_tdx_wrmsr(CPUX86State *env, uint32_t msr, uint64_t *val,
+                   uintptr_t ra);
 G_NORETURN void x86_tdx_vmcall(CPUX86State *env, uintptr_t ra);
 
 /* SEV-SNP: snp.c and snp_fw.c. */

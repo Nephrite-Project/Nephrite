@@ -671,8 +671,7 @@ static int tdx_init_vcpu(CPUState *cs, uint64_t rcx)
     env->xcr0 = 1;
     x86_update_hflags(env);
 
-    memset(&env->coco.ve, 0, sizeof(env->coco.ve));
-    env->coco.cpuid_ve[0] = env->coco.cpuid_ve[1] = false;
+    tdx_virt_vcpu_init(env);
     env->coco.wait_sipi = false;
     cs->halted = 0;
     tlb_flush(cs);

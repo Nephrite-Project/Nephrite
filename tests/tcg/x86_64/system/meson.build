@@ -52,6 +52,7 @@ if 'CONFIG_TDX' in config_all_devices
       '': [],
       '-pending-ve': ['', ',sept-ve-disable=off', '-DPENDING_VE'],
     },
+    'tdx-msr.c': {'': []},
     'tdx-tdcall.c': {'': []},
   }
   foreach src, variants: tdx_variants
