@@ -102,7 +102,8 @@ TDX
     ``-cpu ...,tsc-frequency=`` can choose.
 
     TDG.VP.VMCALL is the Guest-Host Communication Interface 1.5 as far as KVM
-    has it: the host sees only the registers that RCX names, and
+    has it: the host sees only the registers that RCX names, MapGPA returns with
+    TDG.VP.VMCALL_RETRY after 2 MiB where an interrupt waits, and
     Instruction.WBINVD is not there.
 
     Memory has to be accepted. An access to memory that the TD has not accepted

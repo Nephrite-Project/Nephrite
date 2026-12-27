@@ -129,6 +129,36 @@ static void conversion(void)
     check("the page, private again", *private, 0);
 }
 
+/*
+ * The host has the TD ask again for what is left where an interrupt waits
+ * (KVM's tdx_complete_vmcall_map_gpa()).
+ */
+static unsigned int irqs;
+
+static void irq(unsigned int vector)
+{
+    irqs++;
+    wrmsr(0x80b, 0);
+}
+
+static void retry(void)
+{
+    uint64_t next = 0, start = (RAM + 16 * MIB) | shared_bit;
+
+    irq_handler = irq;
+    /* The host's local APIC has the spurious vector's register. */
+    check("the APIC", vmcall(EXIT_WRMSR, 0x80f, 0x1ff, 0, 0, NULL), 0);
+    wrmsr(0x83f, 0x40);
+    check("MapGPA with an interrupt", map_gpa(start, 5 * MIB, &next),
+          VMCALL_RETRY);
+    check("where to go on", next, start + 2 * MIB);
+    asm volatile("sti; nop; cli");
+    check("the interrupt", irqs, 1);
+    check("MapGPA goes on", map_gpa(next, 3 * MIB, NULL), 0);
+    store(SHARED_BASE + RAM + 21 * MIB - 1, 1);
+    check("the last page", trap.vector, -1);
+}
+
 static void shared_rules(void)
 {
     uint64_t linear = RAM + 4 * MIB, *pde = &pd[linear >> 21], old = *pde;
@@ -200,6 +230,7 @@ int main(void)
 #endif
     acceptance();
     conversion();
+    retry();
     shared_rules();
     devices();
     return 0;

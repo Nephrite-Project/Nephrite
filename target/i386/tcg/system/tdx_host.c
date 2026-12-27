@@ -78,7 +78,9 @@ static bool vmcall_msr(uint32_t msr, bool write)
 
 /*
  * MapGPA (GHCI, 3.2), with the hypervisor's checks of KVM's tdx_map_gpa().
- * Pages that become private are pending until the TD accepts them.
+ * Pages that become private are pending until the TD accepts them. KVM goes by
+ * 2 MiB at a time, and has the TD ask again for the rest, from R11 on, where
+ * an interrupt waits in between.
  */
 static uint64_t vmcall_map_gpa(CPUX86State *env, uint64_t gpa, uint64_t size)
 {
@@ -111,6 +113,10 @@ static uint64_t vmcall_map_gpa(CPUX86State *env, uint64_t gpa, uint64_t size)
         gpa += len;
         if (gpa >= end) {
             return TDG_VP_VMCALL_SUCCESS;
+        }
+        if (cpu_test_interrupt(cs, CPU_INTERRUPT_HARD | CPU_INTERRUPT_NMI)) {
+            env->regs[R_R11] = gpa;
+            return TDG_VP_VMCALL_RETRY;
         }
     }
 }
