@@ -419,7 +419,7 @@ static uint64_t td_veinfo(CPUX86State *env, unsigned int version)
     env->regs[R_EDX] = ve->qual;
     env->regs[R_R8] = ve->gla;
     env->regs[R_R9] = ve->gpa;
-    env->regs[R_R10] = ve->insn_len;
+    env->regs[R_R10] = ve->insn_len | (uint64_t)ve->insn_info << 32;
     ve->valid = false;
     return TDX_SUCCESS;
 }

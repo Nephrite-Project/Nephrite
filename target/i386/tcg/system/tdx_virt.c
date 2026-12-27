@@ -23,9 +23,10 @@
  * #VE, with what TDG.VP.VEINFO.GET says of it (11.14). Where the TD has yet
  * to ask about the last one, the module injects #DF.
  */
-static G_NORETURN void tdx_ve(CPUX86State *env, uint8_t category,
-                              uint32_t reason, uint64_t qual, uint64_t gla,
-                              uint64_t gpa, uintptr_t ra)
+static G_NORETURN void tdx_ve_info(CPUX86State *env, uint8_t category,
+                                   uint32_t reason, uint64_t qual,
+                                   uint64_t gla, uint64_t gpa, uint32_t info,
+                                   uintptr_t ra)
 {
     X86CocoVE *ve = &env->coco.ve;
 
@@ -39,6 +40,7 @@ static G_NORETURN void tdx_ve(CPUX86State *env, uint8_t category,
         .qual = qual,
         .gla = gla,
         .gpa = gpa,
+        .insn_info = info,
     };
     if (reason != VMX_EXIT_EPT_VIOLATION) {
         uint64_t data[INSN_START_WORDS];
@@ -48,6 +50,13 @@ static G_NORETURN void tdx_ve(CPUX86State *env, uint8_t category,
         }
     }
     raise_exception_ra(env, EXCP14_VE, ra);
+}
+
+static G_NORETURN void tdx_ve(CPUX86State *env, uint8_t category,
+                              uint32_t reason, uint64_t qual, uint64_t gla,
+                              uint64_t gpa, uintptr_t ra)
+{
+    tdx_ve_info(env, category, reason, qual, gla, gpa, 0, ra);
 }
 
 /* An access to shared memory that is not there, as devices' is not. */
@@ -915,6 +924,20 @@ static uint64_t string_io_gla(CPUX86State *env, uint64_t param)
 }
 
 /*
+ * The instruction information of an INS or OUTS: its address size, and an
+ * OUTS's segment (Intel SDM 325462-093 Vol. 3C, 30.2.5).
+ */
+static uint32_t string_io_info(uint64_t param)
+{
+    uint32_t info = (param >> SVM_IOIO_ASIZE_SHIFT & 7) >> 1 << 7;
+
+    if (!(param & SVM_IOIO_TYPE_MASK)) {
+        info |= (param >> SVM_IOIO_SEG_SHIFT & 7) << 15;
+    }
+    return info;
+}
+
+/*
  * The instructions and events that VMX takes from the TD, by the exit codes
  * that TCG's checks use, and the VM exits they are to the module.
  */
@@ -923,7 +946,7 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
 {
     int category = VE_NON_CONFIG_PARAVIRT;
     uint64_t qual = 0, gla = 0;
-    uint32_t reason;
+    uint32_t reason, info = 0;
 
     switch (type) {
     case SVM_EXIT_CPUID: {
@@ -972,6 +995,7 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
                (param & 0xffff0000);
         if (param & SVM_IOIO_STR_MASK) {
             gla = string_io_gla(env, param);
+            info = string_io_info(param);
         }
         reason = VMX_EXIT_IO;
         break;
@@ -979,7 +1003,7 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
     default:
         return;
     }
-    tdx_ve(env, category, reason, qual, gla, 0, ra);
+    tdx_ve_info(env, category, reason, qual, gla, 0, info, ra);
 }
 
 /* CPUID, where it is not #VE. */

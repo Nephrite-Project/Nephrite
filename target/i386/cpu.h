@@ -2766,6 +2766,7 @@ typedef struct X86CocoVE {
     uint8_t category;
     uint32_t reason;
     uint32_t insn_len;
+    uint32_t insn_info;
     uint64_t qual;
     uint64_t gla;
     uint64_t gpa;

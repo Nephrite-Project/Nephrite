@@ -84,9 +84,11 @@ static void instructions(void)
     CHECK_VE("rep insb", EXIT_IO, 2, : : "d"(0x80), "D"(buf), "c"(1));
     check("INS's qualification", trap.ve.rdx, 0x800038);
     check("INS's linear address", trap.ve.r8, (uintptr_t)buf);
+    check("INS's information", trap.ve.r10 >> 32, 2 << 7);
     CHECK_VE("outsl", EXIT_IO, 1, : : "d"(0x80), "S"(buf));
     check("OUTS's qualification", trap.ve.rdx, 0x800013);
     check("OUTS's linear address", trap.ve.r8, (uintptr_t)buf);
+    check("OUTS's information", trap.ve.r10 >> 32, 3 << 15 | 2 << 7);
 
     CHECK_FAULT("vmxoff", VEC_UD);
     CHECK_FAULT("vmlaunch", VEC_UD);
