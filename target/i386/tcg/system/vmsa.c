@@ -348,6 +348,8 @@ void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
 
     env->coco.vmpl = v->vmpl & 3;
     env->coco.features = features;
+    env->coco.vtom_on = features & SVM_SEV_FEAT_VTOM;
+    env->coco.vtom = le64_to_cpu(v->virtual_tom) & X86_COCO_VTOM_MASK;
     if (features & SVM_SEV_FEAT_SECURE_AVIC) {
         x86_savic_load(env, le64_to_cpu(v->secure_avic_ctl));
     }

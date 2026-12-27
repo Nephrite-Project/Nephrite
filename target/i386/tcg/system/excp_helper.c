@@ -595,6 +595,10 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
         /* The shared bit is the last one of a TD's guest-physical address. */
         rsvd_mask |= addr_mask & -(s_bit << 1);
     }
+    if (env->coco.vtom_on) {
+        /* 24593 rev. 3.46, 15.36.8: then, no entry can have the C-bit. */
+        rsvd_mask |= env->coco.c_bit;
+    }
     if (!(pg_mode & PG_MODE_NXE)) {
         rsvd_mask |= PG_NX_MASK;
     }
@@ -1607,6 +1611,11 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
     };
     X86CocoResult r;
 
+    if (env->coco.vtom_on && access_type != MMU_INST_FETCH &&
+        mmu_idx != MMU_PHYS_IDX) {
+        /* The page's address tells rather than the C-bit (15.36.8). */
+        a.priv = a.gpa < env->coco.vtom;
+    }
     if (unlikely(translate)) {
         env->coco.translated_gpa = a.gpa;
         env->coco.translated_priv = a.priv;

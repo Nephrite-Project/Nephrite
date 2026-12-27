@@ -25,6 +25,8 @@ void sev_fw_add_ram(RAMBlock *rb);
 /* SEV-SNP: memory that is the guest's own from the start. */
 void sev_fw_add_private_ram(RAMBlock *rb);
 int sev_fw_set_tsc_khz(uint32_t tsc_khz);
+/* Where shared memory starts for a guest with virtual TOM. */
+void sev_fw_set_virtual_tom(uint64_t vtom);
 /* After sev_fw_init(): whether pages change hands without a request. */
 void sev_fw_set_implicit_conversion(bool on);
 /*

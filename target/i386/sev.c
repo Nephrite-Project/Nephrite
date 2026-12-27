@@ -192,6 +192,7 @@ struct SevSnpGuestState {
     uint8_t *id_auth;
     char *host_data;
     uint32_t tsc_khz;
+    uint64_t virtual_tom;
 
     struct kvm_sev_snp_launch_start kvm_start_conf;
     struct kvm_sev_snp_launch_finish kvm_finish_conf;
@@ -657,6 +658,9 @@ static int check_vmsa_supported(SevCommonState *sev_common, hwaddr gpa,
     vmsa_check.mxcsr = 0;
 
     vmsa_check.sev_features = 0;
+    if (!kvm_enabled()) {
+        vmsa_check.virtual_tom = 0;
+    }
 
     if (!buffer_is_zero(&vmsa_check, sizeof(vmsa_check))) {
         error_setg(errp,
@@ -1157,6 +1161,11 @@ sev_snp_launch_start(SevCommonState *sev_common)
                          sev_snp_guest->tsc_khz, rc);
             return 1;
         }
+    }
+
+    if (is_sev_feature_set(sev_common, SVM_SEV_FEAT_VTOM)) {
+        /* KVM does not have the feature. */
+        sev_fw_set_virtual_tom(sev_snp_guest->virtual_tom);
     }
 
     rc = sev_ioctl(sev_common->sev_fd, KVM_SEV_SNP_LAUNCH_START,
@@ -1862,6 +1871,7 @@ static int sev_init_supported_features(ConfidentialGuestSupport *cgs,
     if (!kvm_enabled()) {
         sev_common->supported_sev_features = SVM_SEV_FEAT_DEBUG_SWAP |
             (sev_snp_enabled() ? SVM_SEV_FEAT_SNP_ACTIVE |
+                                 SVM_SEV_FEAT_VTOM |
                                  SVM_SEV_FEAT_SECURE_TSC |
                                  SVM_SEV_FEAT_SECURE_AVIC : 0);
         return 0;
@@ -2729,6 +2739,9 @@ static int cgs_set_guest_state(hwaddr gpa, uint8_t *ptr, uint64_t len,
                 return -1;
             }
             sev_common->sev_features = sa->sev_features;
+            if (sev_snp_enabled()) {
+                SEV_SNP_GUEST(sev_common)->virtual_tom = sa->virtual_tom;
+            }
         }
         return 0;
     }
@@ -3437,6 +3450,31 @@ static void sev_snp_guest_set_secure_tsc(Object *obj, bool value, Error **errp)
     sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_SECURE_TSC, value);
 }
 
+static void sev_snp_guest_get_virtual_tom(Object *obj, Visitor *v,
+                                          const char *name, void *opaque,
+                                          Error **errp)
+{
+    visit_type_uint64(v, name, &SEV_SNP_GUEST(obj)->virtual_tom, errp);
+}
+
+static void sev_snp_guest_set_virtual_tom(Object *obj, Visitor *v,
+                                          const char *name, void *opaque,
+                                          Error **errp)
+{
+    uint64_t value;
+
+    if (!visit_type_uint64(v, name, &value, errp)) {
+        return;
+    }
+    if (value & ~MAKE_64BIT_MASK(21, 31)) {
+        error_setg(errp, "SEV-SNP: %s has to be a multiple of 2 MiB below "
+                   "2^52", name);
+        return;
+    }
+    SEV_SNP_GUEST(obj)->virtual_tom = value;
+    sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_VTOM, value);
+}
+
 static void
 sev_snp_guest_get_tsc_frequency(Object *obj, Visitor *v, const char *name,
                                 void *opaque, Error **errp)
@@ -3500,6 +3538,11 @@ sev_snp_guest_class_init(ObjectClass *oc, const void *data)
     object_class_property_add_bool(oc, "secure-avic",
                                   sev_snp_guest_get_secure_avic,
                                   sev_snp_guest_set_secure_avic);
+    object_class_property_add(oc, "virtual-tom", "uint64", &uint64_type_info,
+                              sev_snp_guest_get_virtual_tom,
+                              sev_snp_guest_set_virtual_tom, NULL, NULL);
+    object_class_property_set_description(oc, "virtual-tom",
+            "address that shared memory starts at, in place of the C-bit");
     object_class_property_add(oc, "tsc-frequency", "uint32", &uint64_type_info,
                               sev_snp_guest_get_tsc_frequency,
                               sev_snp_guest_set_tsc_frequency, NULL, NULL);

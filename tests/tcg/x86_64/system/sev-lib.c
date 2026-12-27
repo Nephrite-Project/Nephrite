@@ -35,13 +35,14 @@
 #define AP_CREATE           1
 
 int sev_errors;
+uint64_t sev_ghcb = SEV_GHCB;
 static uint64_t status;
 
 /* volatile, as the hypervisor writes it */
 static volatile uint64_t *ghcb(void)
 {
-    /* volatile, as above */
-    return (volatile uint64_t *)(uintptr_t)SEV_GHCB;
+    /* volatile, for the same reason */
+    return (volatile uint64_t *)(uintptr_t)sev_ghcb;
 }
 
 static void ghcb_put(int field, uint64_t val)
@@ -87,7 +88,7 @@ uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
 uint64_t sev_mmio_read(uint64_t gpa, int len)
 {
     ghcb_begin(EXIT_MMIO_READ, gpa, len);
-    ghcb_put(GHCB_SCRATCH, SEV_GHCB + GHCB_BUFFER);
+    ghcb_put(GHCB_SCRATCH, sev_ghcb + GHCB_BUFFER);
     ghcb()[GHCB_BUFFER / 8] = 0;
     vmgexit();
     return ghcb()[GHCB_BUFFER / 8];
@@ -96,7 +97,7 @@ uint64_t sev_mmio_read(uint64_t gpa, int len)
 void sev_mmio_write(uint64_t gpa, int len, uint64_t val)
 {
     ghcb_begin(EXIT_MMIO_WRITE, gpa, len);
-    ghcb_put(GHCB_SCRATCH, SEV_GHCB + GHCB_BUFFER);
+    ghcb_put(GHCB_SCRATCH, sev_ghcb + GHCB_BUFFER);
     ghcb()[GHCB_BUFFER / 8] = val;
     vmgexit();
 }
@@ -113,7 +114,7 @@ void sev_msr_event(uint32_t msr, uint64_t val)
 uint64_t sev_page_state_entry(uint64_t entry)
 {
     ghcb_begin(EXIT_PSC, 0, 0);
-    ghcb_put(GHCB_SCRATCH, SEV_GHCB + GHCB_BUFFER);
+    ghcb_put(GHCB_SCRATCH, sev_ghcb + GHCB_BUFFER);
     /* The first and last entry, both 0, and the entry (4.1.6). */
     ghcb()[GHCB_BUFFER / 8] = 0;
     ghcb()[GHCB_BUFFER / 8 + 1] = entry;
@@ -148,6 +149,9 @@ uint32_t sev_cpuid(uint32_t leaf, int reg)
 
 void sev_map(uint64_t addr, bool private)
 {
+    if (status & SEV_STATUS_VTOM) {
+        private = false;
+    }
     sev_pt[addr >> 12] = (addr & ~0xfffULL) | (private ? SEV_C_BIT : 0) | 3;
     asm volatile("invlpg (%0)" : : "r"(addr) : "memory");
 }
@@ -172,18 +176,23 @@ void sev_init(void)
     if (!(status & SEV_STATUS_ES)) {
         return;
     }
+    if (status & SEV_STATUS_VTOM) {
+        sev_ghcb = SEV_GHCB_VTOM;
+        sev_pdpt[SEV_GHCB_VTOM >> 30] = SEV_GHCB_VTOM | 0x83;
+    } else {
+        sev_map(sev_ghcb, false);
+    }
     if (status & SEV_STATUS_SNP) {
         /* The page has been private, but never validated. */
-        sev_msr_protocol(SEV_GHCB | PSC_SHARED | GHCB_MSR_PSC);
-        sev_msr_protocol(SEV_GHCB | GHCB_MSR_REG_GPA);
+        sev_msr_protocol(sev_ghcb | PSC_SHARED | GHCB_MSR_PSC);
+        sev_msr_protocol(sev_ghcb | GHCB_MSR_REG_GPA);
     }
-    sev_map(SEV_GHCB, false);
     for (int i = 0; i < 512; i++) {
         ghcb()[i] = 0;
     }
     /* The protocol's version 2, in the upper word, and usage 0. */
     ghcb()[511] = 2ULL << 16;
-    sev_wrmsr(MSR_SEV_GHCB, SEV_GHCB);
+    sev_wrmsr(MSR_SEV_GHCB, sev_ghcb);
 }
 
 void sev_exit(int val)

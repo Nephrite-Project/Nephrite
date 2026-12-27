@@ -1075,7 +1075,7 @@ void x86_cpu_vendor_words2str(char *dst, uint32_t vendor1,
           CPUID_8000_001F_EAX_RMPQUERY | CPUID_8000_001F_EAX_SECURE_TSC | \
           CPUID_8000_001F_EAX_TSC_AUX_VIRT | \
           CPUID_8000_001F_EAX_SME_COHERENT | CPUID_8000_001F_EAX_DEBUG_SWAP | \
-          CPUID_8000_001F_EAX_SECURE_AVIC)
+          CPUID_8000_001F_EAX_VTOM_MSR | CPUID_8000_001F_EAX_SECURE_AVIC)
 #define TCG_8000_000A_ECX_FEATURES (CPUID_SVM_ECX_PML | \
           CPUID_SVM_ECX_X2AVIC_EXT | CPUID_SVM_ECX_PW | CPUID_SVM_ECX_VPW | \
           CPUID_SVM_ECX_GAAT | CPUID_SVM_ECX_GUEST_PMC_FILTER)
@@ -1710,7 +1710,7 @@ FeatureWordInfo feature_word_info[FEATURE_WORDS] = {
             NULL, "vmpl", "rmpquery", NULL,
             "snp-secure-tsc", "v-tsc-aux", "sme-coherent", NULL,
             NULL, NULL, "sev-debug-swap", NULL,
-            NULL, NULL, NULL, NULL,
+            NULL, NULL, "virtual-tom-msr", NULL,
             NULL, NULL, NULL, NULL,
             NULL, NULL, "secure-avic", NULL,
             NULL, NULL, NULL, NULL,
@@ -7660,6 +7660,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
             CPUID_8000_001F_EAX_SECURE_TSC |
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
+            CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Genoa Processor",
@@ -7944,6 +7945,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
             CPUID_8000_001F_EAX_SECURE_TSC |
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
+            CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Turin Processor",
@@ -8070,6 +8072,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
             CPUID_8000_001F_EAX_SECURE_TSC |
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
+            CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_DEBUG_SWAP | CPUID_8000_001F_EAX_SECURE_AVIC,
         .tcg_features[FEAT_8000_0021_EAX] =
@@ -9409,6 +9412,7 @@ static uint32_t x86_sev_capabilities(CPUX86State *env)
     if (!sev_snp_enabled()) {
         caps &= ~(CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
                   CPUID_8000_001F_EAX_SECURE_TSC |
+                  CPUID_8000_001F_EAX_VTOM_MSR |
                   CPUID_8000_001F_EAX_SECURE_AVIC);
     }
     return caps;

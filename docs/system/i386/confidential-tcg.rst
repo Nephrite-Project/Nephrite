@@ -123,8 +123,15 @@ SEV-SNP
     its local APIC in a page of its own memory, by the x2APIC's MSRs alone, and
     says which interrupts the hypervisor can ask for. Until it enables that
     page, none reach it. Linux needs ``CONFIG_AMD_SECURE_AVIC``.
-    An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
-    registers, as with KVM.
+    With ``virtual-tom=ADDRESS``, a multiple of 2 MiB, the guest has a virtual
+    top of memory: data below that guest-physical address is private and the
+    rest is shared, page table walks and instruction fetches remain private,
+    and the C-bit in a page table entry is a reserved one. MSR C001_0135h, from
+    ``EPYC-Genoa`` on, moves it. The host has no second view of the memory
+    below it above it, as Hyper-V does: a page is at one guest-physical
+    address. No firmware that Nephrite comes with, nor Linux without Hyper-V,
+    runs so. An IGVM file (``igvm-cfg``) can have the firmware, its pages, and
+    the vCPUs' registers, as with KVM.
 
 TDX
     A TDX module 1.5 that supports L2 VMs, on a host that gives the TD none, as
@@ -216,7 +223,7 @@ What is not emulated
 
 * SEV and SEV-ES: the firmware's commands for migration, debugging, and the
   owner's platform certificates, which Nephrite does not use with KVM either.
-* SEV-SNP: Restricted and Alternate Injection, vTOM, VMSA register protection,
+* SEV-SNP: Restricted and Alternate Injection, VMSA register protection,
   and guests at several VMPLs that ask the hypervisor to run another one, as
   Linux 7.3's KVM has none of them.
 * TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER
