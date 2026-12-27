@@ -88,6 +88,13 @@ class ConfidentialGuest(QemuSystemTest):
         self.boot('SapphireRapids,phys-bits=52', 'tdx-guest',
                   'active: Intel TDX')
 
+    def test_tdx_strict_host(self):
+        """The host converts no page by itself, and maps private memory by
+        2 MiB: Linux asks for every conversion that it needs."""
+        self.boot('SapphireRapids',
+                  'tdx-guest,implicit-conversion=off,huge-pages=on',
+                  'active: Intel TDX')
+
 
 if __name__ == '__main__':
     QemuSystemTest.main()

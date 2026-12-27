@@ -48,6 +48,8 @@ typedef struct X86CocoState {
     uint64_t features;
     /* The rate that the guest's TSC is to have, or 0: TCG's. */
     uint32_t tsc_khz;
+    /* The host converts no page that the guest did not ask it to. */
+    bool strict;
 } X86CocoState;
 
 extern X86CocoState x86_coco;
@@ -158,7 +160,9 @@ G_NORETURN void x86_tdx_mmio(CPUX86State *env, X86CocoAccess *a, vaddr linear,
                              uintptr_t ra);
 G_NORETURN void x86_tdx_pending(CPUX86State *env, X86CocoAccess *a,
                                 vaddr linear, uintptr_t ra);
-void x86_coco_implicit_convert(CPUX86State *env, hwaddr gpa, bool to_private);
+/* HOW the guest accessed the page, for the message of a strict host. */
+void x86_coco_implicit_convert(CPUX86State *env, hwaddr gpa, bool to_private,
+                               const char *how, uintptr_t ra);
 /*
  * Where LINEAR lies by the guest's page tables, for an instruction's operand
  * that is a page, not its contents: with the faults of a load.

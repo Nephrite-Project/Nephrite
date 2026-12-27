@@ -59,6 +59,7 @@ if 'CONFIG_TDX' in config_all_devices
     },
     'tdx-msr.c': {'': []},
     'tdx-reset.c': {'': []},
+    'tdx-strict.c': {'': ['', ',implicit-conversion=off']},
     'tdx-tdcall.c': {'': [], '-52': [',phys-bits=52']},
     'tdx-vmcall.c': {'': []},
   }
@@ -79,6 +80,10 @@ if 'CONFIG_TDX' in config_all_devices
       }
       if suffix != ''
         setup += {'exe_name': fs.stem(src) + suffix}
+      endif
+      if src == 'tdx-strict.c'
+        setup += {'wrapper': [find_program('./expect-stop.py'),
+                              'a write as shared memory at 0x2000000']}
       endif
       tests += {src: setup}
     endforeach

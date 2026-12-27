@@ -765,8 +765,8 @@ static int tdx_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
     TdxGuest *tdx = TDX_GUEST(cgs);
     int r = 0;
 
-    if (!tcg_enabled() && tdx->huge_pages) {
-        error_setg(errp, "huge-pages=on needs TCG");
+    if (!tcg_enabled() && (!tdx->implicit_conversion || tdx->huge_pages)) {
+        error_setg(errp, "implicit-conversion=off and huge-pages=on need TCG");
         return -EINVAL;
     }
 
@@ -1152,7 +1152,8 @@ int tdx_pre_create_vcpu(CPUState *cpu, Error **errp)
 
     /* it's safe even env->tsc_khz is 0. KVM uses host's tsc_khz in this case */
     if (tcg_enabled()) {
-        tdx_module_set_host(tdx_guest->huge_pages);
+        tdx_module_set_host(tdx_guest->implicit_conversion,
+                            tdx_guest->huge_pages);
         r = tdx_module_set_tsc_khz(env->tsc_khz);
     } else if (kvm_enabled()) {
         r = kvm_vm_ioctl(kvm_state, KVM_SET_TSC_KHZ, env->tsc_khz);
@@ -1555,6 +1556,17 @@ static void tdx_guest_set_sept_ve_disable(Object *obj, bool value, Error **errp)
     }
 }
 
+static bool tdx_guest_get_implicit_conversion(Object *obj, Error **errp)
+{
+    return TDX_GUEST(obj)->implicit_conversion;
+}
+
+static void tdx_guest_set_implicit_conversion(Object *obj, bool value,
+                                              Error **errp)
+{
+    TDX_GUEST(obj)->implicit_conversion = value;
+}
+
 static bool tdx_guest_get_huge_pages(Object *obj, Error **errp)
 {
     return TDX_GUEST(obj)->huge_pages;
@@ -1665,6 +1677,10 @@ static void tdx_guest_init(Object *obj)
     object_property_add_bool(obj, "sept-ve-disable",
                              tdx_guest_get_sept_ve_disable,
                              tdx_guest_set_sept_ve_disable);
+    tdx->implicit_conversion = true;
+    object_property_add_bool(obj, "implicit-conversion",
+                             tdx_guest_get_implicit_conversion,
+                             tdx_guest_set_implicit_conversion);
     object_property_add_bool(obj, "huge-pages", tdx_guest_get_huge_pages,
                              tdx_guest_set_huge_pages);
     object_property_add_str(obj, "mrconfigid",

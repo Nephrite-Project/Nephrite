@@ -1614,12 +1614,16 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
     }
     r = coco_mem_access(env, &a);
     if (r == COCO_ACCESS_CONVERT && !probe) {
+        const char *how = mmu_idx == MMU_PHYS_IDX ? "a page table walk" :
+                          access_type == MMU_INST_FETCH ? "a fetch" :
+                          access_type == MMU_DATA_STORE ? "a write" : "a read";
+
         /*
          * The hypervisor hands the page over for the access, as the memory
          * fault that KVM gives to its user has Nephrite do; and SEV's page,
          * which has both views, changes to the access's.
          */
-        x86_coco_implicit_convert(env, a.gpa, a.priv);
+        x86_coco_implicit_convert(env, a.gpa, a.priv, how, retaddr);
         r = coco_mem_access(env, &a);
     }
 

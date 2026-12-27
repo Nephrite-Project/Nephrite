@@ -130,6 +130,14 @@ TDX
     have TDX: ``-cpu SapphireRapids,phys-bits=52``, to which
     ``guest-phys-bits=48`` adds the narrower ones again.
 
+    With ``implicit-conversion=off`` of the ``tdx-guest`` object, the host
+    converts no page by itself: where the TD accesses a private page as a shared
+    one, or the other way around, the VM stops with a message that names the
+    address, the kind of access, and the instruction, and only the conversions
+    that the TD asks for by MapGPA are left. The exception is the firmware's own
+    image, where a shared access converts the page, with a message under
+    ``-d guest_errors``.
+
 An access to a private page as a shared one, or the other way around, converts
 the page as KVM has Nephrite do, and what was in it is lost. Shared memory that
 devices reach, the monitor's physical memory commands, and dumps never show

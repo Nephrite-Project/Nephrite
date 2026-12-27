@@ -6484,7 +6484,7 @@ SRST
                  -machine ...,confidential-guest-support=sev0 \\
                  .....
 
-    ``-object tdx-guest,id=id,[attributes=attrs,sept-ve-disable=on|off,mrconfigid=sha384_digest,mrowner=sha384_digest,mrownerconfig=sha384_digest,quote-generation-socket=socketaddr,huge-pages=on|off]``
+    ``-object tdx-guest,id=id,[attributes=attrs,sept-ve-disable=on|off,mrconfigid=sha384_digest,mrowner=sha384_digest,mrownerconfig=sha384_digest,quote-generation-socket=socketaddr,implicit-conversion=on|off,huge-pages=on|off]``
         Create an Intel Trusted Domain eXtensions (TDX) guest object, which is
         the type of ``confidential-guest-support`` object. When pass the object
         ID to machine's ``confidential-guest-support`` property, it can create
@@ -6516,6 +6516,12 @@ SRST
         host. Nephrite forwards the <GetQuote> request from TD guest to QGS and
         sents the reply (which contains generated QUOTE on success) from QGS
         to guest TD.
+
+        The ``implicit-conversion`` property says whether an access to a
+        private page as shared memory, or the other way around, converts the
+        page. When it's off, which needs TCG, the VM stops at such an access
+        with a message, and only the conversions that the guest asks for are
+        left. The default value is on.
 
         The ``huge-pages`` property says whether the host maps the guest's
         private memory by pages of 2 MiB where it can, for the guest to accept
