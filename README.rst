@@ -10,17 +10,17 @@ endorsed by the QEMU project.
 Why a fork
 ==========
 
-Nephrite exists because QEMU does not accept contributions made with AI
-tools. QEMU's `code provenance policy
-<https://www.qemu.org/docs/master/devel/code-provenance.html>`_ says:
+Nephrite exists because QEMU does not accept contributions made mostly with
+AI tools. QEMU's `policy on AI-generated content
+<https://www.qemu.org/docs/master/devel/llm-usage.html>`_ allows small bug
+fixes, tests, and boilerplate made with them, but says:
 
-    Current QEMU project policy is to DECLINE any contributions which are
-    believed to include or derive from AI generated content. This includes
-    ChatGPT, Claude, Copilot, Llama and similar tools.
+    Large, heavily LLM-assisted contributions where LLMs write large parts
+    of functional code are currently not allowed.
 
 Nephrite's changes were written with such tools, so they cannot go to QEMU.
 Nephrite publishes them for anyone who can use them instead, and it accepts
-contributions made with AI tools.
+contributions made with AI tools, whatever their size.
 
 Its changes so far are mostly in x86 emulation (TCG): Intel VMX with EPT
 and the APIC virtualization features, AMD SVM's remaining features, a PMU,

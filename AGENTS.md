@@ -1,8 +1,9 @@
 # Agent Guidelines for Nephrite
 
-Nephrite is a fork of QEMU that accepts contributions made with AI tools,
-which QEMU declines (see `README.rst`). QEMU's code provenance policy
-governs contributions to QEMU, not to Nephrite.
+Nephrite is a fork of QEMU that accepts contributions made mostly with AI
+tools, which QEMU declines (see `README.rst`). QEMU's policies on code
+provenance and AI-generated content govern contributions to QEMU, not to
+Nephrite.
 
 ## Contributions
 
