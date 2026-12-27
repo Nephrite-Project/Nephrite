@@ -29,6 +29,10 @@
 #define RMP_FAIL_PERMISSION     2
 #define RMP_FAIL_SIZEMISMATCH   6
 
+/* Of a segment's attributes in the VMSA, as a descriptor's bits 55:52. */
+#define VMSA_ATTRIB_L           (1U << 9)
+#define VMSA_ATTRIB_DB          (1U << 10)
+
 /* EAX, and OF, SF, ZF, AF, and PF by it. */
 static void rmp_result(CPUX86State *env, uint32_t code, int cf)
 {
@@ -240,22 +244,84 @@ static void vmsa_load_table(SegmentCache *sc, const struct vmcb_seg *s)
 }
 
 /*
- * VMRUN of a VMSA that the guest wrote (Table B-4): false where the state in
- * it is one that VMRUN refuses (15.5.1).
+ * What VMRUN refuses the VMSA for with VMEXIT_INVALID (15.5.1), or NULL. The
+ * conditions on the VMCB's control area are the hypervisor's to meet.
  */
-static bool vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
+static const char *vmsa_illegal(CPUX86State *env,
+                                const struct sev_es_save_area *v)
+{
+    uint64_t efer = le64_to_cpu(v->efer), cr0 = le64_to_cpu(v->cr0);
+    uint64_t cr3 = le64_to_cpu(v->cr3), cr4 = le64_to_cpu(v->cr4);
+    uint64_t u_cet = le64_to_cpu(v->u_cet), s_cet = le64_to_cpu(v->s_cet);
+    uint16_t cs = le16_to_cpu(v->cs.attrib);
+    bool long_paging = (efer & MSR_EFER_LME) && (cr0 & CR0_PG_MASK);
+
+    if (!(efer & MSR_EFER_SVME)) {
+        return "EFER.SVME is clear";
+    }
+    if (efer & ~(x86_efer_writable(env) | MSR_EFER_LMA | MSR_EFER_SVME)) {
+        return "a reserved bit of EFER is set";
+    }
+    if ((efer & (MSR_EFER_LMA | MSR_EFER_LME)) &&
+        !(env->features[FEAT_8000_0001_EDX] & CPUID_EXT2_LM)) {
+        return "EFER has long mode, which the processor lacks";
+    }
+    if (cr0 >> 32) {
+        return "CR0[63:32] are not zero";
+    }
+    if ((cr0 & CR0_NW_MASK) && !(cr0 & CR0_CD_MASK)) {
+        return "CR0.NW is set without CR0.CD";
+    }
+    if ((efer & MSR_EFER_LMA) &&
+        (cr3 & ~env->coco.c_bit & (~0ULL << env_archcpu(env)->phys_bits))) {
+        return "a reserved bit of CR3 is set";
+    }
+    if (cr4 & cr4_reserved_bits(env)) {
+        return "a reserved bit of CR4 is set";
+    }
+    if (le64_to_cpu(v->dr6) >> 32) {
+        return "DR6[63:32] are not zero";
+    }
+    if (le64_to_cpu(v->dr7) >> 32) {
+        return "DR7[63:32] are not zero";
+    }
+    if (long_paging && !(cr4 & CR4_PAE_MASK)) {
+        return "EFER.LME and CR0.PG are set without CR4.PAE";
+    }
+    if (long_paging && !(cr0 & CR0_PE_MASK)) {
+        return "EFER.LME and CR0.PG are set without CR0.PE";
+    }
+    if (long_paging && (cs & VMSA_ATTRIB_L) && (cs & VMSA_ATTRIB_DB)) {
+        return "CS.L and CS.D are both set in long mode";
+    }
+    if (!x86_cet_msr_valid(env, MSR_IA32_S_CET, s_cet)) {
+        return "a reserved bit of S_CET is set";
+    }
+    if (!x86_cet_msr_valid(env, MSR_IA32_U_CET, u_cet)) {
+        return "a reserved bit of U_CET is set";
+    }
+    if ((cr4 & CR4_CET_MASK) && !(cr0 & CR0_WP_MASK)) {
+        return "CR4.CET is set without CR0.WP";
+    }
+    if ((cr4 & CR4_CET_MASK) && (u_cet & CET_SH_STK_EN) &&
+        (le64_to_cpu(v->rflags) & VM_MASK)) {
+        return "CR4.CET and U_CET.SH_STK_EN are set in virtual-8086 mode";
+    }
+    if (!(le64_to_cpu(v->xcr0) & 1)) {
+        return "XCR0[0] is clear";
+    }
+    if (le64_to_cpu(v->sev_features) != x86_coco.features) {
+        return "SEV_FEATURES are not those that the guest was launched with";
+    }
+    return NULL;
+}
+
+/* VMRUN of a VMSA that the guest wrote (Table B-4) and vmsa_illegal() took. */
+static void vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
 {
     uint64_t efer = le64_to_cpu(v->efer), cr0 = le64_to_cpu(v->cr0);
     uint64_t cr4 = le64_to_cpu(v->cr4);
 
-    if (!(efer & MSR_EFER_SVME) || (cr0 >> 32) ||
-        ((cr0 & CR0_NW_MASK) && !(cr0 & CR0_CD_MASK)) ||
-        ((efer & MSR_EFER_LMA) && (cr0 & CR0_PG_MASK) &&
-         (!(cr4 & CR4_PAE_MASK) || !(cr0 & CR0_PE_MASK))) ||
-        !(le64_to_cpu(v->xcr0) & 1) ||
-        le64_to_cpu(v->sev_features) != x86_coco.features) {
-        return false;
-    }
     /* From a state without paging, so that long mode can be entered. */
     cpu_x86_update_cr0(env, CR0_ET_MASK);
     cpu_load_efer(env, efer & ~(uint64_t)MSR_EFER_SVME);
@@ -341,7 +407,6 @@ static bool vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
     env->old_exception = -1;
     x86_update_hflags(env);
     tlb_flush(env_cpu(env));
-    return true;
 }
 
 /*
@@ -353,6 +418,7 @@ static void snp_run_vmsa(CPUState *cs, run_on_cpu_data data)
     CPUX86State *env = cpu_env(cs);
     hwaddr gpa = data.target_ptr;
     g_autofree struct sev_es_save_area *v = NULL;
+    const char *why = NULL;
     uint32_t *flags;
 
     env->coco.hold = X86_COCO_HOLD_NONE;
@@ -365,15 +431,23 @@ static void snp_run_vmsa(CPUState *cs, run_on_cpu_data data)
     v = g_new0(struct sev_es_save_area, 1);
     WITH_RCU_READ_LOCK_GUARD() {
         flags = coco_page_flags(gpa, NULL, NULL);
-        if (!flags || !(*flags & COCO_PAGE_VMSA) ||
-            !coco_private_read(gpa, v, sizeof(*v)) || !vmsa_load(env, v)) {
-            env->coco.offline = true;
-            cs->halted = 1;
-            x86_coco_stop(cs, "SEV-SNP: VMRUN refuses the VMSA at 0x%"
-                          HWADDR_PRIx " of CPU %d", gpa, cs->cpu_index);
-            return;
+        if (!flags || !(*flags & COCO_PAGE_VMSA)) {
+            /* Table 15-40. */
+            why = "RMPADJUST did not make the page a VMSA";
+        } else if (!coco_private_read(gpa, v, sizeof(*v))) {
+            why = "the page is not private";
+        } else {
+            why = vmsa_illegal(env, v);
         }
     }
+    if (why) {
+        env->coco.offline = true;
+        cs->halted = 1;
+        x86_coco_stop(cs, "SEV-SNP: VMRUN refuses the VMSA at 0x%"
+                      HWADDR_PRIx " of CPU %d: %s", gpa, cs->cpu_index, why);
+        return;
+    }
+    vmsa_load(env, v);
     env->coco.offline = false;
     env->coco.wait_sipi = false;
     cs->halted = 0;
