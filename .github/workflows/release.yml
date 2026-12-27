@@ -85,13 +85,99 @@ jobs:
         with:
           name: release-artifacts
           if-no-files-found: error
+          retention-days: 1
           path: nephrite-*.tar.xz
+
+  # From the tarball that the release has, as anyone else would build it.
+  binaries:
+    name: Build the programs for Linux
+    needs:
+      - validate
+      - build
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Install dependencies
+        run: pacman --noconfirm -Syu && pacman --needed --noconfirm -S base-devel ninja nodejs python alsa-lib attr curl dtc glib2 glib2-devel gnutls gtk3 keyutils libaio libcacard libcap-ng libepoxy libpng libpulse libseccomp libslirp libssh liburing libusb mesa ncurses numactl pipewire pipewire-jack pixman sdl2-compat sdl2_image spice spice-protocol usbredir virglrenderer vte3 zlib zstd
+
+      - name: Download the source tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: release-artifacts
+
+      # What is left out is what the programs could not start without where a
+      # later version of its library has another name. Interfaces, sound, and
+      # the like are modules, which only need their libraries once used.
+      - name: Build and package the programs
+        env:
+          TAG_NAME: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -eu
+          SOURCE="nephrite-${TAG_NAME#v}"
+          NAME="$SOURCE-linux-x86_64"
+          tar -xf "$SOURCE.tar.xz"
+          mkdir build
+          cd build
+          "../$SOURCE/configure" --prefix=/usr --sysconfdir=/usr/etc --localstatedir=/var --enable-modules --enable-fdt=system --enable-gtk --enable-sdl --enable-spice --enable-slirp --enable-virglrenderer --enable-tools --disable-docs --disable-bpf --disable-brlapi --disable-capstone --disable-fuse --disable-libdw --disable-mpath --disable-rdma --disable-vnc-jpeg --disable-vnc-sasl
+          make -j$(nproc)
+          DESTDIR="$PWD/stage" pyvenv/bin/meson install --no-rebuild --strip --quiet
+          cd ..
+          mv build/stage/usr "$NAME"
+          cp "$SOURCE"/COPYING* "$SOURCE"/LICENSE "$SOURCE"/README.rst "$SOURCE"/DIFFERENCES.rst "$NAME"/
+          tar --owner=0 --group=0 --numeric-owner --sort=name -cf - "$NAME" | xz -T0 > "$NAME.tar.xz"
+
+      - name: Upload the programs
+        uses: actions/upload-artifact@v7
+        with:
+          name: binaries
+          if-no-files-found: error
+          retention-days: 1
+          path: nephrite-*-linux-x86_64.tar.xz
+
+  # Without what they were built with.
+  test:
+    name: Try the programs for Linux
+    needs: binaries
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Install dependencies
+        run: pacman --noconfirm -Syu && pacman --needed --noconfirm -S nodejs dtc glib2 gnutls keyutils libaio libcap-ng libpng libseccomp libslirp liburing lzo numactl pixman zlib zstd
+
+      - name: Download the programs
+        uses: actions/download-artifact@v8
+        with:
+          name: binaries
+
+      - name: Try the programs
+        run: |
+          set -eu
+          tar -xf nephrite-*-linux-x86_64.tar.xz
+          cd nephrite-*-linux-x86_64
+          for program in bin/nephrite-system-* bin/nephrite-img bin/nephrite-io bin/nephrite-nbd; do
+            "$program" --version
+          done
+          # Machines that find their firmware, and what makes confidential
+          # guests of them, which take it with a blank variable store before
+          # it, as one image of 4 MiB.
+          code=share/nephrite/edk2-x86_64-code.fd
+          head -c $((4 * 1024 * 1024 - $(stat -c %s $code))) /dev/zero | tr '\0' '\377' | cat - $code > ovmf.fd
+          try() { echo quit | timeout 60 bin/nephrite-system-x86_64 -S -nodefaults -display none -monitor stdio -accel tcg "$@"; }
+          try -M q35 -vga std
+          try -M q35,confidential-guest-support=cc0 -cpu EPYC-Milan -object sev-snp-guest,id=cc0,cbitpos=51,reduced-phys-bits=1 -bios ovmf.fd
+          try -M q35,confidential-guest-support=cc0 -cpu SapphireRapids -object tdx-guest,id=cc0 -bios ovmf.fd
 
   release:
     name: Upload release artifacts
     needs:
       - validate
-      - build
+      - test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -100,8 +186,8 @@ jobs:
       - name: Download release artifacts
         uses: actions/download-artifact@v8
         with:
-          name: release-artifacts
           path: dist
+          merge-multiple: true
 
       - name: Create release notes
         env:
@@ -113,6 +199,9 @@ jobs:
           cat >rel_notes.txt <<'EOF'
           [DIFFERENCES.rst](@REPO_URL@/blob/@TAG@/DIFFERENCES.rst) lists how Nephrite differs from the QEMU it is
           based on.
+
+          `nephrite-@VERSION@-linux-x86_64.tar.xz` holds programs for Linux on x86-64 that run from wherever they are
+          unpacked, as the [README](@REPO_URL@/blob/@TAG@/README.rst) explains.
 
           To build Nephrite from source, use the source tarball uploaded with this release, `nephrite-@VERSION@.tar.xz`,
           which comes with the firmware sources and the Meson subprojects, or a Git checkout of the `@TAG@` tag with its

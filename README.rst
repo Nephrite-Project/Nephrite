@@ -69,6 +69,30 @@ fetch QEMU with ``git fetch --no-tags``, or set ``git config
 remote.<name>.tagOpt --no-tags``.
 
 
+Programs for Linux
+==================
+
+Each release has programs for Linux on x86-64, which run from wherever they
+are unpacked:
+
+.. code-block:: shell
+
+  tar -xf nephrite-0.7.0-linux-x86_64.tar.xz
+  nephrite-0.7.0-linux-x86_64/bin/nephrite-system-x86_64 --version
+
+They are built on Arch Linux at the time of the release, and need its glibc
+and other libraries, such as GLib, pixman, GnuTLS, and libslirp, or later ones.
+Interfaces such as GTK, SDL, and SPICE are modules, which only need their
+libraries where they are used.
+
+A release's files cannot change once it is out, which GitHub attests:
+
+.. code-block:: shell
+
+  gh release verify-asset v0.7.0 nephrite-0.7.0-linux-x86_64.tar.xz \
+      --repo Nephrite-Project/Nephrite
+
+
 Building
 ========
 
