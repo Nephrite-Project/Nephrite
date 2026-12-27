@@ -131,7 +131,7 @@ sev_guests = {
   'sev-snp': 'sev-snp-guest',
 }
 sev_args = ['-machine', 'q35,confidential-guest-support=sev0',
-            '-m', '64', '-smp', '2', '-display', 'none', '-vga', 'none',
+            '-smp', '2', '-display', 'none', '-vga', 'none',
             '-nodefaults', '-no-reboot',
             '-device', 'isa-debugcon,chardev=stdio',
             '-chardev', 'stdio,id=stdio',
@@ -170,6 +170,15 @@ sev_tests += [
   ['sev-string.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev'],
   ['sev-modes.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev'],
   ['sev-modes.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev-es'],
+]
+
+# Virtual TOM, whose shared memory starts at 4 GiB there.
+sev_tests += [
+  ['sev-snp-vtom.c', '', [], 'EPYC-Genoa', '', '^PASS'],
+  ['sev-snp-vtom.c', '', [], 'EPYC-Genoa', ',virtual-tom=0x100000000',
+   '^PASS'],
+  ['sev-snp-vtom.c', '', [], 'EPYC-Milan', ',virtual-tom=0x100000000',
+   '^PASS'],
 ]
 
 # Secure AVIC, which takes a processor that has it.
@@ -227,7 +236,8 @@ foreach t: sev_tests
   setup = {
     'test_name': '-'.join(exe, t[3] + t[4], kind).replace(',', '-')
                                                  .replace('=', '-'),
-    'qemu_args': sev_args + ['-cpu', t[3], '-object', sev_guests[kind] +
+    'qemu_args': sev_args + ['-m', t[4].contains('virtual-tom') ? '4G' : '64',
+                             '-cpu', t[3], '-object', sev_guests[kind] +
                              ',id=sev0,cbitpos=51,reduced-phys-bits=1' + t[4],
                              '-bios'],
     'wrapper': [expect_output, t[5]]

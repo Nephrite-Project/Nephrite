@@ -1146,6 +1146,12 @@
 #     it.  The guest then has its local APIC in x2APIC mode only.
 #     (default: false) (since 11.2)
 #
+# @virtual-tom: enable virtual top of memory: data accesses to
+#     guest-physical addresses below it are private, those from it on
+#     shared, and the C-bit is reserved.  It is a multiple of 2 MiB; 0
+#     leaves the feature off.  Only TCG has it.
+#     (default: 0) (since 11.2)
+#
 # Features:
 #
 # @confidential-guest-reset: If present, the hypervisor supports
@@ -1165,7 +1171,8 @@
             '*vcek-disabled': 'bool',
             '*secure-tsc': 'bool',
             '*tsc-frequency': 'uint32',
-            '*secure-avic': 'bool' },
+            '*secure-avic': 'bool',
+            '*virtual-tom': 'uint64' },
   'features': [ 'confidential-guest-reset' ] }
 
 ##

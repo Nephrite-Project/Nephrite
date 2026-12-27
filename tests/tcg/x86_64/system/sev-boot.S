@@ -11,6 +11,8 @@
 
 #define CBIT_HIGH	(1 << (51 - 32))
 #define MSR_EFER	0xc0000080
+#define MSR_SEV_STATUS	0xc0010131
+#define STATUS_VTOM	(1 << 3)
 
 	/* Where the linker script has .boot, from CS's base on. */
 #define BOOT_OFFSET	0xf000
@@ -52,12 +54,20 @@ start32:
 	xorl	%eax, %eax
 	rep stosl
 
-	movl	$pdpt + 3, pml4
-	movl	$CBIT_HIGH, pml4 + 4
+	/* Virtual TOM reserves the C-bit, and all below it is private. */
+	movl	$MSR_SEV_STATUS, %ecx
+	rdmsr
+	movl	$CBIT_HIGH, %ebx
+	testl	$STATUS_VTOM, %eax
+	jz	1f
+	xorl	%ebx, %ebx
+1:
+	movl	$sev_pdpt + 3, pml4
+	movl	%ebx, pml4 + 4
 	movl	$pd + 3, %eax
 	xorl	%ecx, %ecx
-1:	movl	%eax, pdpt(, %ecx, 8)
-	movl	$CBIT_HIGH, pdpt + 4(, %ecx, 8)
+1:	movl	%eax, sev_pdpt(, %ecx, 8)
+	movl	%ebx, sev_pdpt + 4(, %ecx, 8)
 	addl	$0x1000, %eax
 	incl	%ecx
 	cmpl	$4, %ecx
@@ -66,17 +76,18 @@ start32:
 	movl	$0x83, %eax
 	xorl	%ecx, %ecx
 2:	movl	%eax, pd(, %ecx, 8)
-	movl	$CBIT_HIGH, pd + 4(, %ecx, 8)
+	movl	%ebx, pd + 4(, %ecx, 8)
 	addl	$0x200000, %eax
 	incl	%ecx
 	cmpl	$2048, %ecx
 	jb	2b
 	movl	$sev_pt + 3, pd
+	movl	%ebx, pd + 4
 
 	movl	$3, %eax
 	xorl	%ecx, %ecx
 3:	movl	%eax, sev_pt(, %ecx, 8)
-	movl	$CBIT_HIGH, sev_pt + 4(, %ecx, 8)
+	movl	%ebx, sev_pt + 4(, %ecx, 8)
 	addl	$0x1000, %eax
 	incl	%ecx
 	cmpl	$512, %ecx
@@ -218,7 +229,8 @@ metadata_end:
 	.bss
 	.balign	4096
 pml4:	.skip	4096
-pdpt:	.skip	4096
+	.globl	sev_pdpt
+sev_pdpt:	.skip	4096
 pd:	.skip	4 * 4096
 	.globl	sev_pt
 sev_pt:	.skip	4096

@@ -786,6 +786,7 @@ typedef enum X86Seg {
 #define MSR_AMD64_SEV_ES_GHCB           0xc0010130
 #define MSR_AMD64_SEV                   0xc0010131
 #define MSR_AMD64_GUEST_TSC_FREQ        0xc0010134
+#define MSR_AMD64_VIRTUAL_TOM           0xc0010135
 #define MSR_AMD64_SECURE_AVIC_CTL       0xc0010138
 #define MSR_SVM_KEY                     0xc0010118
 #define MSR_AMD64_AVIC_DOORBELL         0xc001011b
@@ -1556,6 +1557,7 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 #define CPUID_8000_001F_EAX_TSC_AUX_VIRT  (1U << 9)
 #define CPUID_8000_001F_EAX_SME_COHERENT  (1U << 10)
 #define CPUID_8000_001F_EAX_DEBUG_SWAP    (1U << 14)
+#define CPUID_8000_001F_EAX_VTOM_MSR      (1U << 18)
 #define CPUID_8000_001F_EAX_SECURE_AVIC   (1U << 26)
 
 #define CPUID_XSAVE_XSAVEOPT   (1U << 0)
@@ -2830,6 +2832,9 @@ typedef struct X86CocoVCPU {
     bool offline;
     bool vmsa_pending;
     uint64_t vmsa_gpa;
+    /* Virtual TOM: whether data below the address is private, by no C-bit. */
+    bool vtom_on;
+    uint64_t vtom;
     /*
      * Secure AVIC: MSR C001_0138h, whether it is enabled there, and the
      * backing page that the guest told the hypervisor of.

@@ -157,6 +157,11 @@ int sev_fw_set_tsc_khz(uint32_t tsc_khz)
     return 0;
 }
 
+void sev_fw_set_virtual_tom(uint64_t vtom)
+{
+    x86_coco.vtom = vtom;
+}
+
 void sev_fw_set_implicit_conversion(bool on)
 {
     x86_coco.strict = !on;
@@ -565,6 +570,7 @@ void sev_fw_build_vmsa(CPUX86State *env, struct sev_es_save_area *vmsa)
     vmsa->r14 = env->regs[R_R14];
     vmsa->r15 = env->regs[R_R15];
     vmsa->sev_features = fw.vmsa_features;
+    vmsa->virtual_tom = x86_coco.vtom;
     vmsa->xcr0 = env->xcr0;
     vmsa->mxcsr = env->mxcsr;
     vmsa->x87_fcw = env->fpuc;

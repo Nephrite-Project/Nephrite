@@ -16,6 +16,7 @@
 #define MSR_SEV_STATUS      0xc0010131
 #define SEV_STATUS_ES       (1 << 1)
 #define SEV_STATUS_SNP      (1 << 2)
+#define SEV_STATUS_VTOM     (1 << 3)
 
 #define EXC_UD              6
 #define EXC_GP              13
@@ -27,6 +28,8 @@
 #define SEV_SECRETS         0x60000
 #define SEV_CPUID           0x61000
 #define SEV_GHCB            0x62000
+/* Where it is with virtual TOM, above which only shared memory is. */
+#define SEV_GHCB_VTOM       (5ULL << 30)
 #define SEV_FREE            0x63000
 
 typedef struct SevException {
@@ -39,7 +42,8 @@ typedef struct SevException {
 /* The last exception, and where to go on after the next one. */
 extern SevException sev_exc;
 extern uint64_t sev_fixup;
-/* The first 2 MiB's page table. */
+/* The page table for each GiB, and that of the first 2 MiB. */
+extern uint64_t sev_pdpt[512];
 extern uint64_t sev_pt[512];
 
 /*
@@ -70,6 +74,8 @@ static inline void sev_wrmsr(uint32_t msr, uint64_t val)
                  "d"((uint32_t)(val >> 32)) : "memory");
 }
 
+/* The address of the GHCB. */
+extern uint64_t sev_ghcb;
 /* Before anything is printed. */
 void sev_init(void);
 void sev_exit(int status) __attribute__((noreturn));

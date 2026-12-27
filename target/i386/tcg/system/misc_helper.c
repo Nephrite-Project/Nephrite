@@ -1045,6 +1045,13 @@ bool x86_cpu_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val)
         }
         env->coco.ghcb = val;
         break;
+    case MSR_AMD64_VIRTUAL_TOM:
+        if (!x86_coco_vtom_msr(env)) {
+            return false;
+        }
+        env->coco.vtom = val & X86_COCO_VTOM_MASK;
+        tlb_flush(env_cpu(env));
+        break;
     case MSR_AMD64_SECURE_AVIC_CTL:
         if (!(env->coco.features & SVM_SEV_FEAT_SECURE_AVIC) ||
             !x86_savic_ctl_valid(val)) {
@@ -1660,6 +1667,12 @@ bool x86_cpu_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *valp)
             return false;
         }
         val = x86_coco_tsc_freq(NULL);
+        break;
+    case MSR_AMD64_VIRTUAL_TOM:
+        if (!x86_coco_vtom_msr(env)) {
+            return false;
+        }
+        val = env->coco.vtom;
         break;
     case MSR_AMD64_SECURE_AVIC_CTL:
         if (!(env->coco.features & SVM_SEV_FEAT_SECURE_AVIC)) {

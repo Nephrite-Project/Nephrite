@@ -48,6 +48,8 @@ typedef struct X86CocoState {
     uint64_t features;
     /* The rate that the guest's TSC is to have, or 0: TCG's. */
     uint32_t tsc_khz;
+    /* Virtual TOM of the vCPUs that the guest is launched with. */
+    uint64_t vtom;
     /* The host converts no page that the guest did not ask it to. */
     bool strict;
 } X86CocoState;
@@ -93,6 +95,11 @@ static inline bool x86_coco_is_sev_es(const CPUX86State *env)
 }
 
 uint64_t x86_coco_sev_status(CPUX86State *env);
+
+/* Virtual TOM (24593 rev. 3.46, 15.36.8): the bits that count. */
+#define X86_COCO_VTOM_MASK      MAKE_64BIT_MASK(21, 31)
+/* Whether MSR C001_0135h is there. */
+bool x86_coco_vtom_msr(CPUX86State *env);
 
 /* The rate of TCG's TSC, and an 8.32 number that makes KHZ of it. */
 uint32_t x86_coco_tsc_khz(void);

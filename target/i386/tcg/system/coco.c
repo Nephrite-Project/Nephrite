@@ -121,6 +121,8 @@ void x86_coco_cpu_reset(X86CPU *cpu)
     env->coco.offline = false;
     env->coco.vmsa_pending = false;
     env->coco.vmpl = 0;
+    env->coco.vtom_on = x86_coco.features & SVM_SEV_FEAT_VTOM;
+    env->coco.vtom = x86_coco.vtom;
     env->coco.savic_registered = 0;
     if (x86_coco.type == X86_COCO_SEV_SNP) {
         x86_savic_load(env, 0);
@@ -173,6 +175,12 @@ uint64_t x86_coco_sev_status(CPUX86State *env)
 {
     return 1 | (env->coco.type >= X86_COCO_SEV_ES ? 2 : 0) |
            env->coco.features << 2;
+}
+
+bool x86_coco_vtom_msr(CPUX86State *env)
+{
+    return env->coco.vtom_on && (env->features[FEAT_8000_001F_EAX] &
+                                 CPUID_8000_001F_EAX_VTOM_MSR);
 }
 
 /*
@@ -264,6 +272,8 @@ bool x86_coco_msr_direct(CPUX86State *env, uint32_t msr, bool write)
         return env->features[FEAT_7_0_ECX] & CPUID_7_0_ECX_CET_SHSTK;
     case MSR_AMD64_GUEST_TSC_FREQ:
         return !write && (env->coco.features & SVM_SEV_FEAT_SECURE_TSC);
+    case MSR_AMD64_VIRTUAL_TOM:
+        return env->coco.vtom_on;
     case MSR_AMD64_SECURE_AVIC_CTL:
         return true;
     default:

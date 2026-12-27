@@ -338,9 +338,11 @@ static MemTxAttrs x86_debug_attrs(CPUX86State *env, uint64_t *pa, bool priv)
     MemTxAttrs attrs = cpu_get_mem_attrs(env);
 
     if (tcg_enabled() && env->coco.type != X86_COCO_NONE) {
-        priv = priv || (env->coco.c_bit ? *pa & env->coco.c_bit
-                                        : !(*pa & env->coco.s_bit));
+        bool bit = env->coco.c_bit ? *pa & env->coco.c_bit
+                                   : !(*pa & env->coco.s_bit);
+
         *pa &= ~(env->coco.c_bit | env->coco.s_bit);
+        priv = priv || (env->coco.vtom_on ? *pa < env->coco.vtom : bit);
         attrs = x86_coco_debug_attrs(*pa, priv);
     }
     attrs.debug = 1;
