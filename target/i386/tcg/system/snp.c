@@ -101,6 +101,11 @@ void HELPER(pvalidate)(CPUX86State *env)
     uint32_t *flags;
     hwaddr gpa;
 
+    if (env->coco.type != X86_COCO_SEV_SNP) {
+        /* Nothing changed, which CF says. */
+        rmp_result(env, RMP_SUCCESS, 1);
+        return;
+    }
     if (env->coco.vmpl) {
         raise_exception_err_ra(env, EXCP0D_GPF, 0, ra);
     }

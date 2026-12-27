@@ -168,6 +168,8 @@ typedef struct DisasContext {
     bool tdx;
     /* CPUID Fn8000_001F_EAX[RMPQUERY]. */
     bool rmpquery;
+    /* A SEV guest on a processor with SEV-SNP has PVALIDATE as well. */
+    bool pvalidate;
     /* The TB counts its instructions for the PMU (tcg/system/pmu.c). */
     bool pmu;
     /* AMD's: far control transfers count as mispredicted branches. */
@@ -256,6 +258,7 @@ typedef struct DisasContext {
 #define GUEST(S)  false
 #define UAI(S)    false
 #define SNP(S)    false
+#define PVALIDATE(S) false
 #else
 #define PE(S)     (((S)->flags & HF_PE_MASK) != 0)
 #define CPL(S)    ((S)->cpl)
@@ -265,6 +268,7 @@ typedef struct DisasContext {
 #define GUEST(S)  ((S)->intercepts)
 #define UAI(S)    ((S)->uai)
 #define SNP(S)    ((S)->sev_snp)
+#define PVALIDATE(S) ((S)->pvalidate)
 #endif
 #if defined(CONFIG_USER_ONLY) && defined(TARGET_X86_64)
 #define VM86(S)   false
@@ -2535,12 +2539,14 @@ static void gen_far_jmp(DisasContext *s)
 /*
  * RMPQUERY, RMPADJUST, and PVALIDATE, which PREFIX tells from what else has
  * their opcodes: false where the instruction is not one, as without SEV-SNP.
- * PVALIDATE is the only one outside of 64-bit mode (AMD64 Architecture
- * Programmer's Manual Volume 3, 24594 rev. 3.39).
+ * PVALIDATE is the only one outside of 64-bit mode, and in SEV guests that
+ * are not SEV-SNP ones, where it does nothing (AMD64 Architecture Programmer's
+ * Manual Volume 3, 24594 rev. 3.39).
  */
 static bool gen_snp(DisasContext *s, int prefix, void (*helper)(TCGv_env))
 {
-    if (!SNP(s) || !(s->prefix & prefix)) {
+    if (!(prefix == PREFIX_REPNZ ? PVALIDATE(s) : SNP(s)) ||
+        !(s->prefix & prefix)) {
         return false;
     }
     if (prefix == PREFIX_REPZ && !CODE64(s)) {
@@ -4744,6 +4750,10 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
     dc->tdx = env->coco.type == X86_COCO_TDX;
     dc->rmpquery = env->features[FEAT_8000_001F_EAX] &
                    CPUID_8000_001F_EAX_RMPQUERY;
+    dc->pvalidate = dc->sev_snp ||
+                    ((dc->sev_es || env->coco.type == X86_COCO_SEV) &&
+                     (env->features[FEAT_8000_001F_EAX] &
+                      CPUID_8000_001F_EAX_VMPL));
     dc->pmu = x86_pmu_enabled(env);
     dc->pmu_far_misses = !IS_INTEL_CPU(env);
     if (flags & HF_CS64_MASK) {

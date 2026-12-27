@@ -147,8 +147,9 @@ sev_tests += [
   ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', ',secure-tsc=on', '^PASS'],
 ]
 
-# Which MSRs are the guest's own.
+# Which MSRs are the guest's own, and what is an instruction where.
 sev_tests += [
+  ['sev-pvalidate.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-msr.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-msr.c', '', [], 'EPYC-Genoa', '', '^PASS'],
 ]
