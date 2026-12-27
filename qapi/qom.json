@@ -1160,6 +1160,11 @@
 #     each from a VMSA of its own, as the guest asks for by the GHCB.
 #     Only TCG has it.  (default: false) (since 11.2)
 #
+# @alternate-injection: let the guest have Alternate Injection in the
+#     VMSAs that it makes for VMPL1 to VMPL3, whose events come from
+#     the VMSA rather than from the hypervisor.  It needs multi-vmpl.
+#     Only TCG has it.  (default: false) (since 11.2)
+#
 # Since: 9.1
 ##
 { 'struct': 'SevSnpGuestProperties',
@@ -1177,7 +1182,8 @@
             '*secure-avic': 'bool',
             '*virtual-tom': 'uint64',
             '*restricted-injection': 'bool',
-            '*multi-vmpl': 'bool' } }
+            '*multi-vmpl': 'bool',
+            '*alternate-injection': 'bool' } }
 
 ##
 # @TdxGuestProperties:

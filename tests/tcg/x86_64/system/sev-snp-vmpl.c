@@ -181,13 +181,13 @@ int main(void)
     /* It runs until it calls, and this goes on after the VMGEXIT. */
     sev_check("running VMPL1", (run_vmpl(1), sev_ghcb = SEV_GHCB,
                                 sev_event_info2()), 0);
-    sev_check("RAX in its VMSA", vmsa[0x1f8 / 8], CALL);
-    sev_check("the exit code there", vmsa[0x3c0 / 8], 0x403);
+    sev_check("RAX in its VMSA", vmsa[VMSA_RAX], CALL);
+    sev_check("the exit code there", vmsa[VMSA_EXITCODE], 0x403);
     sev_check("the CPL there", vmsa[VMSA_VMPL] >> 24 & 0xff, 0);
     sev_check("RIP after a VMGEXIT there",
               *(uint32_t *)(vmsa[VMSA_RIP] - 4), 0xd9010ff3);
     sev_check("PCPU_ID there", vmsa[0x3d8 / 8] != 0, true);
-    vmsa[0x1f8 / 8] = ANSWER;
+    vmsa[VMSA_RAX] = ANSWER;
     run_vmpl(1);
     sev_ghcb = SEV_GHCB;
     if (savic) {

@@ -50,8 +50,12 @@ typedef struct X86CocoState {
     uint32_t tsc_khz;
     /* Virtual TOM of the vCPUs that the guest is launched with. */
     uint64_t vtom;
-    /* The hypervisor runs vCPUs at other VMPLs than 0. */
+    /*
+     * The hypervisor runs vCPUs at other VMPLs than 0, whose VMSAs can have
+     * these SEV_FEATURES beyond the launch's.
+     */
     bool multi_vmpl;
+    uint64_t vmpl_features;
     /* The host converts no page that the guest did not ask it to. */
     bool strict;
 } X86CocoState;
@@ -155,6 +159,10 @@ uint64_t x86_snp_guest_request(hwaddr req, hwaddr resp);
 void x86_snp_reset(CPUX86State *env);
 void x86_snp_init_ipi(CPUX86State *env);
 bool x86_snp_run_vmpl(CPUX86State *env, uint64_t vmpl);
+/* The other VMPL that takes the hypervisor's events, or -1. */
+int x86_snp_event_vmpl(const CPUX86State *env);
+/* An exit after which the hypervisor runs VMPL. */
+void x86_snp_leave(CPUX86State *env, unsigned int vmpl, uint64_t exit_code);
 bool x86_snp_ap_creation(CPUX86State *env, uint64_t info1, hwaddr vmsa,
                          uint64_t features);
 
@@ -177,6 +185,15 @@ void x86_doorbell_sync(CPUX86State *env, bool eoi);
 bool x86_doorbell_ring(CPUX86State *env);
 bool x86_doorbell_waiting(CPUX86State *env);
 bool x86_doorbell_set(CPUX86State *env, hwaddr gpa);
+
+/*
+ * SEV-SNP's Alternate Injection: alternate.c. VMRUN and #VMEXIT by the VMSA,
+ * and the events from there; cpu.h has x86_alternate_pending().
+ */
+const char *x86_alternate_illegal(const struct sev_es_save_area *v);
+void x86_alternate_load(CPUX86State *env, const struct sev_es_save_area *v);
+void x86_alternate_save(CPUX86State *env, struct sev_es_save_area *v);
+bool x86_alternate_event(CPUX86State *env, int request);
 
 /* SEV-SNP's Secure AVIC: savic.c, and avic.c, which asks it for the page. */
 bool x86_savic_ctl_valid(uint64_t ctl);

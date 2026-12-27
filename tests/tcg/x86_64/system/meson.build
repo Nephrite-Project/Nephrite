@@ -202,6 +202,22 @@ sev_tests += [
    ',multi-vmpl=on', 'the VMPL.s permissions do not allow .* never ends'],
 ]
 
+# Alternate Injection, whose events the software at VMPL0 makes.
+sev_alternate = ',multi-vmpl=on,restricted-injection=on,alternate-injection=on'
+sev_tests += [
+  ['sev-snp-alternate.c', '', [], 'EPYC-Genoa', sev_alternate, '^PASS'],
+  ['sev-snp-alternate.c', '', [], 'EPYC-Milan', sev_alternate, '^PASS'],
+  ['sev-snp-alternate.c', '', [], 'EPYC-Milan',
+   ',multi-vmpl=on,restricted-injection=on',
+   '^Alternate Injection is not allowed'],
+  ['sev-snp-alternate.c', '', [], 'EPYC-Milan', ',alternate-injection=on',
+   'need multi-vmpl=on'],
+  ['sev-snp-alternate.c', '-type', ['-DALT_BREAK=1'], 'EPYC-Milan',
+   sev_alternate, 'EVENTINJ has a type that cannot be injected'],
+  ['sev-snp-alternate.c', '-both', ['-DALT_BREAK=2'], 'EPYC-Milan',
+   sev_alternate, 'has Alternate Injection and another way'],
+]
+
 # Secure AVIC, which takes a processor that has it.
 sev_tests += [
   ['sev-snp-savic.c', '', [], 'EPYC-Venice', ',secure-avic=on', '^PASS'],

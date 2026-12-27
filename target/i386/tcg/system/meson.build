@@ -17,6 +17,7 @@ i386_system_ss.add(when: ['CONFIG_TCG', 'CONFIG_SYSTEM_ONLY'], if_true: files(
   'coco_mem.c',
   'savic.c',
   'restricted.c',
+  'alternate.c',
 ))
 i386_tcg_coco_ss = ss.source_set()
 i386_tcg_coco_ss.add(when: 'CONFIG_SEV', if_true: files(

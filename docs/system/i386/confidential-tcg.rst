@@ -147,6 +147,12 @@ SEV-SNP
     A vCPU that gets a VMSA for another VMPL from another vCPU runs that one at
     once; one that makes it for itself goes on until it asks. The guest can
     also ask for the APIC IDs and unregister its GHCB.
+    With ``alternate-injection=on``, which goes with ``multi-vmpl=on``, those
+    VMSAs can have Alternate Injection: a vCPU then takes the events that the
+    software at VMPL0 leaves in EVENTINJ and VINTR_CTRL, and none from the
+    hypervisor, which goes back to the VMPL that asked for this one when it has
+    any. A VMSA that VINTR_CTRL has as busy is not run, and the VMPL that asked
+    for it goes on.
     An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
     registers, as with KVM.
 
@@ -240,8 +246,7 @@ What is not emulated
 
 * SEV and SEV-ES: the firmware's commands for migration, debugging, and the
   owner's platform certificates, which Nephrite does not use with KVM either.
-* SEV-SNP: Alternate Injection and VMSA register protection, as Linux 7.3's KVM
-  has neither.
+* SEV-SNP: VMSA register protection, which Linux 7.3's KVM does not have.
 * TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER
   and its like refuse every VM. Service TDs and migration, sealing, TD signing,
   TDX Connect, page release, and enhanced interrupt virtualization, whose bits

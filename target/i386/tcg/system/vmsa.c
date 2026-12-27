@@ -254,6 +254,19 @@ const char *x86_vmsa_illegal(CPUX86State *env,
         /* 15.36.16 and 15.36.21. */
         return "SEV_FEATURES has Restricted Injection and Secure AVIC";
     }
+    if ((features & SVM_SEV_FEAT_ALTERNATE_INJ) &&
+        (features & (SVM_SEV_FEAT_RESTRICTED_INJ |
+                     SVM_SEV_FEAT_SECURE_AVIC))) {
+        return "SEV_FEATURES has Alternate Injection and another way for "
+               "interrupts";
+    }
+    if (features & SVM_SEV_FEAT_ALTERNATE_INJ) {
+        const char *why = x86_alternate_illegal(v);
+
+        if (why) {
+            return why;
+        }
+    }
     if (!(le64_to_cpu(v->xcr0) & 1)) {
         return "XCR0[0] is clear";
     }
@@ -421,6 +434,7 @@ void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
     env->hflags2 |= HF2_GIF_MASK | HF2_VGIF_MASK;
     env->hflags2 &= ~HF2_NMI_MASK;
     env->hflags &= ~(HF_INHIBIT_IRQ_MASK | HF_RF_MASK);
+    x86_alternate_load(env, v);
     env->old_exception = -1;
     x86_update_hflags(env);
     tlb_flush(env_cpu(env));
@@ -468,6 +482,7 @@ void x86_vmsa_save(CPUX86State *env, struct sev_es_save_area *v,
     if (env->coco.features & SVM_SEV_FEAT_SECURE_AVIC) {
         v->secure_avic_ctl = cpu_to_le64(env->coco.savic_ctl);
     }
+    x86_alternate_save(env, v);
     /* 15.36.9: every automatic exit has these, not reflected #VCs alone. */
     v->guest_exit_code = cpu_to_le64(exit_code);
     v->guest_exit_info_1 = 0;

@@ -1557,6 +1557,7 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 #define CPUID_8000_001F_EAX_TSC_AUX_VIRT  (1U << 9)
 #define CPUID_8000_001F_EAX_SME_COHERENT  (1U << 10)
 #define CPUID_8000_001F_EAX_RESTRICTED_INJ (1U << 12)
+#define CPUID_8000_001F_EAX_ALTERNATE_INJ (1U << 13)
 #define CPUID_8000_001F_EAX_DEBUG_SWAP    (1U << 14)
 #define CPUID_8000_001F_EAX_VTOM_MSR      (1U << 18)
 #define CPUID_8000_001F_EAX_SECURE_AVIC   (1U << 26)
@@ -2873,6 +2874,12 @@ typedef struct X86CocoVCPU {
     uint8_t *launched;
     /* The VMGEXIT asked for another VMPL. */
     bool leaving;
+    /*
+     * Alternate Injection: the vCPU takes events from its VMSA, whose EVENTINJ
+     * this is; VINTR_CTRL is in INT_CTL and SVM_INT_VECTOR.
+     */
+    bool alternate;
+    uint64_t inject;
     uint64_t ghcb_initial;
     /* Virtual TOM: whether data below the address is private, by no C-bit. */
     bool vtom_on;
@@ -4344,6 +4351,8 @@ int get_pg_mode(CPUX86State *env);
 
 /* tcg/system/vmx_helper.c */
 int x86_vmx_pending_interrupt(const CPUX86State *env, int request);
+/* SEV-SNP's Alternate Injection: whether the vCPU has an event to take. */
+bool x86_alternate_pending(const CPUX86State *env, int request);
 
 /* VMX non-root operation under the monitor trap flag. */
 static inline bool x86_vmx_mtf(const CPUX86State *env)
