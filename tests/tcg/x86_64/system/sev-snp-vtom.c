@@ -3,16 +3,17 @@
  *
  * Virtual TOM: an address rather than the C-bit makes data private (AMD64
  * Architecture Programmer's Manual Volume 2, 24593 rev. 3.46, 15.36.8). The
- * guest starts with it at 4 GiB.
+ * guest starts with it at 4 GiB, below some of its memory, or above all of it,
+ * where the hypervisor has the same memory again, as shared.
  */
 #include "sev-lib.h"
 
-#define MSR_VTOM            0xc0010135
 #define CPUID_VTOM_MSR      (1 << 18)
 
 #define GIB4                (4ULL << 30)
 #define MIB2                (2ULL << 20)
 #define PF_RSVD             (1 << 3)
+#define HPET                0xfed00000
 
 static uint64_t vmsa[512] __attribute__((aligned(4096)));
 static uint8_t ap_stack[4096] __attribute__((aligned(16)));
@@ -24,13 +25,13 @@ static uint64_t read_vtom(void)
 {
     uint32_t lo, hi;
 
-    SEV_TRY("rdmsr", "=a"(lo), "=d"(hi) : "c"(MSR_VTOM));
+    SEV_TRY("rdmsr", "=a"(lo), "=d"(hi) : "c"(MSR_SEV_VTOM));
     return sev_exc.vector == -1 ? (uint64_t)hi << 32 | lo : 0;
 }
 
 static void write_vtom(uint64_t val)
 {
-    SEV_TRY("wrmsr", : "c"(MSR_VTOM), "a"((uint32_t)val),
+    SEV_TRY("wrmsr", : "c"(MSR_SEV_VTOM), "a"((uint32_t)val),
             "d"((uint32_t)(val >> 32)) : "memory");
 }
 
@@ -56,6 +57,55 @@ static void ap_main(void)
     }
 }
 
+/* The page has one content, whichever address it is shared and used by. */
+static int two_views(uint64_t vtom)
+{
+    sev_check("asking for a page", sev_page_state(SEV_FREE, false, true), 0);
+    sev_check("validating it", sev_pvalidate(SEV_FREE, false, true), 0);
+    write_at(SEV_FREE, 0x1234);
+    sev_check("using it", read_at(SEV_FREE), 0x1234);
+    sev_check("invalidating it", sev_pvalidate(SEV_FREE, false, false), 0);
+    sev_check("sharing it", sev_page_state(SEV_FREE, false, false), 0);
+    sev_map(SEV_FREE, false);
+    sev_check("its entry", sev_pt[SEV_FREE >> 12] & vtom, vtom);
+    write_at(SEV_FREE, 0x5678);
+    sev_check("writing it as shared", sev_exc.vector, -1);
+    sev_check("reading it as shared", read_at(SEV_FREE), 0x5678);
+
+    /* The hypervisor's mapping stays, wherever the guest has virtual TOM. */
+    write_vtom(vtom / 2);
+    sev_check("moving virtual TOM down", read_vtom(), vtom / 2);
+    sev_check("reading it above that", read_at(SEV_FREE), 0x5678);
+    write_vtom(vtom);
+
+    sev_check("taking it back", sev_page_state(SEV_FREE, false, true), 0);
+    sev_map(SEV_FREE, true);
+    read_at(SEV_FREE);
+    sev_check("reading it as private", sev_exc.vector, EXC_VC);
+    sev_check("its error code", sev_exc.error, VC_NOT_VALIDATED);
+    sev_check("validating it", sev_pvalidate(SEV_FREE, false, true), 0);
+    write_at(SEV_FREE, 0x9abc);
+    sev_check("using it again", read_at(SEV_FREE), 0x9abc);
+
+    /*
+     * The hypervisor takes the shared address of what the guest tells it of:
+     * the GHCB, which everything printed goes through, its shared buffer, a
+     * page to change, and a device.
+     */
+    sev_mark_ghcb(vtom);
+    sev_check("the GHCB's shared address", sev_rdmsr(MSR_SEV_GHCB),
+              sev_ghcb | vtom);
+    sev_check("invalidating the page", sev_pvalidate(SEV_FREE, false, false), 0);
+    sev_check("sharing it by that address",
+              sev_page_state(SEV_FREE | vtom, false, false), 0);
+    sev_map(SEV_FREE, false);
+    write_at(SEV_FREE, 0xdef0);
+    sev_check("using it as shared", read_at(SEV_FREE), 0xdef0);
+    sev_check("a device's shared address", sev_mmio_read(HPET | vtom, 4),
+              sev_mmio_read(HPET, 4));
+    return sev_errors != 0;
+}
+
 int main(void)
 {
     uint64_t status = sev_rdmsr(MSR_SEV_STATUS);
@@ -68,8 +118,11 @@ int main(void)
         sev_check("the MSR without virtual TOM", sev_exc.vector, EXC_VC);
         return sev_errors != 0;
     }
-    /* Everything printed proves that shared memory is from 4 GiB on. */
+    /* Everything printed proves that shared memory is from there on. */
     sev_init();
+    if (sev_cpuid(0x8000001f, 0) & CPUID_VTOM_MSR && read_vtom() > GIB4) {
+        return two_views(read_vtom());
+    }
     sev_pdpt[4] = GIB4 | 0x83;
     has_msr = sev_cpuid(0x8000001f, 0) & CPUID_VTOM_MSR;
 

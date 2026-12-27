@@ -172,13 +172,18 @@ sev_tests += [
   ['sev-modes.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev-es'],
 ]
 
-# Virtual TOM, whose shared memory starts at 4 GiB there.
+# Virtual TOM, whose shared memory starts at 4 GiB there, within the guest's
+# memory, or is the same memory above all of it.
 sev_tests += [
   ['sev-snp-vtom.c', '', [], 'EPYC-Genoa', '', '^PASS'],
   ['sev-snp-vtom.c', '', [], 'EPYC-Genoa', ',virtual-tom=0x100000000',
    '^PASS'],
   ['sev-snp-vtom.c', '', [], 'EPYC-Milan', ',virtual-tom=0x100000000',
    '^PASS'],
+  ['sev-snp-vtom.c', '', [], 'EPYC-Genoa', ',virtual-tom=0x8000000000',
+   '^PASS'],
+  ['sev-snp-vtom.c', '', [], 'EPYC-Genoa',
+   ',virtual-tom=0x8000000000,implicit-conversion=off', '^PASS'],
 ]
 
 # Restricted Injection.

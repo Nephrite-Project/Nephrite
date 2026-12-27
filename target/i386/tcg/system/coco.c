@@ -248,6 +248,20 @@ bool x86_coco_vtom_msr(CPUX86State *env)
 }
 
 /*
+ * As Hyper-V does, which launches guests with virtual TOM: where it is one bit
+ * of an address, above all of the guest's memory, that bit marks the shared
+ * view of what is at the address without it. Else each page has one address.
+ * The hypervisor's mapping stays where the launch has it, whatever the guest
+ * makes of its own virtual TOM.
+ */
+hwaddr x86_coco_vtom_gpa(hwaddr gpa)
+{
+    uint64_t vtom = x86_coco.vtom;
+
+    return is_power_of_2(vtom) && vtom >= x86_coco.ram_top ? gpa & ~vtom : gpa;
+}
+
+/*
  * The rate of TCG's TSC, which is the host's: measured once, against the
  * clock that the guest's other timers run by.
  */
@@ -626,6 +640,7 @@ void x86_coco_mmio(CPUX86State *env, hwaddr gpa, void *buf, unsigned int len,
     CPUState *cs = env_cpu(env);
     MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
 
+    gpa = x86_coco_vtom_gpa(gpa);
     if (env->apic_moved) {
         if ((gpa & TARGET_PAGE_MASK) == env->apic_moved_base) {
             attrs = (MemTxAttrs) { .avic = 1 };

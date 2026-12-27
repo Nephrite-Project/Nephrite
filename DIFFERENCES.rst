@@ -393,6 +393,9 @@ Confidential guests, on any Linux host, without any protection
   objects stops a guest that uses a page as private or shared without having
   asked for it, where KVM's host converts the page, and refuses requests with
   reserved bits or undefined operations, which KVM ignores.
+* Virtual top of memory for SEV-SNP guests, by ``virtual-tom=ADDRESS``: a power
+  of two above all of the guest's memory has that memory again, as shared, as
+  Hyper-V does it.
 * Restricted Injection for SEV-SNP guests, by ``restricted-injection=on``, with
   the GHCB's events for the #HV doorbell page, IPIs, the timer, and APIC IDs.
 * SEV-SNP guests at several VMPLs, by ``multi-vmpl=on``: AP creation for each,

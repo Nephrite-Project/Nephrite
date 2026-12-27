@@ -128,10 +128,13 @@ SEV-SNP
     top of memory: data below that guest-physical address is private and the
     rest is shared, page table walks and instruction fetches remain private,
     and the C-bit in a page table entry is a reserved one. MSR C001_0135h, from
-    ``EPYC-Genoa`` on, moves it. The host has no second view of the memory
-    below it above it, as Hyper-V does: a page is at one guest-physical
-    address. No firmware that Nephrite comes with, nor Linux without Hyper-V,
-    runs so. With ``restricted-injection=on``, the hypervisor injects #HV
+    ``EPYC-Genoa`` on, moves it. Where the option has a power of two above all
+    of the guest's memory, the hypervisor maps what is below it from there on as
+    well, as Hyper-V does, so that this one bit of an address marks the shared
+    view of a page; it has to be within the processor's physical addresses
+    (``phys-bits``). Elsewhere, a page is at one guest-physical address. No
+    firmware that Nephrite comes with, nor Linux without Hyper-V, runs so. With
+    ``restricted-injection=on``, the hypervisor injects #HV
     (vector 28) and nothing else, whatever RFLAGS.IF, and the guest finds in
     its doorbell page what for. It registers that page by the GHCB, which has
     the events for it, for IPIs, for the timer, and for the list of APIC IDs,

@@ -38,6 +38,8 @@
 
 int sev_errors;
 uint64_t sev_ghcb = SEV_GHCB;
+/* What the hypervisor is told its address with. */
+static uint64_t ghcb_mark;
 static uint64_t status;
 /* Of the last event but for those that print. */
 static uint64_t last_info2;
@@ -131,7 +133,7 @@ uint64_t sev_event_info2(void)
 uint64_t sev_mmio_read(uint64_t gpa, int len)
 {
     ghcb_begin(EXIT_MMIO_READ, gpa, len);
-    ghcb_put(GHCB_SCRATCH, sev_ghcb + GHCB_BUFFER);
+    ghcb_put(GHCB_SCRATCH, (sev_ghcb | ghcb_mark) + GHCB_BUFFER);
     ghcb()[GHCB_BUFFER / 8] = 0;
     vmgexit();
     return ghcb()[GHCB_BUFFER / 8];
@@ -140,7 +142,7 @@ uint64_t sev_mmio_read(uint64_t gpa, int len)
 void sev_mmio_write(uint64_t gpa, int len, uint64_t val)
 {
     ghcb_begin(EXIT_MMIO_WRITE, gpa, len);
-    ghcb_put(GHCB_SCRATCH, sev_ghcb + GHCB_BUFFER);
+    ghcb_put(GHCB_SCRATCH, (sev_ghcb | ghcb_mark) + GHCB_BUFFER);
     ghcb()[GHCB_BUFFER / 8] = val;
     vmgexit();
 }
@@ -157,7 +159,7 @@ void sev_msr_event(uint32_t msr, uint64_t val)
 uint64_t sev_page_state_entry(uint64_t entry)
 {
     ghcb_begin(EXIT_PSC, 0, 0);
-    ghcb_put(GHCB_SCRATCH, sev_ghcb + GHCB_BUFFER);
+    ghcb_put(GHCB_SCRATCH, (sev_ghcb | ghcb_mark) + GHCB_BUFFER);
     /* The first and last entry, both 0, and the entry (4.1.6). */
     ghcb()[GHCB_BUFFER / 8] = 0;
     ghcb()[GHCB_BUFFER / 8 + 1] = entry;
@@ -190,12 +192,17 @@ uint32_t sev_cpuid(uint32_t leaf, int reg)
     return 0;
 }
 
+/* Virtual TOM, where it is the bit of shared addresses. */
+static uint64_t vtom_bit;
+
 void sev_map(uint64_t addr, bool private)
 {
+    uint64_t mark = private ? SEV_C_BIT : 0;
+
     if (status & SEV_STATUS_VTOM) {
-        private = false;
+        mark = private ? 0 : vtom_bit;
     }
-    sev_pt[addr >> 12] = (addr & ~0xfffULL) | (private ? SEV_C_BIT : 0) | 3;
+    sev_pt[addr >> 12] = (addr & ~0xfffULL) | mark | 3;
     asm volatile("invlpg (%0)" : : "r"(addr) : "memory");
 }
 
@@ -219,7 +226,12 @@ void sev_init(void)
     if (!(status & SEV_STATUS_ES)) {
         return;
     }
-    if (status & SEV_STATUS_VTOM) {
+    if (status & SEV_STATUS_VTOM && sev_cpuid(0x8000001f, 0) & 1 << 18) {
+        /* Above all of the memory, it marks the shared view of a page. */
+        vtom_bit = sev_rdmsr(MSR_SEV_VTOM);
+        vtom_bit = vtom_bit > SEV_GHCB_VTOM ? vtom_bit : 0;
+    }
+    if (status & SEV_STATUS_VTOM && !vtom_bit) {
         sev_ghcb = SEV_GHCB_VTOM;
         sev_pdpt[SEV_GHCB_VTOM >> 30] = SEV_GHCB_VTOM | 0x83;
     } else {
@@ -236,6 +248,13 @@ void sev_init(void)
     /* The protocol's version 2, in the upper word, and usage 0. */
     ghcb()[511] = 2ULL << 16;
     sev_wrmsr(MSR_SEV_GHCB, sev_ghcb);
+}
+
+void sev_mark_ghcb(uint64_t bit)
+{
+    ghcb_mark = bit;
+    sev_msr_protocol(sev_ghcb | bit | GHCB_MSR_REG_GPA);
+    sev_wrmsr(MSR_SEV_GHCB, sev_ghcb | bit);
 }
 
 void sev_exit(int val)
