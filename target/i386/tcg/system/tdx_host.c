@@ -194,6 +194,19 @@ static G_NORETURN void vmcall_fatal(CPUX86State *env)
     cpu_loop_exit(cs);
 }
 
+/* RAX, RCX, and RSP are never passed on, and RBP not with NO_RBP_MOD. */
+uint64_t tdx_vmcall_check(CPUX86State *env)
+{
+    uint64_t reserved = 0xffffffff00000000ULL | 1 << R_EAX | 1 << R_ECX |
+                        1 << R_ESP;
+
+    if (tdcs.config_flags & CONFIG_FLAGS_NO_RBP_MOD) {
+        reserved |= 1 << R_EBP;
+    }
+    return env->regs[R_ECX] & reserved ? TDX_OPERAND_INVALID | OPERAND_RCX
+                                       : TDX_SUCCESS;
+}
+
 /*
  * TDG.VP.VMCALL (ABI, 5.6.26; GHCI, chapter 3). The TD's registers that RCX
  * names are the VMM's to read and to write; it needs no others.
@@ -205,6 +218,7 @@ void tdx_vmcall(CPUX86State *env)
     uint64_t ret = TDG_VP_VMCALL_SUCCESS;
     bool halt = false;
 
+    r[R_EAX] = TDX_SUCCESS;
     if (r[R_R10]) {
         /* A hypercall of KVM's own: TCG has none (KVM_ENOSYS). */
         r[R_R10] = -1000;

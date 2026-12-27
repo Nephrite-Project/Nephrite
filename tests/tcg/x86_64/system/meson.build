@@ -48,6 +48,7 @@ if 'CONFIG_TDX' in config_all_devices
                 '-Wl,--no-warn-rwx-segments',
                 '-Wl,--build-id=none']
   tdx_variants = {
+    'tdx-memory.c': {'': []},
     'tdx-tdcall.c': {'': []},
   }
   foreach src, variants: tdx_variants

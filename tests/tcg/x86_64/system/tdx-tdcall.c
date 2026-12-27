@@ -8,6 +8,9 @@
 
 #include "tdx.h"
 
+#define INVALID_CPUSVN          0xc000100000000000ULL
+#define INVALID_REPORTMACSTRUCT 0xc000100100000000ULL
+
 static uint8_t page[4096] __attribute__((aligned(4096)));
 static uint8_t report[1024] __attribute__((aligned(1024)));
 
@@ -35,8 +38,36 @@ static void info(void)
     check("VP.INFO's R10", regs.r10, 1);
 }
 
+static void leaves(void)
+{
+    static const uint8_t absent[] = {
+        13, 18, 20, 21, 28, 29, 30, 31, 32, 33, 64, 74, 255,
+    };
+
+    for (size_t i = 0; i < sizeof(absent); i++) {
+        if (!check("an absent leaf", call(absent[i], 0, 0, 0, 0),
+                   TDX_OPERAND_INVALID | OPERAND_RAX)) {
+            ml_printf("  %d\n", absent[i]);
+        }
+    }
+    check("CPUIDVE.SET, reserved bits", call(TDG_VP_CPUIDVE_SET, 4, 0, 0, 0),
+          TDX_OPERAND_INVALID | OPERAND_RCX);
+
+    /* The module knows of L2 VMs, but this TD has none. */
+    check("VP.ENTER", call(TDG_VP_ENTER, 1ULL << 52, (uintptr_t)page, 0, 0),
+          TDX_OPERAND_INVALID | OPERAND_RCX);
+    check("VP.INVEPT of an L2 VM", call(TDG_VP_INVEPT, 2, 0, 0, 0),
+          TDX_OPERAND_INVALID | OPERAND_RCX);
+    check("VP.INVEPT", call(TDG_VP_INVEPT, 0, 0, 0, 0), 0);
+    check("VP.INVGLA", call(TDG_VP_INVGLA, 1ULL << 52, 0, 0, 0),
+          TDX_OPERAND_INVALID | OPERAND_RCX);
+}
+
 static void attestation(void)
 {
+    check("RTMR.EXTEND, shared", call(TDG_MR_RTMR_EXTEND, (uintptr_t)page |
+                                      shared_bit, 2, 0, 0),
+          TDX_OPERAND_INVALID | OPERAND_RCX);
     check("RTMR.EXTEND, index", call(TDG_MR_RTMR_EXTEND, (uintptr_t)page, 4,
                                      0, 0),
           TDX_OPERAND_INVALID | OPERAND_RDX);
@@ -49,11 +80,22 @@ static void attestation(void)
                                 (uintptr_t)page, 0, 0), 0);
     check("VERIFYREPORT", call(TDG_MR_VERIFYREPORT, (uintptr_t)report, 0, 0,
                                0), 0);
+    check("VERIFYREPORT, shared", call(TDG_MR_VERIFYREPORT,
+                                       (uintptr_t)report | shared_bit, 0, 0,
+                                       0), TDX_OPERAND_INVALID | OPERAND_RCX);
+    report[0x80] ^= 1;
+    check("VERIFYREPORT, changed", call(TDG_MR_VERIFYREPORT,
+                                        (uintptr_t)report, 0, 0, 0),
+          INVALID_REPORTMACSTRUCT);
+    report[0x10] ^= 1;
+    check("VERIFYREPORT, CPUSVN", call(TDG_MR_VERIFYREPORT, (uintptr_t)report,
+                                       0, 0, 0), INVALID_CPUSVN);
 }
 
 int main(void)
 {
     info();
+    leaves();
     attestation();
     return 0;
 }

@@ -15,6 +15,28 @@
 #define SHA384 48
 #define TDX_TSC_UNIT_KHZ 25000
 
+/* TDCALL's completion status; an operand's number goes into the lower half. */
+#define TDX_SUCCESS                     0ULL
+#define TDX_OPERAND_INVALID             0xc000010000000000ULL
+#define TDX_NO_VALID_VE_INFO            0xc000070400000000ULL
+#define TDX_PAGE_ALREADY_ACCEPTED       0x00000b0a00000000ULL
+#define TDX_PAGE_SIZE_MISMATCH          0xc0000b0b00000000ULL
+#define TDX_METADATA_FIELD_NOT_WRITABLE 0xc0000c0100000000ULL
+#define TDX_METADATA_FIELD_NOT_READABLE 0xc0000c0200000000ULL
+#define TDX_INVALID_CPUSVN              0xc000100000000000ULL
+#define TDX_INVALID_REPORTMACSTRUCT     0xc000100100000000ULL
+#define OPERAND_RAX                     0
+#define OPERAND_RCX                     1
+#define OPERAND_RDX                     2
+#define OPERAND_R8                      8
+
+#define TDX_MODULE_MAJOR                1
+#define TDX_MODULE_MINOR                5
+
+/* Of a page's mapping, and of the attributes of a VM's (ABI, Table 3.39). */
+#define PAGE_MAPPING_PENDING            (1ULL << 62)
+#define GPA_ATTR_VALID                  (1ULL << 15)
+
 #define VMX_EXIT_EPT_VIOLATION  48
 
 /* TD ATTRIBUTES (ABI, Table 3.3). */
@@ -29,17 +51,37 @@
  */
 #define TD_XFAM_FIXED1          0x3ULL
 #define TD_XFAM                 0xe5ae7ULL
+#define TD_XFAM_PT              (1ULL << 8)
 #define TD_XFAM_PKRU            (1ULL << 9)
 #define TD_XFAM_CET             (3ULL << 11)
 #define TD_XFAM_UINTR           (1ULL << 14)
+#define TD_XFAM_LBR             (1ULL << 15)
 
 #define CONFIG_FLAGS_GPAW               (1ULL << 0)
 #define CONFIG_FLAGS_FLEXIBLE_PENDING_VE (1ULL << 1)
+#define CONFIG_FLAGS_NO_RBP_MOD         (1ULL << 2)
 
 #define TD_CTLS_PENDING_VE_DISABLE      (1ULL << 0)
 #define TD_CTLS_ENUM_TOPOLOGY           (1ULL << 1)
 #define TD_CTLS_VIRT_CPUID2             (1ULL << 2)
 #define TD_CTLS_REDUCE_VE               (1ULL << 3)
+
+/* The bits of FEATURE_PARAVIRT_CTRL (ABI, Table 4.6). */
+enum {
+    PARAVIRT_CORE_CAPABILITIES,
+    PARAVIRT_DCA,
+    PARAVIRT_EST,
+    PARAVIRT_MCA,
+    PARAVIRT_MTRR,
+    PARAVIRT_PCONFIG,
+    PARAVIRT_RDT_A,
+    PARAVIRT_RDT_M,
+    PARAVIRT_ACPI,
+    PARAVIRT_TM2,
+    PARAVIRT_TME,
+    PARAVIRT_TSC_DEADLINE,
+    PARAVIRT_NUM
+};
 
 /* The TD's control structure, TDCS. */
 typedef struct TDCS {
@@ -61,7 +103,14 @@ typedef struct TDCS {
 
 extern TDCS tdcs;
 
-/* tdx_host.c: TDG.VP.VMCALL, as KVM answers it. */
+/* tdx_module.c: whether GPA is one of the TD's private addresses. */
+bool tdx_gpa_valid(CPUX86State *env, uint64_t gpa);
+
+/*
+ * tdx_host.c: TDG.VP.VMCALL, as KVM answers it, and what the module checks of
+ * it before.
+ */
+uint64_t tdx_vmcall_check(CPUX86State *env);
 void tdx_vmcall(CPUX86State *env);
 
 #endif
