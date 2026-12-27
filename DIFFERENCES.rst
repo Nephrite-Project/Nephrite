@@ -383,6 +383,10 @@ Confidential guests, on any Linux host, without any protection
   checks such a report.
 * The ``EPYC-Venice`` CPU model, of AMD Family 1Ah Model 50h, with what TCG has
   of it.
+* ``implicit-conversion=off`` on the ``sev-guest`` and ``sev-snp-guest``
+  objects stops a guest that uses a page as private or shared without having
+  asked for it, where KVM's host converts the page, and refuses requests with
+  reserved bits or undefined operations, which KVM ignores.
 * A SEV-SNP guest is not launched on the models of Family 17h, which have no
   SEV-SNP, nor with ``secure-tsc=on`` on ``EPYC-Milan``, which has no Secure
   TSC.

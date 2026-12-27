@@ -349,20 +349,6 @@ G_NORETURN void x86_coco_fatal(CPUX86State *env, uintptr_t ra,
     cpu_loop_exit_restore(cs, ra);
 }
 
-/*
- * The firmware's image is private by the host's choice, and edk2 looks for
- * flash there with shared accesses: no guest can know better.
- */
-static bool coco_firmware_page(hwaddr gpa)
-{
-    ram_addr_t offset;
-    RAMBlock *rb;
-
-    RCU_READ_LOCK_GUARD();
-    rb = coco_ram_block(gpa, &offset, NULL);
-    return rb && !strcmp(rb->idstr, "pc.bios");
-}
-
 /* A strict host stops the guest, saying which instruction did what. */
 static G_NORETURN void coco_refuse_convert(CPUX86State *env, hwaddr gpa,
                                            bool to_private, const char *how,
@@ -395,11 +381,7 @@ void x86_coco_implicit_convert(CPUX86State *env, hwaddr gpa, bool to_private,
 
     /* SEV's and SEV-ES's pages only change the view that they are kept in. */
     if (x86_coco.strict && x86_coco.type >= X86_COCO_SEV_SNP) {
-        if (to_private || !coco_firmware_page(gpa)) {
-            coco_refuse_convert(env, gpa, to_private, how, ra);
-        }
-        qemu_log_mask(LOG_GUEST_ERROR, "coco: %s as shared memory of the "
-                      "firmware's image at 0x%" HWADDR_PRIx "\n", how, gpa);
+        coco_refuse_convert(env, gpa, to_private, how, ra);
     }
     x = tcg_exclusive_begin(cs);
     gpa &= TARGET_PAGE_MASK;

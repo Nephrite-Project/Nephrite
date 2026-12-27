@@ -131,6 +131,7 @@ struct SevCommonState {
     uint32_t cbitpos;
     uint32_t reduced_phys_bits;
     bool kernel_hashes;
+    bool implicit_conversion;
     uint64_t sev_features;
     uint64_t supported_sev_features;
     /* whether the guest policy was explicitly set on the command line */
@@ -1953,6 +1954,10 @@ static int sev_common_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
                          sev_common->cbitpos, errp)) {
             return -1;
         }
+        sev_fw_set_implicit_conversion(sev_common->implicit_conversion);
+    } else if (!sev_common->implicit_conversion) {
+        error_setg(errp, "SEV: implicit-conversion=off needs TCG");
+        return -1;
     } else {
         devname = object_property_get_str(OBJECT(sev_common), "sev-device",
                                           NULL);
@@ -2977,6 +2982,17 @@ static void sev_common_set_debug_swap(Object *obj, bool value, Error **errp)
     sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_DEBUG_SWAP, value);
 }
 
+static bool sev_common_get_implicit_conversion(Object *obj, Error **errp)
+{
+    return SEV_COMMON(obj)->implicit_conversion;
+}
+
+static void sev_common_set_implicit_conversion(Object *obj, bool value,
+                                               Error **errp)
+{
+    SEV_COMMON(obj)->implicit_conversion = value;
+}
+
 static void
 sev_common_class_init(ObjectClass *oc, const void *data)
 {
@@ -3010,6 +3026,11 @@ sev_common_class_init(ObjectClass *oc, const void *data)
                                    sev_common_set_debug_swap);
     object_class_property_set_description(oc, "debug-swap",
             "enable virtualization of debug registers");
+    object_class_property_add_bool(oc, "implicit-conversion",
+                                   sev_common_get_implicit_conversion,
+                                   sev_common_set_implicit_conversion);
+    object_class_property_set_description(oc, "implicit-conversion",
+            "convert pages that the guest accesses in the wrong state");
 }
 
 static void
@@ -3022,6 +3043,7 @@ sev_common_instance_init(Object *obj)
     sev_common->kvm_type = -1;
 
     sev_common->sev_device = g_strdup(DEFAULT_SEV_DEVICE);
+    sev_common->implicit_conversion = true;
 
     object_property_add_uint32_ptr(obj, "cbitpos", &sev_common->cbitpos,
                                    OBJ_PROP_FLAG_READWRITE);

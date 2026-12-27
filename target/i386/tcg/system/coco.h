@@ -197,6 +197,8 @@ bool coco_page_private(hwaddr gpa);
  */
 void coco_convert(hwaddr gpa, uint64_t len, bool to_private, bool as_2m);
 void coco_smash(hwaddr gpa);
+/* Private memory that the guest was not launched with becomes shared. */
+void coco_private_withdraw(void);
 /* Private memory as the guest or the firmware reads and writes it. */
 bool coco_private_read(hwaddr gpa, void *buf, size_t len);
 bool coco_private_write(hwaddr gpa, const void *buf, size_t len);

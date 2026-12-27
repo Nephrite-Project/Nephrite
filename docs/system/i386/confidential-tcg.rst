@@ -60,6 +60,32 @@ As on the real platforms, devices that use DMA have to go by the guest's shared
 memory. Virtio devices do so with ``iommu_platform=on,disable-legacy=on``, which
 is what they have by default in such a machine.
 
+A strict host
+-------------
+
+An access to a private page as a shared one, or the other way around, converts
+the page as KVM has Nephrite do, and what was in it is lost: a guest that
+forgot a page state change does not notice. With ``implicit-conversion=off`` on
+the guest object, the host does nothing by itself that the guest did not ask
+for, and stops the guest instead, with a message that names the address, the
+kind of access, and the instruction. For SEV-SNP guests, that is
+
+* an access to a page in the other state, by an instruction, a page table walk,
+  or PVALIDATE, RMPADJUST, or RMPQUERY. The guest has only the memory as
+  private that it was launched with, until it asks for more;
+* a GHCB, or a page for a guest message, that is private when the hypervisor
+  gets to it, and a GHCB that was never registered.
+
+It also answers a page state change with an error that has reserved bits set or
+an operation that the GHCB's specification does not define, which KVM takes for
+done, and stops a guest whose request by the GHCB's MSR has reserved bits set.
+The AP Jump Table event, which the specification does not have for SEV-SNP
+guests, but KVM serves, is an unsupported one there.
+
+SEV and SEV-ES have no state of a page that the host could convert: all that
+the option finds there is a GHCB without a valid usage, as one that was not
+shared looks to the hypervisor.
+
 What the guest finds
 --------------------
 
@@ -134,20 +160,22 @@ TDX
     converts no page by itself: where the TD accesses a private page as a shared
     one, or the other way around, the VM stops with a message that names the
     address, the kind of access, and the instruction, and only the conversions
-    that the TD asks for by MapGPA are left. The exception is the firmware's own
-    image, where a shared access converts the page, with a message under
-    ``-d guest_errors``.
+    that the TD asks for by MapGPA are left.
 
-An access to a private page as a shared one, or the other way around, converts
-the page as KVM has Nephrite do, and what was in it is lost. Shared memory that
-devices reach, the monitor's physical memory commands, and dumps never show
-private memory: SEV's reads as ciphertext, and SEV-SNP's and a TD's as zeroes,
-with a message under ``-d guest_errors``, as for a device's DMA to it. The
-exception is the GDB stub and the monitor's commands that take virtual
-addresses, which see what the guest sees, as an aid that no real platform gives.
+Shared memory that devices reach, the monitor's physical memory commands, and
+dumps never show private memory: SEV's reads as ciphertext, and SEV-SNP's and a
+TD's as zeroes, with a message under ``-d guest_errors``, as for a device's DMA
+to it. The exception is the GDB stub and the monitor's commands that take
+virtual addresses, which see what the guest sees, as an aid that no real
+platform gives.
 
 SMM, nested virtualization, MONITOR and MWAIT, migration, and snapshots are
 absent, as on the real platforms. A reset launches the guest anew.
+
+There are no caches either, and so no stale lines of a page that is accessed
+both with the C-bit and without it. Processors without the coherency that CPUID
+Fn8000_001F_EAX bit 10 has, those before ``EPYC-Milan`` among them, need them
+flushed when a page changes, which a guest may get away without here.
 
 Checking what the firmware signs
 --------------------------------

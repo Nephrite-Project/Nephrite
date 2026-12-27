@@ -463,6 +463,23 @@ void coco_private_ram_add(RAMBlock *rb)
     ram_block_guard_set(rb, 0, rb->max_length, true);
 }
 
+void coco_private_withdraw(void)
+{
+    RAMBlock *rb;
+
+    RCU_READ_LOCK_GUARD();
+    RAMBLOCK_FOREACH(rb) {
+        CocoBlock *b = rb->guard_opaque;
+
+        for (ram_addr_t o = 0; b && b->pages && o < rb->used_length;
+             o += TARGET_PAGE_SIZE) {
+            if (!(b->pages[o >> TARGET_PAGE_BITS] & COCO_PAGE_VALIDATED)) {
+                ram_block_guard_set(rb, o, TARGET_PAGE_SIZE, false);
+            }
+        }
+    }
+}
+
 uint32_t *coco_page_flags(hwaddr gpa, RAMBlock **prb, ram_addr_t *poffset)
 {
     ram_addr_t offset;
