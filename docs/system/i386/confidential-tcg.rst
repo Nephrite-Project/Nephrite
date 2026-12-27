@@ -91,6 +91,10 @@ SEV
     other's ciphertext: AES-128 with a tweak by address, under a key made at
     each launch. Instruction fetches, page table walks, and all accesses
     without PAE paging are private. Devices reach what DRAM would hold.
+    The hypervisor can read neither the guest's memory nor its page tables, and
+    so cannot emulate all that it does for others: INS and OUTS are #UD, and
+    #PF is what comes of repeated string instructions, MOVS, and CMPS that
+    access a device. A message under ``-d guest_errors`` says so.
 
 SEV-ES
     Its instructions and accesses that the hypervisor would have to emulate

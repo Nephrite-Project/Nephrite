@@ -16,6 +16,7 @@
 #include "accel/tcg/cpu-mmu-index.h"
 #include "exec/cputlb.h"
 #include "exec/target_page.h"
+#include "exec/translation-block.h"
 #include "confidential-guest.h"
 #include "cpu-internal.h"
 #include "hw/core/boards.h"
@@ -29,6 +30,7 @@
 #include "system/memory.h"
 #include "system/runstate.h"
 #include "tcg/helper-tcg.h"
+#include "tcg/insn-start-words.h"
 
 X86CocoState x86_coco;
 
@@ -487,6 +489,79 @@ G_NORETURN void x86_coco_access_fault(CPUX86State *env, X86CocoAccess *a,
      * the hypervisor makes them for devices (24593 rev. 3.46, 15.35.4).
      */
     raise_exception_err_ra(env, EXCP1D_VC, SVM_EXIT_NPF, ra);
+}
+
+/* Whether KVM would have to walk the page tables to emulate INSN. */
+static bool sev_insn_needs_walk(const uint8_t *insn, int len, bool code64)
+{
+    bool rep = false;
+
+    for (int i = 0; i < len; i++) {
+        switch (insn[i]) {
+        case 0x26: case 0x2e: case 0x36: case 0x3e: case 0x64: case 0x65:
+        case 0x66: case 0x67: case 0xf0:
+            break;
+        case 0xf2: case 0xf3:
+            rep = true;
+            break;
+        case 0x40 ... 0x4f:
+            if (!code64) {
+                return false;
+            }
+            break;
+        case 0xa4 ... 0xa7:
+            /* MOVS and CMPS have two operands in memory. */
+            return true;
+        case 0xaa ... 0xaf:
+            return rep;
+        default:
+            return false;
+        }
+    }
+    return false;
+}
+
+/*
+ * A SEV guest's data access to a device, which KVM emulates by the bytes of
+ * the instruction that the processor gives it, but without the guest's page
+ * tables and memory, which it reads as ciphertext. It gets by with the address
+ * of the nested page fault, but not for repeated string instructions and those
+ * with a second operand in memory: its walk ends in a page fault that it gives
+ * to the guest (emulator_can_use_gpa() in Linux 7.3's KVM).
+ */
+void x86_sev_emulate_access(CPUX86State *env, vaddr linear, bool write,
+                            uintptr_t ra)
+{
+    CPUState *cs = env_cpu(env);
+    uint64_t data[INSN_START_WORDS];
+    uint8_t insn[15];
+    int len = sizeof(insn);
+    vaddr pc = env->eip;
+
+    if (ra && cpu_unwind_state_data(cs, ra, data)) {
+        pc = tcg_cflags_has(cs, CF_PCREL)
+             ? (pc & TARGET_PAGE_MASK) | data[0]
+             : data[0] - env->segs[R_CS].base;
+    }
+    pc += env->segs[R_CS].base;
+    if (cpu_memory_rw_debug(cs, pc, insn, len, false)) {
+        /* The next page is not there. */
+        len = -(pc | TARGET_PAGE_MASK);
+        if (len > sizeof(insn) ||
+            cpu_memory_rw_debug(cs, pc, insn, len, false)) {
+            return;
+        }
+    }
+    if (sev_insn_needs_walk(insn, len, env->hflags & HF_CS64_MASK)) {
+        qemu_log_mask(LOG_GUEST_ERROR, "SEV: the hypervisor cannot emulate a "
+                      "string instruction's access to the device at linear "
+                      "address 0x%" VADDR_PRIx "\n", linear);
+        env->cr[2] = linear;
+        raise_exception_err_ra(env, EXCP0E_PAGE,
+                               (write ? PG_ERROR_W_MASK : 0) |
+                               ((env->hflags & HF_CPL_MASK) == 3 ?
+                                PG_ERROR_U_MASK : 0), ra);
+    }
 }
 
 /* Where the guest moved its local APIC, the vCPU's own is at that address. */

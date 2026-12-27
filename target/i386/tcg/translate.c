@@ -163,6 +163,7 @@ typedef struct DisasContext {
     /* GUEST() */
     bool intercepts;
     /* The guest is a SEV-ES or a SEV-SNP one, the latter, or a TD. */
+    bool sev; /* and neither SEV-ES nor SEV-SNP */
     bool sev_es;
     bool sev_snp;
     bool tdx;
@@ -1258,7 +1259,7 @@ static bool gen_check_io(DisasContext *s, MemOp ot, TCGv_i32 port,
     if (PE(s) && (CPL(s) > IOPL(s) || VM86(s))) {
         gen_helper_check_io(tcg_env, port, tcg_constant_i32(1 << ot));
     }
-    if (GUEST(s)) {
+    if (GUEST(s) || (s->sev && (svm_flags & SVM_IOIO_STR_MASK))) {
         gen_update_cc_op(s);
         gen_update_eip_cur(s);
         if (s->prefix & (PREFIX_REPZ | PREFIX_REPNZ)) {
@@ -4748,6 +4749,7 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
     dc->iopl = iopl;
     dc->intercepts = (flags & HF_GUEST_MASK) ||
                      env->coco.type >= X86_COCO_SEV_ES;
+    dc->sev = env->coco.type == X86_COCO_SEV;
     dc->sev_es = env->coco.type == X86_COCO_SEV_ES ||
                  env->coco.type == X86_COCO_SEV_SNP;
     dc->sev_snp = env->coco.type == X86_COCO_SEV_SNP;
@@ -4755,7 +4757,7 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
     dc->rmpquery = env->features[FEAT_8000_001F_EAX] &
                    CPUID_8000_001F_EAX_RMPQUERY;
     dc->pvalidate = dc->sev_snp ||
-                    ((dc->sev_es || env->coco.type == X86_COCO_SEV) &&
+                    ((dc->sev_es || dc->sev) &&
                      (env->features[FEAT_8000_001F_EAX] &
                       CPUID_8000_001F_EAX_VMPL));
     dc->pmu = x86_pmu_enabled(env);

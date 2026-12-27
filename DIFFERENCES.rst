@@ -377,6 +377,8 @@ Confidential guests, on any Linux host, without any protection
 * A SEV-SNP guest is not launched on the models of Family 17h, which have no
   SEV-SNP, nor with ``secure-tsc=on`` on ``EPYC-Milan``, which has no Secure
   TSC.
+* INS and OUTS are #UD in a SEV guest, and repeated string instructions and
+  MOVS that access a device end in #PF, as KVM cannot emulate them there.
 * MONITOR, MWAIT, MONITORX, MWAITX, RDPRU, and SVM's instructions are #VC in
   SEV-ES and SEV-SNP guests, although CPUID does not have them.
 * A SEV-SNP guest is stopped at every VMSA that VMRUN refuses, with the

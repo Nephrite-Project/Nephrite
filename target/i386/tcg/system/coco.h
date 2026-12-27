@@ -114,6 +114,9 @@ bool x86_coco_msr_direct(CPUX86State *env, uint32_t msr, bool write);
 /* The hypervisor's access to a device for the guest. */
 void x86_coco_mmio(CPUX86State *env, hwaddr gpa, void *buf, unsigned int len,
                    bool write);
+/* What KVM's emulation of a SEV guest's access to a device can end in. */
+void x86_sev_emulate_access(CPUX86State *env, vaddr linear, bool write,
+                            uintptr_t ra);
 /* INIT and SIPI, which reach no register of a vCPU whose state is encrypted. */
 void x86_coco_init_ipi(X86CPU *cpu);
 void x86_coco_sipi(X86CPU *cpu);

@@ -163,6 +163,7 @@ sev_tests += [
   ['sev-msr.c', '', [], 'EPYC-Genoa', '', '^PASS'],
   ['sev-insn.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-insn.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev-es'],
+  ['sev-string.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev'],
 ]
 
 # Secure AVIC, which takes a processor that has it.

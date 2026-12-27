@@ -1732,6 +1732,18 @@ void HELPER(svm_check_io)(CPUX86State *env, uint32_t port, uint32_t param,
                                  GETPC());
         return;
     }
+    if (env->coco.type == X86_COCO_SEV) {
+        /*
+         * KVM cannot read a SEV guest's instructions, which it would need to
+         * for INS and OUTS (svm_check_emulate_instruction() in Linux 7.3).
+         */
+        if (param & SVM_IOIO_STR_MASK) {
+            qemu_log_mask(LOG_GUEST_ERROR, "SEV: the hypervisor cannot "
+                          "emulate string I/O with port 0x%x\n", port);
+            raise_exception_ra(env, EXCP06_ILLOP, GETPC());
+        }
+        return;
+    }
     param &= ~SVM_IOIO_IMM_MASK;
     if (!(env->features[FEAT_SVM] & CPUID_SVM_DECODEASSIST)) {
         param &= ~(7 << SVM_IOIO_SEG_SHIFT);

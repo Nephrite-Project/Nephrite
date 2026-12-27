@@ -1631,9 +1631,18 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
     attrs->cc_cross = a.attrs.cc_cross;
     out->paddr = a.gpa;
     out->prot = a.prot;
-    if (r == COCO_ACCESS_OK ||
-        ((r == COCO_ACCESS_MMIO || r == COCO_ACCESS_ROM) &&
-         env->coco.type == X86_COCO_SEV)) {
+    if (r == COCO_ACCESS_OK) {
+        return true;
+    }
+    if ((r == COCO_ACCESS_MMIO || r == COCO_ACCESS_ROM) &&
+        env->coco.type == X86_COCO_SEV) {
+        if (!probe && mmu_idx != MMU_PHYS_IDX &&
+            access_type != MMU_INST_FETCH) {
+            x86_sev_emulate_access(env, addr, access_type == MMU_DATA_STORE,
+                                   retaddr);
+            /* The next access is another one to emulate. */
+            out->page_size = 1;
+        }
         return true;
     }
     if (mmu_idx == MMU_PHYS_IDX) {
