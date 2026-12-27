@@ -111,12 +111,13 @@ static void sha384(const void *buf, size_t len, uint8_t digest[SHA384])
 static void report_mac(const TDReport *r, uint8_t mac[32])
 {
     static const uint8_t key[] = "Nephrite's emulated TDX platform";
+    g_autoptr(QCryptoHmac) hmac = qcrypto_hmac_new(QCRYPTO_HASH_ALGO_SHA256,
+                                                   key, sizeof(key),
+                                                   &error_abort);
     size_t n = 32;
 
-    qcrypto_hmac_bytes(qcrypto_hmac_new(QCRYPTO_HASH_ALGO_SHA256, key,
-                                        sizeof(key), &error_abort),
-                       (const char *)&r->mac, offsetof(TDReport, mac.mac),
-                       &mac, &n, &error_abort);
+    qcrypto_hmac_bytes(hmac, (const char *)&r->mac,
+                       offsetof(TDReport, mac.mac), &mac, &n, &error_abort);
 }
 
 /*
