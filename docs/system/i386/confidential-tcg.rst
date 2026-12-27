@@ -102,7 +102,8 @@ TDX
     ``-cpu ...,tsc-frequency=`` can choose.
 
     TDG.VP.VMCALL is the Guest-Host Communication Interface 1.5 as far as KVM
-    has it.
+    has it: the host sees only the registers that RCX names, and
+    Instruction.WBINVD is not there.
 
     Memory has to be accepted. An access to memory that the TD has not accepted
     stops the VM, or with ``sept-ve-disable=off`` is #VE.

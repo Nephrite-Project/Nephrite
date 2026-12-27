@@ -56,6 +56,7 @@ if 'CONFIG_TDX' in config_all_devices
     },
     'tdx-msr.c': {'': []},
     'tdx-tdcall.c': {'': []},
+    'tdx-vmcall.c': {'': []},
   }
   foreach src, variants: tdx_variants
     foreach suffix, v: variants
