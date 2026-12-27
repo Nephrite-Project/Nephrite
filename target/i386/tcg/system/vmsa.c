@@ -420,7 +420,7 @@ static void vmsa_load_fpu(CPUX86State *env, const struct sev_es_save_area *v)
 
 /*
  * VMRUN of the page V, which x86_vmsa_illegal() has nothing against, on the
- * vCPU's thread out of cpu_exec().
+ * vCPU's thread.
  */
 void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
 {
@@ -471,7 +471,13 @@ void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
     if (env->debugctl & DEBUGCTL_BLD) {
         x86_bus_lock_watch(env);
     }
-    env->eflags = rflags;
+    if (env_archcpu(env)->eflags_in_tcg) {
+        /* At INIT, which comes within cpu_exec(). */
+        cpu_load_eflags(env, rflags, ~(CC_O | CC_S | CC_Z | CC_A | CC_P |
+                                       CC_C | DF_MASK));
+    } else {
+        env->eflags = rflags;
+    }
     vmsa_load_fpu(env, v);
 
     env->coco.vmpl = v->vmpl & 3;
@@ -492,7 +498,7 @@ void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
 
 /*
  * What an automatic exit with the exit code writes to the page V, which holds
- * what VMRUN found there, on the vCPU's thread out of cpu_exec().
+ * what VMRUN found there, on the vCPU's thread.
  */
 void x86_vmsa_save(CPUX86State *env, struct sev_es_save_area *v,
                    uint64_t exit_code)
@@ -515,7 +521,8 @@ void x86_vmsa_save(CPUX86State *env, struct sev_es_save_area *v,
     v->cr3 = cpu_to_le64(env->cr[3]);
     v->cr4 = cpu_to_le64(env->cr[4]);
     v->dr7 = cpu_to_le64(env->dr[7]);
-    v->rflags = cpu_to_le64(env->eflags | 2);
+    v->rflags = cpu_to_le64((env_archcpu(env)->eflags_in_tcg ?
+                             cpu_compute_eflags(env) : env->eflags) | 2);
     v->dbgctl = cpu_to_le64(env->debugctl);
     for (int i = 0; i < ARRAY_SIZE(vmsa_fields); i++) {
         const VMSAField *f = &vmsa_fields[i];

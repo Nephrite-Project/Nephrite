@@ -325,6 +325,8 @@ void x86_snp_init_ipi(CPUX86State *env)
 
         env->coco.vmsa_pending = false;
         vmpl_create(env_cpu(env), &c, false);
+        /* The SIPI that goes with the INIT starts it, and ends no hold. */
+        env->coco.started = false;
     }
 }
 

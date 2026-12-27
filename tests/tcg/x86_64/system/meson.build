@@ -144,6 +144,7 @@ sev_tests = [
   ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', ',debug-swap=on', '^PASS'],
   ['sev-snp-vmsa.c', '', [], 'EPYC-Venice', '', '^PASS'],
+  ['sev-snp-init.c', '', [], 'EPYC-Milan', '', '^PASS'],
 ]
 
 # What the processor lacks, the guest is not launched with.
