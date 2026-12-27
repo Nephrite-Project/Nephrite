@@ -494,6 +494,14 @@ void x86_coco_init_ipi(X86CPU *cpu)
     CPUX86State *env = &cpu->env;
 
     cpu_reset_interrupt(cs, CPU_INTERRUPT_INIT);
+    if (env->coco.type == X86_COCO_TDX) {
+        /*
+         * KVM blocks it for TDs (vt_apic_init_signal_blocked()), whose vCPUs
+         * all start at the reset vector.
+         */
+        qemu_log_mask(LOG_GUEST_ERROR, "TDX: an INIT, which no TD gets\n");
+        return;
+    }
     if (env->coco.offline && !env->coco.vmsa_pending) {
         return;
     }

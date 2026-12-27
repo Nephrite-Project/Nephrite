@@ -9,6 +9,20 @@
 
 #include "tdx.h"
 
+/* The second vCPU counts for as long as it runs; volatile, as both use it. */
+static volatile unsigned int alive;
+
+void main_ap(unsigned int index)
+{
+    if (index != 1) {
+        return;
+    }
+    for (;;) {
+        alive++;
+        asm volatile("pause");
+    }
+}
+
 static void registers(void)
 {
     static const uint64_t reserved[] = {
@@ -147,11 +161,40 @@ static void held_nmi(void)
     trap_keep_ve = false;
 }
 
+/* A TD's vCPUs get no INIT and no SMI: the second one goes on as it was. */
+static void ipis(void)
+{
+    static const uint32_t icr[] = { 0x4500, 0x4601, 0x4200 };
+
+    vmcall(EXIT_WRMSR, 0x80f, 0x1ff, 0, 0, NULL);
+    for (size_t i = 0; i < sizeof(icr) / sizeof(icr[0]); i++) {
+        unsigned int before;
+        bool runs = false;
+
+        check("an IPI", vmcall(EXIT_WRMSR, 0x830, 1ULL << 32 | icr[i], 0, 0,
+                               NULL), 0);
+        for (unsigned int j = 0; j < 1000; j++) {
+            asm volatile("pause");
+        }
+        before = alive;
+        for (unsigned int j = 0; j < 100000000 && !runs; j++) {
+            runs = alive - before > 1000;
+            asm volatile("pause");
+        }
+        if (!check("the second vCPU", runs, true)) {
+            ml_printf("  after ICR %x\n", icr[i]);
+        }
+    }
+}
+
 int main(void)
 {
     registers();
     leaves();
     msrs();
     held_nmi();
+    if (ncpus > 1) {
+        ipis();
+    }
     return 0;
 }

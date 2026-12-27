@@ -98,7 +98,8 @@ TDX
     TD_CTLS.REDUCE_VE and FEATURE_PARAVIRT_CTRL.
 
     The local APIC is in x2APIC mode for good, and IA32_APIC_BASE is #VE to read
-    and to write. The TSC runs at a multiple of 25 MHz, which
+    and to write. INIT, SIPI, and SMI reach no vCPU: all of them start at the
+    reset vector. The TSC runs at a multiple of 25 MHz, which
     ``-cpu ...,tsc-frequency=`` can choose.
 
     TDG.VP.VMCALL is the Guest-Host Communication Interface 1.5 as far as KVM

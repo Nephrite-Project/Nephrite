@@ -11501,6 +11501,10 @@ int x86_cpu_pending_interrupt(const CPUState *cs, int interrupt_request)
         /* The TDX module holds NMIs until the TD asks about its #VE. */
         interrupt_request &= ~CPU_INTERRUPT_NMI;
     }
+    if (env->coco.type == X86_COCO_TDX) {
+        /* No SMM is there for a TD, and KVM drops the SMIs that it is sent. */
+        interrupt_request &= ~CPU_INTERRUPT_SMI;
+    }
     if (env->coco.offline) {
         interrupt_request &= CPU_INTERRUPT_POLL;
     } else if (env->coco.wait_sipi) {
