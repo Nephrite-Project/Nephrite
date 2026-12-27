@@ -115,6 +115,7 @@ static const char *vmpl_leave(CPUState *cs, uint64_t exit_code)
     unsigned int vmpl = env->coco.slot;
     X86CocoVMPL *v = &env->coco.vmpls[vmpl];
     g_autofree uint8_t *page = g_malloc0(TARGET_PAGE_SIZE);
+    struct sev_es_save_area *s = (struct sev_es_save_area *)page;
     const char *why;
 
     v->ghcb = env->coco.ghcb;
@@ -123,16 +124,16 @@ static const char *vmpl_leave(CPUState *cs, uint64_t exit_code)
     v->nmi_masked = env->hflags2 & HF2_NMI_MASK;
     if (v->vmsa == VMSA_LAUNCHED && !env->coco.launched) {
         /* What it was launched with, but for the registers, as saved now. */
-        struct sev_es_save_area *s = (struct sev_es_save_area *)page;
-
         s->sev_features = cpu_to_le64(env->coco.features);
     } else {
         why = vmsa_access(env, vmpl, page, false);
         if (why) {
             return why;
         }
+        x86_vmsa_tweak(s);
     }
-    x86_vmsa_save(env, (struct sev_es_save_area *)page, exit_code);
+    x86_vmsa_save(env, s, exit_code);
+    x86_vmsa_tweak(s);
     return vmsa_access(env, vmpl, page, true);
 }
 
@@ -154,6 +155,7 @@ static bool vmpl_enter(CPUState *cs, unsigned int vmpl)
         return false;
     }
     if (!why) {
+        x86_vmsa_tweak(s);
         why = x86_vmsa_illegal(env, s, v->features);
     }
     if (why) {

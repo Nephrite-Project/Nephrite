@@ -391,6 +391,7 @@ Confidential guests, on any Linux host, without any protection
   the GHCB's events for the #HV doorbell page, IPIs, the timer, and APIC IDs.
 * Alternate Injection at VMPL1 to VMPL3 of such guests, by
   ``alternate-injection=on``.
+* VMSA register protection for SEV-SNP guests, by ``vmsa-reg-prot=on``.
 * Secure AVIC for SEV-SNP guests, by ``secure-avic=on`` on a processor that has
   it (``secure-avic``), as ``EPYC-Venice``.
 * A SEV-SNP guest is not launched on the models of Family 17h, which have no

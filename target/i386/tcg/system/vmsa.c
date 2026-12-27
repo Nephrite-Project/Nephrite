@@ -9,6 +9,7 @@
 
 #include "qemu/osdep.h"
 #include "qemu/bitops.h"
+#include "qemu/guest-random.h"
 #include "cpu.h"
 #include "coco.h"
 #include "exec/cputlb.h"
@@ -136,6 +137,55 @@ static const VMSAField vmsa_fields[] = {
     FRD(7, fred_ssp3, true),
     FRD(8, fred_config, true),
 };
+
+/*
+ * VMSA register protection (15.36.17.4): the quadwords that REG_PROT_NONCE is
+ * XORed into. AMD leaves them to the processor, of which the guest learns by
+ * the secrets page's VMSA_TWEAK_BITMAP (56860 rev. 1.60, 8.18.2.2 and Table
+ * 77). Here, they are those of RIP, CR2, and the general and vector registers.
+ */
+#define TWEAKED(first, last) {                                          \
+        offsetof(struct sev_es_save_area, first),                       \
+        endof(struct sev_es_save_area, last),                           \
+    }
+
+static const struct {
+    uint16_t start;
+    uint16_t end;
+} vmsa_tweaked[] = {
+    TWEAKED(rip, rip),
+    TWEAKED(rsp, rsp),
+    TWEAKED(rax, rax),
+    TWEAKED(cr2, cr2),
+    TWEAKED(rcx, rbx),
+    TWEAKED(rbp, r15),
+    TWEAKED(fpreg_xmm, fpreg_ymm),
+};
+
+void x86_vmsa_tweak_bitmap(uint8_t bitmap[64])
+{
+    memset(bitmap, 0, 64);
+    for (int i = 0; i < ARRAY_SIZE(vmsa_tweaked); i++) {
+        for (int k = vmsa_tweaked[i].start; k < vmsa_tweaked[i].end; k += 8) {
+            bitmap[k / 64] |= 1 << (k / 8 % 8);
+        }
+    }
+}
+
+void x86_vmsa_tweak(struct sev_es_save_area *v)
+{
+    uint8_t *page = (uint8_t *)v;
+    uint64_t nonce = le64_to_cpu(v->reg_prot_nonce);
+
+    if (!(le64_to_cpu(v->sev_features) & SVM_SEV_FEAT_VMSA_REG_PROT)) {
+        return;
+    }
+    for (int i = 0; i < ARRAY_SIZE(vmsa_tweaked); i++) {
+        for (int k = vmsa_tweaked[i].start; k < vmsa_tweaked[i].end; k += 8) {
+            stq_le_p(page + k, ldq_le_p(page + k) ^ nonce);
+        }
+    }
+}
 
 static void vmsa_save_seg(struct vmcb_seg *s, const SegmentCache *sc)
 {
@@ -496,4 +546,8 @@ void x86_vmsa_save(CPUX86State *env, struct sev_es_save_area *v,
     v->guest_exit_info_2 = 0;
     v->guest_exit_int_info = 0;
     v->guest_nrip = cpu_to_le64(env->eip);
+    if (env->coco.features & SVM_SEV_FEAT_VMSA_REG_PROT) {
+        qemu_guest_getrandom_nofail(&v->reg_prot_nonce,
+                                    sizeof(v->reg_prot_nonce));
+    }
 }
