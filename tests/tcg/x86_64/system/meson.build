@@ -35,6 +35,44 @@ foreach t: tcg_tests['multiarch-softmmu']['tests']
   endforeach
 endforeach
 
+# Tests that run as a TD, whose firmware they are, on an emulated TDX module
+if 'CONFIG_TDX' in config_all_devices
+  tdx_cflags = ['-O1', '-nostdlib', '-ffreestanding', '-fno-pic', '-no-pie',
+                '-mcmodel=large', '-mgeneral-regs-only', '-mno-red-zone',
+                '-fcf-protection=none', '-fno-stack-protector',
+                '-Wa,--noexecstack',
+                '-I', minilib_dir, minilib_printf, files('tdx-boot.S')[0],
+                files('tdx-lib.c')[0],
+                '-Wl,-T', files('tdx.ld')[0],
+                '-Wl,--oformat=binary',
+                '-Wl,--no-warn-rwx-segments',
+                '-Wl,--build-id=none']
+  tdx_variants = {
+    'tdx-tdcall.c': {'': []},
+  }
+  foreach src, variants: tdx_variants
+    foreach suffix, v: variants
+      setup = {
+        'cflags': tdx_cflags + (v.length() > 2 ? [v[2]] : []),
+        'qemu_args': ['-accel', 'tcg',
+                      '-machine', 'q35,confidential-guest-support=tdx0',
+                      '-object', 'tdx-guest,id=tdx0' + v.get(1, ''),
+                      '-cpu', 'SapphireRapids' + v.get(0, ''),
+                      '-smp', '2', '-m', '256M',
+                      '-display', 'none', '-vga', 'none', '-nodefaults',
+                      '-device', 'isa-debugcon,chardev=stdio',
+                      '-chardev', 'stdio,id=stdio',
+                      '-device', 'isa-debug-exit,iobase=0xf4,iosize=0x4',
+                      '-bios'],
+      }
+      if suffix != ''
+        setup += {'exe_name': fs.stem(src) + suffix}
+      endif
+      tests += {src: setup}
+    endforeach
+  endforeach
+endif
+
 tests += {
   'patch-target.c': {
     'cflags': cflags,
