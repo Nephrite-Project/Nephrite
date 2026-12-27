@@ -154,6 +154,15 @@ sev_tests += [
   ['sev-msr.c', '', [], 'EPYC-Genoa', '', '^PASS'],
 ]
 
+# Secure AVIC, which takes a processor that has it.
+sev_tests += [
+  ['sev-snp-savic.c', '', [], 'EPYC-Venice', ',secure-avic=on', '^PASS'],
+  ['sev-snp-savic.c', '', [], 'EPYC-Turin', ',secure-avic=on',
+   'needs a processor with Secure AVIC'],
+  ['sev-snp-savic.c', '', [], 'EPYC-Turin,+secure-avic', ',secure-avic=on',
+   '^PASS'],
+]
+
 # VMSAs that VMRUN refuses: how each is spoilt, and what for.
 foreach name, how: {
   'svme': ['vmsa[VMSA_EFER]&=~EFER_SVME', 'EFER.SVME'],
@@ -191,7 +200,7 @@ sev_built = []
 foreach t: sev_tests
   exe = fs.stem(t[0]) + t[1]
   setup = {
-    'test_name': exe + '-' + t[3] + t[4].replace(',', '-').replace('=', '-'),
+    'test_name': exe + '-' + (t[3] + t[4]).replace(',', '-').replace('=', '-'),
     'qemu_args': sev_args + ['-cpu', t[3], '-object', sev_snp + t[4], '-bios'],
     'wrapper': [expect_output, t[5]]
   }

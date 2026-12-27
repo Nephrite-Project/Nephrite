@@ -20,6 +20,11 @@ void apic_init_reset(APICCommonState *s);
 void apic_sipi(APICCommonState *s);
 void apic_poll_irq(APICCommonState *s);
 void apic_write_eoi(APICCommonState *s);
+/*
+ * Moves all vectors that wait to IRR, for a guest whose APIC is not this one;
+ * level-triggered ones stay in service here until an EOI.
+ */
+void apic_take_requests(APICCommonState *s, uint32_t irr[8]);
 int apic_get_sipi_vector(APICCommonState *s);
 void apic_send_fixed_ipi(uint32_t dest, uint8_t vector);
 void apic_send_user_ipi(APICCommonState *s, uint32_t ndst, uint8_t vector);

@@ -316,6 +316,10 @@ static const char *vmsa_illegal(CPUX86State *env,
     if (!(le64_to_cpu(v->xcr0) & 1)) {
         return "XCR0[0] is clear";
     }
+    if ((x86_coco.features & SVM_SEV_FEAT_SECURE_AVIC) &&
+        !x86_savic_ctl_valid(le64_to_cpu(v->secure_avic_ctl))) {
+        return "SECURE_AVIC_CTL has a reserved bit or no page";
+    }
     if (le64_to_cpu(v->sev_features) != x86_coco.features) {
         return "SEV_FEATURES are not those that the guest was launched with";
     }
@@ -407,6 +411,9 @@ static void vmsa_load(CPUX86State *env, const struct sev_es_save_area *v)
 
     env->coco.vmpl = v->vmpl & 3;
     env->coco.features = le64_to_cpu(v->sev_features);
+    if (env->coco.features & SVM_SEV_FEAT_SECURE_AVIC) {
+        x86_savic_load(env, le64_to_cpu(v->secure_avic_ctl));
+    }
     env->hflags2 |= HF2_GIF_MASK | HF2_VGIF_MASK;
     env->hflags2 &= ~HF2_NMI_MASK;
     env->hflags &= ~(HF_INHIBIT_IRQ_MASK | HF_RF_MASK);

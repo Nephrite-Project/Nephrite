@@ -168,6 +168,17 @@ int sev_fw_get_cpuid(CPUState *cs, struct kvm_cpuid2 *cpuid)
         g_new0(struct kvm_cpuid_entry2, KVM_MAX_CPUID_ENTRIES);
     uint32_t n = kvm_x86_build_cpuid(cpu_env(cs), entries, 0);
 
+    if (fw.vmsa_features & SVM_SEV_FEAT_SECURE_AVIC) {
+        /* The hypervisor's leaves, which these guests go by. */
+        for (uint32_t leaf = 0x40000000; leaf <= 0x40000001; leaf++) {
+            struct kvm_cpuid_entry2 *c = &entries[n++];
+
+            assert(n <= KVM_MAX_CPUID_ENTRIES);
+            c->function = leaf;
+            cpu_x86_cpuid(cpu_env(cs), leaf, 0, &c->eax, &c->ebx, &c->ecx,
+                          &c->edx);
+        }
+    }
     if (n > cpuid->nent) {
         return -E2BIG;
     }

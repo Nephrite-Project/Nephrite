@@ -120,6 +120,10 @@ void x86_coco_cpu_reset(X86CPU *cpu)
     env->coco.offline = false;
     env->coco.vmsa_pending = false;
     env->coco.vmpl = 0;
+    env->coco.savic_registered = 0;
+    if (x86_coco.type == X86_COCO_SEV_SNP) {
+        x86_savic_load(env, 0);
+    }
     env->coco.tsc_scale = 0;
     env->coco.tsc_offset = 0;
     if (x86_coco.type != X86_COCO_TDX) {
@@ -136,9 +140,18 @@ void x86_coco_cpu_reset(X86CPU *cpu)
 #endif
 }
 
-/* A TD's is in x2APIC mode for good, its timer's clock at 25 MHz. */
+/*
+ * A TD's is in x2APIC mode for good, its timer's clock at 25 MHz. Secure AVIC
+ * has the x2APIC's interface only (15.36.21.1).
+ */
 void x86_coco_cpu_after_reset(X86CPU *cpu)
 {
+    if ((x86_coco.features & SVM_SEV_FEAT_SECURE_AVIC) && cpu->apic_state) {
+        cpu_set_apic_base(cpu->apic_state,
+                          APIC_DEFAULT_ADDRESS | MSR_IA32_APICBASE_ENABLE |
+                          MSR_IA32_APICBASE_EXTD |
+                          (cpu_is_bsp(cpu) ? MSR_IA32_APICBASE_BSP : 0));
+    }
 #ifdef CONFIG_TDX
     if (x86_coco.type == X86_COCO_TDX && cpu->apic_state) {
         cpu_set_apic_base(cpu->apic_state,
@@ -250,6 +263,8 @@ bool x86_coco_msr_direct(CPUX86State *env, uint32_t msr, bool write)
         return env->features[FEAT_7_0_ECX] & CPUID_7_0_ECX_CET_SHSTK;
     case MSR_AMD64_GUEST_TSC_FREQ:
         return !write && (env->coco.features & SVM_SEV_FEAT_SECURE_TSC);
+    case MSR_AMD64_SECURE_AVIC_CTL:
+        return true;
     default:
         return false;
     }
@@ -265,6 +280,11 @@ static bool sev_es_nae(CPUX86State *env, uint32_t type, uint64_t param)
 {
     switch (type) {
     case SVM_EXIT_MSR:
+        /* Secure AVIC looks at those of the x2APIC itself, once enabled. */
+        if (env->coco.savic && (uint32_t)env->regs[R_ECX] >= MSR_APIC_START &&
+            (uint32_t)env->regs[R_ECX] <= MSR_APIC_END) {
+            return false;
+        }
         return !x86_coco_msr_direct(env, env->regs[R_ECX], param);
     case SVM_EXIT_READ_DR7:
     case SVM_EXIT_WRITE_DR7:

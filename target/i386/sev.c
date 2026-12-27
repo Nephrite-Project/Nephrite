@@ -1862,7 +1862,8 @@ static int sev_init_supported_features(ConfidentialGuestSupport *cgs,
     if (!kvm_enabled()) {
         sev_common->supported_sev_features = SVM_SEV_FEAT_DEBUG_SWAP |
             (sev_snp_enabled() ? SVM_SEV_FEAT_SNP_ACTIVE |
-                                 SVM_SEV_FEAT_SECURE_TSC : 0);
+                                 SVM_SEV_FEAT_SECURE_TSC |
+                                 SVM_SEV_FEAT_SECURE_AVIC : 0);
         return 0;
     }
 
@@ -3420,6 +3421,17 @@ static bool sev_snp_guest_get_secure_tsc(Object *obj, Error **errp)
     return is_sev_feature_set(SEV_COMMON(obj), SVM_SEV_FEAT_SECURE_TSC);
 }
 
+static bool sev_snp_guest_get_secure_avic(Object *obj, Error **errp)
+{
+    return is_sev_feature_set(SEV_COMMON(obj), SVM_SEV_FEAT_SECURE_AVIC);
+}
+
+static void sev_snp_guest_set_secure_avic(Object *obj, bool value,
+                                          Error **errp)
+{
+    sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_SECURE_AVIC, value);
+}
+
 static void sev_snp_guest_set_secure_tsc(Object *obj, bool value, Error **errp)
 {
     sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_SECURE_TSC, value);
@@ -3485,6 +3497,9 @@ sev_snp_guest_class_init(ObjectClass *oc, const void *data)
     object_class_property_add_bool(oc, "secure-tsc",
                                   sev_snp_guest_get_secure_tsc,
                                   sev_snp_guest_set_secure_tsc);
+    object_class_property_add_bool(oc, "secure-avic",
+                                  sev_snp_guest_get_secure_avic,
+                                  sev_snp_guest_set_secure_avic);
     object_class_property_add(oc, "tsc-frequency", "uint32", &uint64_type_info,
                               sev_snp_guest_get_tsc_frequency,
                               sev_snp_guest_set_tsc_frequency, NULL, NULL);

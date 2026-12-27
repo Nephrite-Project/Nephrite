@@ -372,6 +372,8 @@ Confidential guests, on any Linux host, without any protection
 * ``implicit-conversion=off`` on the ``sev-guest`` and ``sev-snp-guest``
   objects stops a guest that uses a page as private or shared without having
   asked for it, where KVM's host converts the page.
+* Secure AVIC for SEV-SNP guests, by ``secure-avic=on`` on a processor that has
+  it (``secure-avic``), as ``EPYC-Venice``.
 * A SEV-SNP guest is not launched on the models of Family 17h, which have no
   SEV-SNP, nor with ``secure-tsc=on`` on ``EPYC-Milan``, which has no Secure
   TSC.

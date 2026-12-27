@@ -310,6 +310,10 @@ bool x86_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
         do_smm_enter(cpu, hlt_woke);
         break;
     case CPU_INTERRUPT_NMI:
+        if (env->coco.savic && !x86_savic_take_nmi(env)) {
+            cpu_reset_interrupt(cs, CPU_INTERRUPT_NMI);
+            return false;
+        }
         cpu_svm_check_intercept_param(env, SVM_EXIT_NMI, 0, 0);
         /* A second NMI stays pending, blocked until IRET. */
         if (env->nmi_second) {
@@ -338,6 +342,11 @@ bool x86_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
         x86_machine_check(env);
         break;
     case CPU_INTERRUPT_HARD:
+        if (env->coco.savic) {
+            cpu_reset_interrupt(cs, CPU_INTERRUPT_HARD);
+            x86_savic_enter(env);
+            return false;
+        }
         cpu_svm_check_intercept_param(env, SVM_EXIT_INTR, 0, 0);
         cpu_reset_interrupt(cs, CPU_INTERRUPT_HARD |
                                 (env->svm_avic ? 0 : CPU_INTERRUPT_VIRQ));

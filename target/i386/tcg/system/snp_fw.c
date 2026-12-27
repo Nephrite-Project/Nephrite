@@ -367,6 +367,13 @@ static bool snp_processor_valid(CPUX86State *env)
                      "TSC (snp-secure-tsc), as from EPYC-Genoa on");
         return false;
     }
+    if ((x86_coco.features & SVM_SEV_FEAT_SECURE_AVIC) &&
+        !(env->features[FEAT_8000_001F_EAX] &
+          CPUID_8000_001F_EAX_SECURE_AVIC)) {
+        error_report("SEV-SNP: secure-avic=on needs a processor with Secure "
+                     "AVIC (secure-avic), as EPYC-Venice");
+        return false;
+    }
     return true;
 }
 

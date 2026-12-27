@@ -49,6 +49,7 @@ bool sev_snp_enabled(void);
 #define SVM_SEV_FEAT_SNP_ACTIVE     BIT(0)
 #define SVM_SEV_FEAT_DEBUG_SWAP     BIT(5)
 #define SVM_SEV_FEAT_SECURE_TSC     BIT(9)
+#define SVM_SEV_FEAT_SECURE_AVIC    BIT(16)
 
 typedef struct SevKernelLoaderContext {
     char *setup_data;
@@ -132,7 +133,7 @@ struct QEMU_PACKED sev_es_save_area {
     uint64_t rcx;
     uint64_t rdx;
     uint64_t rbx;
-    uint64_t reserved_0x320; /* rsp already available at 0x01d8 */
+    uint64_t secure_avic_ctl;
     uint64_t rbp;
     uint64_t rsi;
     uint64_t rdi;
