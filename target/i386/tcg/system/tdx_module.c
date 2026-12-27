@@ -3,7 +3,7 @@
  *
  * How a TD is launched, and TDCALL; tdx_virt.c has what a TD meets in place of
  * a processor, and tdx_host.c the hypervisor. Section and table numbers are
- * of the Intel TDX Module Base Architecture Specification 348549-008, and,
+ * of the Intel TDX Module Base Architecture Specification 348549-009, and,
  * where said, of the Application Binary Interface Reference 348551-009 (ABI)
  * and the Guest-Host Communication Interface 1.5, 348552-007 (GHCI). Where
  * they leave a choice to the VMM, this does what Linux 7.3's KVM does.

@@ -3,7 +3,7 @@
  *
  * The instructions, registers, and CPUID leaves that the Intel TDX module lets
  * a TD have, and those that it makes exceptions of. Section and table numbers
- * are of the Intel TDX Module Base Architecture Specification 348549-008, and,
+ * are of the Intel TDX Module Base Architecture Specification 348549-009, and,
  * where said, of the Application Binary Interface Reference 348551-009 (ABI).
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
