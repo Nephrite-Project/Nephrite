@@ -66,6 +66,7 @@
 #define GHCB_VALID_BITMAP           0x3f0
 #define GHCB_SHARED_BUFFER          0x800
 #define GHCB_SHARED_BUFFER_END      0xff0
+#define GHCB_VERSION                0xffa
 #define GHCB_USAGE                  0xffc
 
 /* SW_EXITCODE beyond SVM's exit codes (Table 7). */
@@ -121,6 +122,50 @@ static bool shared_rw(hwaddr gpa, void *buf, size_t len, bool write)
 {
     return address_space_rw(&address_space_memory, gpa, MEMTXATTRS_UNSPECIFIED,
                             buf, len, write) == MEMTX_OK;
+}
+
+/*
+ * A host with implicit-conversion=off reaches no page that the guest still has
+ * as private, where another one reads zeroes (WHAT the page is for).
+ */
+static void strict_shared(CPUX86State *env, hwaddr gpa, const char *what)
+{
+    if (x86_coco.strict && env->coco.type == X86_COCO_SEV_SNP &&
+        coco_page_private(gpa)) {
+        x86_coco_fatal(env, 0, "implicit-conversion=off: the %s at 0x%"
+                       HWADDR_PRIx " that CPU %d gives with the VMGEXIT before "
+                       "0x%" PRIx64 " is private", what, gpa & TARGET_PAGE_MASK,
+                       env_cpu(env)->cpu_index, (uint64_t)env->eip);
+    }
+}
+
+/*
+ * What such a host ends the guest for as well: a GHCB that was not registered,
+ * as 2.3.2 has it, though KVM only answers with an error, and one of a SEV-ES
+ * guest that it reads as ciphertext.
+ */
+static void strict_ghcb(CPUX86State *env, hwaddr gpa, const uint8_t *page)
+{
+    const char *why = NULL;
+
+    if (!x86_coco.strict) {
+        return;
+    }
+    if (env->coco.type == X86_COCO_SEV_SNP) {
+        if (env->coco.ghcb_registered != gpa) {
+            why = "was not registered";
+        }
+    } else if (ldl_le_p(page + GHCB_USAGE)) {
+        why = "has no valid usage, as if it were not shared";
+    }
+    if (why) {
+        x86_coco_fatal(env, 0, "implicit-conversion=off: the GHCB at 0x%"
+                       HWADDR_PRIx " that CPU %d uses with the VMGEXIT before "
+                       "0x%" PRIx64 " %s (usage 0x%x, version %u)", gpa,
+                       env_cpu(env)->cpu_index, (uint64_t)env->eip, why,
+                       ldl_le_p(page + GHCB_USAGE),
+                       lduw_le_p(page + GHCB_VERSION));
+    }
 }
 
 static bool ghcb_valid(const GHCB *g, unsigned int field)
@@ -331,6 +376,8 @@ static void ghcb_guest_request(GHCB *g)
         ghcb_malformed(g, GHCB_ERR_INPUT);
         return;
     }
+    strict_shared(g->env, g->info1, "request page");
+    strict_shared(g->env, g->info2, "response page");
     if (g->code == GHCB_EXIT_EXT_GUEST_REQUEST &&
         shared_rw(g->info1 + SNP_MSG_TYPE, &type, 1, false) &&
         type == SNP_MSG_REPORT_REQ) {
@@ -340,6 +387,7 @@ static void ghcb_guest_request(GHCB *g)
             return;
         }
         if (g->rbx) {
+            strict_shared(g->env, g->rax, "certificates' page");
             shared_rw(g->rax, (void *)end_of_table, sizeof(end_of_table),
                       true);
         }
@@ -482,6 +530,7 @@ static void ghcb_msr_protocol(CPUX86State *env)
         if (!snp) {
             ghcb_terminate(env, 0, 0, msr);
         }
+        strict_shared(env, msr, "GHCB to register");
         env->coco.ghcb_registered = msr & ~GHCB_MSR_INFO_MASK;
         env->coco.ghcb = env->coco.ghcb_registered | GHCB_MSR_REG_GPA_RESP;
         break;
@@ -580,6 +629,10 @@ static void ghcb_event(GHCB *g)
         env->hflags2 &= ~HF2_NMI_MASK;
         break;
     case GHCB_EXIT_JUMP_TABLE:
+        /*
+         * Table 7 has it unsupported for SEV-SNP guests, but KVM serves it,
+         * and edk2, which asks for it there too, ends at an error.
+         */
         if (g->info1 == 0) {
             ap_jump_table = g->info2;
         } else if (g->info1 == 1) {
@@ -650,6 +703,8 @@ void HELPER(vmgexit)(CPUX86State *env)
                       ", which is no memory\n", gpa);
         return;
     }
+    strict_shared(env, gpa, "GHCB");
+    strict_ghcb(env, gpa, g->page);
     memcpy(g->valid, g->page + GHCB_VALID_BITMAP, sizeof(g->valid));
     memset(g->page + GHCB_VALID_BITMAP, 0, sizeof(g->valid));
     g->rax = ghcb_get(g, GHCB_RAX);

@@ -158,6 +158,20 @@ foreach name, how: {
                  'VMRUN refuses the VMSA .*: .*' + how[1]]]
 endforeach
 
+# A host that converts no page by itself, for a guest that does all right and
+# for those that do not.
+sev_strict = ['^PASS',
+              'PVALIDATE as private memory at 0x63000',
+              'a write as shared memory',
+              'a read as private memory at 0x63000',
+              'GHCB to register .* is private',
+              'was not registered']
+foreach n: range(sev_strict.length())
+  sev_tests += [['sev-snp-strict.c', '-' + n.to_string(),
+                 ['-DSTRICT_CASE=' + n.to_string()],
+                 'EPYC-Milan', ',implicit-conversion=off', sev_strict[n]]]
+endforeach
+
 sev_built = []
 foreach t: sev_tests
   exe = fs.stem(t[0]) + t[1]

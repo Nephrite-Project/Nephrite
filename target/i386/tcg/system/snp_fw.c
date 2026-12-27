@@ -401,6 +401,9 @@ static int snp_launch_finish(struct kvm_sev_snp_launch_finish *f, int *error)
     gctx.vcek_dis = f->vcek_disabled;
     memcpy(gctx.host_data, f->host_data, sizeof(gctx.host_data));
     gctx.launched = true;
+    if (x86_coco.strict) {
+        coco_private_withdraw();
+    }
     tcg_private_ram_seal(true);
     return 0;
 }

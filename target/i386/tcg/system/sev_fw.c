@@ -157,6 +157,11 @@ int sev_fw_set_tsc_khz(uint32_t tsc_khz)
     return 0;
 }
 
+void sev_fw_set_implicit_conversion(bool on)
+{
+    x86_coco.strict = !on;
+}
+
 int sev_fw_get_cpuid(CPUState *cs, struct kvm_cpuid2 *cpuid)
 {
     g_autofree struct kvm_cpuid_entry2 *entries =

@@ -55,8 +55,8 @@ static void rmp_result(CPUX86State *env, uint32_t code, int cf)
  * nested page faults of either. RMPQUERY, which only READS, has no size that
  * could mismatch.
  */
-static uint32_t *rmp_operand(CPUX86State *env, bool huge, bool reads,
-                             hwaddr *gpa, uintptr_t ra)
+static uint32_t *rmp_operand(CPUX86State *env, const char *insn, bool huge,
+                             bool reads, hwaddr *gpa, uintptr_t ra)
 {
     target_ulong va = env->regs[R_EAX] & TARGET_PAGE_MASK;
     uint32_t *flags;
@@ -85,7 +85,7 @@ static uint32_t *rmp_operand(CPUX86State *env, bool huge, bool reads,
                        ", which is no memory, for private memory", *gpa);
     }
     if (!coco_page_private(*gpa)) {
-        x86_coco_implicit_convert(env, *gpa, true, "an RMP instruction", ra);
+        x86_coco_implicit_convert(env, *gpa, true, insn, ra);
     }
     if (!huge && !reads && (*flags & COCO_PAGE_2M)) {
         coco_smash(*gpa);
@@ -105,7 +105,7 @@ void HELPER(pvalidate)(CPUX86State *env)
         raise_exception_err_ra(env, EXCP0D_GPF, 0, ra);
     }
     RCU_READ_LOCK_GUARD();
-    flags = rmp_operand(env, huge, false, &gpa, ra);
+    flags = rmp_operand(env, "PVALIDATE", huge, false, &gpa, ra);
     if (!flags) {
         return;
     }
@@ -163,7 +163,7 @@ void HELPER(rmpadjust)(CPUX86State *env)
         return;
     }
     RCU_READ_LOCK_GUARD();
-    flags = rmp_operand(env, huge, false, &gpa, ra);
+    flags = rmp_operand(env, "RMPADJUST", huge, false, &gpa, ra);
     if (!flags) {
         return;
     }
@@ -213,7 +213,7 @@ void HELPER(rmpquery)(CPUX86State *env)
         return;
     }
     RCU_READ_LOCK_GUARD();
-    flags = rmp_operand(env, false, true, &gpa, ra);
+    flags = rmp_operand(env, "RMPQUERY", false, true, &gpa, ra);
     if (!flags) {
         return;
     }

@@ -369,6 +369,9 @@ Confidential guests, on any Linux host, without any protection
   emulates (``vmpl``, ``rmpquery``, ``snp-secure-tsc``, ``sme-coherent``, and
   ``sev-debug-swap``), which other models can be given by hand. RMPQUERY is
   #UD without its bit, as on ``EPYC-Milan``.
+* ``implicit-conversion=off`` on the ``sev-guest`` and ``sev-snp-guest``
+  objects stops a guest that uses a page as private or shared without having
+  asked for it, where KVM's host converts the page.
 * A SEV-SNP guest is stopped at every VMSA that VMRUN refuses, with the
   reason in the message.
 * Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,
