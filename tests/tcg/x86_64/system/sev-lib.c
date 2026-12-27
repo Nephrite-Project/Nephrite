@@ -19,12 +19,17 @@
 #define IOIO_SIZE_8         (1 << 4)
 
 #define GHCB_RAX            (0x1f8 / 8)
+#define GHCB_RCX            (0x308 / 8)
+#define GHCB_RDX            (0x310 / 8)
 #define GHCB_EXITCODE       (0x390 / 8)
 #define GHCB_EXITINFO1      (0x398 / 8)
 #define GHCB_EXITINFO2      (0x3a0 / 8)
 #define GHCB_SCRATCH        (0x3a8 / 8)
 #define GHCB_BITMAP         (0x3f0 / 8)
 #define GHCB_BUFFER         0x800
+#define EXIT_MSR            0x7c
+#define EXIT_MMIO_READ      0x80000001
+#define EXIT_MMIO_WRITE     0x80000002
 #define EXIT_PSC            0x80000010
 #define EXIT_AP_CREATION    0x80000013
 #define AP_CREATE           1
@@ -77,6 +82,32 @@ uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
     ghcb_put(GHCB_RAX, rax);
     vmgexit();
     return ghcb()[GHCB_EXITINFO1];
+}
+
+uint64_t sev_mmio_read(uint64_t gpa, int len)
+{
+    ghcb_begin(EXIT_MMIO_READ, gpa, len);
+    ghcb_put(GHCB_SCRATCH, SEV_GHCB + GHCB_BUFFER);
+    ghcb()[GHCB_BUFFER / 8] = 0;
+    vmgexit();
+    return ghcb()[GHCB_BUFFER / 8];
+}
+
+void sev_mmio_write(uint64_t gpa, int len, uint64_t val)
+{
+    ghcb_begin(EXIT_MMIO_WRITE, gpa, len);
+    ghcb_put(GHCB_SCRATCH, SEV_GHCB + GHCB_BUFFER);
+    ghcb()[GHCB_BUFFER / 8] = val;
+    vmgexit();
+}
+
+void sev_msr_event(uint32_t msr, uint64_t val)
+{
+    ghcb_begin(EXIT_MSR, 1, 0);
+    ghcb_put(GHCB_RAX, (uint32_t)val);
+    ghcb_put(GHCB_RCX, msr);
+    ghcb_put(GHCB_RDX, val >> 32);
+    vmgexit();
 }
 
 uint64_t sev_page_state_entry(uint64_t entry)
@@ -257,7 +288,7 @@ uint32_t sev_ap_create(uint64_t *vmsa, uint32_t apic_id, unsigned int vmpl)
 /* volatile, as another vCPU writes it */
 bool sev_wait(const volatile uint32_t *flag, uint32_t val)
 {
-    for (uint64_t i = 0; i < 1000000000 && *flag != val; i++) {
+    for (uint64_t i = 0; i < 20000000 && *flag != val; i++) {
         asm volatile("pause");
     }
     return *flag == val;

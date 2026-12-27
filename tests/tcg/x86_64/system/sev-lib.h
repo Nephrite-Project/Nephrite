@@ -82,6 +82,11 @@ uint64_t sev_msr_protocol(uint64_t request);
 uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
                    uint64_t rax);
 
+/* The hypervisor's accesses to a device and to an MSR for the guest. */
+uint64_t sev_mmio_read(uint64_t gpa, int len);
+void sev_mmio_write(uint64_t gpa, int len, uint64_t val);
+void sev_msr_event(uint32_t msr, uint64_t val);
+
 /*
  * A page state change of the 4 KiB or, where HUGE, 2 MiB at GPA by the GHCB:
  * its SW_EXITINFO2, 0 for success.
