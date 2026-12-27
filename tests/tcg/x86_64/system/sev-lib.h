@@ -14,6 +14,7 @@
 
 #define MSR_SEV_GHCB        0xc0010130
 #define MSR_SEV_STATUS      0xc0010131
+#define MSR_SEV_VTOM        0xc0010135
 #define SEV_STATUS_ES       (1 << 1)
 #define SEV_STATUS_SNP      (1 << 2)
 #define SEV_STATUS_VTOM     (1 << 3)
@@ -81,6 +82,8 @@ static inline void sev_wrmsr(uint32_t msr, uint64_t val)
 extern uint64_t sev_ghcb;
 /* Before anything is printed. */
 void sev_init(void);
+/* Tells the hypervisor the GHCB's address with this bit from then on. */
+void sev_mark_ghcb(uint64_t bit);
 void sev_exit(int status) __attribute__((noreturn));
 /* sev-boot.S calls it for an exception that nothing expected. */
 void sev_unexpected(void);

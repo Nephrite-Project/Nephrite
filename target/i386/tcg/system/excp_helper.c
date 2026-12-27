@@ -1617,6 +1617,7 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
         mmu_idx != MMU_PHYS_IDX) {
         /* The page's address tells rather than the C-bit (15.36.8). */
         a.priv = a.gpa < env->coco.vtom;
+        a.gpa = a.priv ? a.gpa : x86_coco_vtom_gpa(a.gpa);
     }
     if (unlikely(translate)) {
         env->coco.translated_gpa = a.gpa;

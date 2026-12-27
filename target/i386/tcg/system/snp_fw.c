@@ -26,6 +26,7 @@
 #include "crypto/hash.h"
 #include "exec/target_page.h"
 #include "hw/core/boards.h"
+#include "hw/i386/x86.h"
 #include "crypto/p384.h"
 #include "sev.h"
 #include "system/address-spaces.h"
@@ -436,10 +437,25 @@ static bool snp_processor_valid(CPUX86State *env)
     return true;
 }
 
+static uint64_t ram_top(void)
+{
+    const X86MachineState *x86ms = X86_MACHINE(current_machine);
+    const DeviceMemoryState *dm = current_machine->device_memory;
+
+    if (dm) {
+        return dm->base + memory_region_size(&dm->mr);
+    }
+    return x86ms->above_4g_mem_size ?
+           x86ms->above_4g_mem_start + x86ms->above_4g_mem_size :
+           x86ms->below_4g_mem_size;
+}
+
 static int snp_launch_finish(struct kvm_sev_snp_launch_finish *f, int *error)
 {
     CPUState *cs;
 
+    /* The machine has all of its memory by now. */
+    x86_coco.ram_top = ram_top();
     if (f->flags || !snp_processor_valid(cpu_env(first_cpu))) {
         return -EINVAL;
     }
@@ -700,6 +716,9 @@ uint64_t x86_snp_guest_request(hwaddr req, hwaddr resp)
     uint64_t seqno;
     size_t size;
 
+    /* The hypervisor gives the firmware its own addresses of the pages. */
+    req = x86_coco_vtom_gpa(req);
+    resp = x86_coco_vtom_gpa(resp);
     if (address_space_read(&address_space_memory, req, MEMTXATTRS_UNSPECIFIED,
                            m, sizeof(*m))) {
         return SEV_RET_INVALID_ADDRESS;

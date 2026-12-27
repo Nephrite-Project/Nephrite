@@ -164,11 +164,15 @@ static uint64_t ghcb_features(void)
     return features;
 }
 
-/* The hypervisor reaches the guest's shared memory, as devices do. */
+/*
+ * The hypervisor reaches the guest's shared memory, as devices do, by either
+ * of the addresses that it has there with virtual TOM.
+ */
 static bool shared_rw(hwaddr gpa, void *buf, size_t len, bool write)
 {
-    return address_space_rw(&address_space_memory, gpa, MEMTXATTRS_UNSPECIFIED,
-                            buf, len, write) == MEMTX_OK;
+    return address_space_rw(&address_space_memory, x86_coco_vtom_gpa(gpa),
+                            MEMTXATTRS_UNSPECIFIED, buf, len, write) ==
+           MEMTX_OK;
 }
 
 /*
@@ -178,7 +182,7 @@ static bool shared_rw(hwaddr gpa, void *buf, size_t len, bool write)
 static void strict_shared(CPUX86State *env, hwaddr gpa, const char *what)
 {
     if (x86_coco.strict && env->coco.type == X86_COCO_SEV_SNP &&
-        coco_page_private(gpa)) {
+        coco_page_private(x86_coco_vtom_gpa(gpa))) {
         x86_coco_fatal(env, 0, "implicit-conversion=off: the %s at 0x%"
                        HWADDR_PRIx " that CPU %d gives with the VMGEXIT before "
                        "0x%" PRIx64 " is private", what, gpa & TARGET_PAGE_MASK,
@@ -199,7 +203,7 @@ static void strict_ghcb(CPUX86State *env, hwaddr gpa, const uint8_t *page)
         return;
     }
     if (env->coco.type == X86_COCO_SEV_SNP) {
-        if (env->coco.ghcb_registered != gpa) {
+        if (env->coco.ghcb_registered != x86_coco_vtom_gpa(gpa)) {
             why = "was not registered";
         }
     } else if (ldl_le_p(page + GHCB_USAGE)) {
@@ -273,7 +277,7 @@ static void ghcb_malformed(GHCB *g, int reason)
 static uint8_t *ghcb_scratch(GHCB *g, uint64_t len)
 {
     uint64_t gpa = ghcb_get(g, GHCB_SW_SCRATCH);
-    uint64_t offset = gpa - g->gpa;
+    uint64_t offset = x86_coco_vtom_gpa(gpa) - x86_coco_vtom_gpa(g->gpa);
 
     if (offset < GHCB_SHARED_BUFFER || offset > GHCB_SHARED_BUFFER_END ||
         len > GHCB_SHARED_BUFFER_END - offset) {
@@ -433,6 +437,7 @@ static bool psc_one(CPUX86State *env, hwaddr gpa, uint64_t len, bool private)
     CPUState *cs = env_cpu(env);
     TCGExclusive x;
 
+    gpa = x86_coco_vtom_gpa(gpa);
     if (private && !coco_page_flags(gpa, NULL, NULL)) {
         return false;
     }
@@ -634,8 +639,9 @@ static void ghcb_msr_protocol(CPUX86State *env)
             ghcb_terminate(env, 0, 0, msr);
         }
         strict_shared(env, msr, "GHCB to register");
-        env->coco.ghcb_registered = msr & ~GHCB_MSR_INFO_MASK;
-        env->coco.ghcb = env->coco.ghcb_registered | GHCB_MSR_REG_GPA_RESP;
+        msr &= ~GHCB_MSR_INFO_MASK;
+        env->coco.ghcb_registered = x86_coco_vtom_gpa(msr);
+        env->coco.ghcb = msr | GHCB_MSR_REG_GPA_RESP;
         break;
     case GHCB_MSR_PSC_REQ: {
         unsigned int op = extract64(msr, 52, 4);
@@ -991,7 +997,7 @@ static void ghcb_vmgexit(CPUX86State *env)
     g->info2 = ghcb_get(g, GHCB_SW_EXITINFO2);
 
     if (env->coco.type == X86_COCO_SEV_SNP &&
-        env->coco.ghcb_registered != gpa) {
+        env->coco.ghcb_registered != x86_coco_vtom_gpa(gpa)) {
         ghcb_malformed(g, GHCB_ERR_NOT_REGISTERED);
     } else if (ldl_le_p(g->page + GHCB_USAGE)) {
         ghcb_malformed(g, GHCB_ERR_USAGE);

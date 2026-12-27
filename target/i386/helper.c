@@ -342,7 +342,11 @@ static MemTxAttrs x86_debug_attrs(CPUX86State *env, uint64_t *pa, bool priv)
                                    : !(*pa & env->coco.s_bit);
 
         *pa &= ~(env->coco.c_bit | env->coco.s_bit);
-        priv = priv || (env->coco.vtom_on ? *pa < env->coco.vtom : bit);
+        if (env->coco.vtom_on) {
+            bit = *pa < env->coco.vtom;
+            *pa = bit ? *pa : x86_coco_vtom_gpa(*pa);
+        }
+        priv = priv || bit;
         attrs = x86_coco_debug_attrs(*pa, priv);
     }
     attrs.debug = 1;

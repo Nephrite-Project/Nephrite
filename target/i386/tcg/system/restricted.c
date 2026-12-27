@@ -41,6 +41,7 @@ static uint8_t *doorbell_page(CPUX86State *env, hwaddr gpa)
     if (!gpa) {
         return NULL;
     }
+    gpa = x86_coco_vtom_gpa(gpa);
     rb = coco_ram_block(gpa, &offset, &writable);
     if (!rb || !writable || coco_page_private(gpa)) {
         qemu_log_mask(LOG_GUEST_ERROR, "SEV-SNP: the doorbell page at 0x%"
@@ -204,19 +205,20 @@ bool x86_doorbell_event(CPUX86State *env, const X86CocoVMPL *v)
 /* 4.1.10: false where the hypervisor does not take the page. */
 bool x86_doorbell_set(CPUX86State *env, hwaddr gpa)
 {
+    hwaddr plain = x86_coco_vtom_gpa(gpa);
     bool writable;
 
     WITH_RCU_READ_LOCK_GUARD() {
         ram_addr_t offset;
 
         if (!gpa || (gpa & ~TARGET_PAGE_MASK) ||
-            !coco_ram_block(gpa, &offset, &writable) || !writable) {
+            !coco_ram_block(plain, &offset, &writable) || !writable) {
             return false;
         }
     }
-    if (coco_page_private(gpa)) {
+    if (coco_page_private(plain)) {
         /* It may take it from the guest (5.4.1). */
-        x86_coco_implicit_convert(env, gpa, false, "a doorbell page", 0);
+        x86_coco_implicit_convert(env, plain, false, "a doorbell page", 0);
     }
     env->coco.doorbell = (X86CocoDoorbell) { .gpa = gpa };
     return true;

@@ -4296,6 +4296,11 @@ bool x86_coco_apic_realize(X86CPU *cpu, Error **errp);
 void x86_coco_apic_unrealize(X86CPU *cpu);
 /* Those of the features that TCG has that the machine's guest can have. */
 uint64_t x86_coco_supported_features(FeatureWord w, uint64_t features);
+/*
+ * The hypervisor's mapping of an address that virtual TOM makes shared: the
+ * one of the memory that the guest names by it.
+ */
+hwaddr x86_coco_vtom_gpa(hwaddr gpa);
 /* A debugger's access to the view PRIV of the page at GPA. */
 MemTxAttrs x86_coco_debug_attrs(hwaddr gpa, bool priv);
 #endif

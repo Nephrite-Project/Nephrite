@@ -48,8 +48,12 @@ typedef struct X86CocoState {
     uint64_t features;
     /* The rate that the guest's TSC is to have, or 0: TCG's. */
     uint32_t tsc_khz;
-    /* Virtual TOM of the vCPUs that the guest is launched with. */
+    /*
+     * Virtual TOM of the vCPUs that the guest is launched with, and where the
+     * guest's memory ends.
+     */
     uint64_t vtom;
+    uint64_t ram_top;
     /*
      * The hypervisor runs vCPUs at other VMPLs than 0, whose VMSAs can have
      * these SEV_FEATURES beyond the launch's.
