@@ -201,7 +201,9 @@ sev_strict = ['^PASS',
               'a write as shared memory',
               'a read as private memory at 0x63000',
               'GHCB to register .* is private',
-              'was not registered']
+              'was not registered',
+              '^PASS',
+              'MSR protocol request 0x1080 .* reserved bits']
 foreach n: range(sev_strict.length())
   sev_tests += [['sev-snp-strict.c', '-' + n.to_string(),
                  ['-DSTRICT_CASE=' + n.to_string()],

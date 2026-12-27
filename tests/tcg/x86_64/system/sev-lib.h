@@ -87,6 +87,8 @@ uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
  * its SW_EXITINFO2, 0 for success.
  */
 uint64_t sev_page_state(uint64_t gpa, bool huge, bool private);
+/* The same for an entry of the caller's. */
+uint64_t sev_page_state_entry(uint64_t entry);
 
 /*
  * Register REG, 0 to 3 for EAX to EDX, of a CPUID leaf without subleaves:

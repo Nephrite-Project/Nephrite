@@ -79,16 +79,21 @@ uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
     return ghcb()[GHCB_EXITINFO1];
 }
 
-uint64_t sev_page_state(uint64_t gpa, bool huge, bool private)
+uint64_t sev_page_state_entry(uint64_t entry)
 {
     ghcb_begin(EXIT_PSC, 0, 0);
     ghcb_put(GHCB_SCRATCH, SEV_GHCB + GHCB_BUFFER);
     /* The first and last entry, both 0, and the entry (4.1.6). */
     ghcb()[GHCB_BUFFER / 8] = 0;
-    ghcb()[GHCB_BUFFER / 8 + 1] = gpa | (private ? 1ULL : 2ULL) << 52 |
-                                  (uint64_t)huge << 56;
+    ghcb()[GHCB_BUFFER / 8 + 1] = entry;
     vmgexit();
     return ghcb()[GHCB_EXITINFO2];
+}
+
+uint64_t sev_page_state(uint64_t gpa, bool huge, bool private)
+{
+    return sev_page_state_entry(gpa | (private ? 1ULL : 2ULL) << 52 |
+                                (uint64_t)huge << 56);
 }
 
 uint32_t sev_cpuid(uint32_t leaf, int reg)

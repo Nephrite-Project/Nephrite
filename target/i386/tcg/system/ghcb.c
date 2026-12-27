@@ -100,6 +100,7 @@
 #define PSC_MAX_ENTRIES             253
 #define PSC_PRIVATE                 1
 #define PSC_SHARED                  2
+#define PSC_UNSMASH                 4
 
 /* In a guest message's header (SEV-SNP ABI 56860 rev. 1.58, Table 100). */
 #define SNP_MSG_TYPE                0x34
@@ -167,6 +168,20 @@ static void strict_ghcb(CPUX86State *env, hwaddr gpa, const uint8_t *page)
                        env_cpu(env)->cpu_index, (uint64_t)env->eip, why,
                        ldl_le_p(page + GHCB_USAGE),
                        lduw_le_p(page + GHCB_VERSION));
+    }
+}
+
+/*
+ * Nor does such a host look over bits of an MSR protocol request that must be
+ * zero, which KVM ignores: those of GHCBData, REQUEST[63:12], in MBZ.
+ */
+static void strict_request(CPUX86State *env, uint64_t request, uint64_t mbz)
+{
+    if (x86_coco.strict && (request & mbz)) {
+        x86_coco_fatal(env, 0, "implicit-conversion=off: the MSR protocol "
+                       "request 0x%" PRIx64 " that CPU %d makes with the "
+                       "VMGEXIT before 0x%" PRIx64 " has reserved bits set",
+                       request, env_cpu(env)->cpu_index, (uint64_t)env->eip);
     }
 }
 
@@ -428,7 +443,14 @@ static void ghcb_psc(GHCB *g)
         unsigned int pages = huge ? 512 : 1;
 
         stw_le_p(h, cur);
-        if (page > pages || (huge && (gpa & (2 * MiB - 1)))) {
+        /* What Table 9 does not define counts as done for KVM. */
+        if (page > pages || (huge && (gpa & (2 * MiB - 1))) ||
+            (x86_coco.strict && ((entry >> 57) || op < PSC_PRIVATE ||
+                                 op > PSC_UNSMASH || (page && !huge)))) {
+            if (x86_coco.strict) {
+                qemu_log_mask(LOG_GUEST_ERROR, "GHCB: invalid page state "
+                              "change entry 0x%" PRIx64 "\n", entry);
+            }
             ghcb_result(g, 0, PSC_ERR_ENTRY);
             return;
         }
@@ -517,22 +539,26 @@ static void ghcb_msr_protocol(CPUX86State *env)
         unsigned int reg = extract64(msr, 30, 2);
         uint32_t r[4];
 
+        strict_request(env, msr, MAKE_64BIT_MASK(12, 18));
         ghcb_cpuid(env, msr >> 32, 0, r);
         env->coco.ghcb = (uint64_t)r[reg] << 32 | (uint64_t)reg << 30 |
                          GHCB_MSR_CPUID_RESP;
         break;
     }
     case GHCB_MSR_RESET_HOLD_REQ:
+        strict_request(env, msr, ~GHCB_MSR_INFO_MASK);
         env->coco.ghcb = GHCB_MSR_RESET_HOLD_RESP;
         ghcb_reset_hold(env, X86_COCO_HOLD_MSR);
         break;
     case GHCB_MSR_HV_FT_REQ:
+        strict_request(env, msr, ~GHCB_MSR_INFO_MASK);
         env->coco.ghcb = GHCB_FT << 12 | GHCB_MSR_HV_FT_RESP;
         break;
     case GHCB_MSR_PREF_GPA_REQ:
         if (!snp) {
             ghcb_terminate(env, 0, 0, msr);
         }
+        strict_request(env, msr, ~GHCB_MSR_INFO_MASK);
         env->coco.ghcb = ~GHCB_MSR_INFO_MASK | GHCB_MSR_PREF_GPA_RESP;
         break;
     case GHCB_MSR_REG_GPA_REQ:
@@ -550,6 +576,7 @@ static void ghcb_msr_protocol(CPUX86State *env)
         if (!snp) {
             ghcb_terminate(env, 0, 0, msr);
         }
+        strict_request(env, msr, MAKE_64BIT_MASK(56, 8));
         ok = (op == PSC_PRIVATE || op == PSC_SHARED) &&
              psc_one(env, msr & 0xffffffffff000ULL, TARGET_PAGE_SIZE,
                      op == PSC_PRIVATE);

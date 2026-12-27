@@ -8,6 +8,7 @@
 #include "sev-lib.h"
 
 #define GHCB_MSR_REG_GPA    0x012
+#define GHCB_MSR_HV_FT      0x080
 
 /* A page that the guest is launched with, so that it is private. */
 static uint8_t own[4096] __attribute__((aligned(4096)));
@@ -34,6 +35,19 @@ int main(void)
     *at(SEV_FREE) = 1;
     sev_check("using it", *at(SEV_FREE), 1);
     return sev_errors != 0;
+#elif STRICT_CASE == 6
+    /* Page state changes that Table 9 of 56421 does not define. */
+    sev_check("operation 5", sev_page_state_entry(SEV_FREE | 5ULL << 52),
+              1ULL << 32 | 2);
+    sev_check("operation 0", sev_page_state_entry(SEV_FREE), 1ULL << 32 | 2);
+    sev_check("a reserved bit", sev_page_state_entry(SEV_FREE | 2ULL << 52 |
+                                                     1ULL << 63),
+              1ULL << 32 | 2);
+    sev_check("PSMASH", sev_page_state_entry(0x200000 | 3ULL << 52 |
+                                             1ULL << 56), 0);
+    return sev_errors != 0;
+#elif STRICT_CASE == 7
+    sev_msr_protocol(1ULL << 12 | GHCB_MSR_HV_FT);
 #elif STRICT_CASE == 1
     asm volatile("pvalidate" : "+a"(rax) : "c"(0), "d"(1) : "cc", "memory");
 #elif STRICT_CASE == 2

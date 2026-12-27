@@ -75,6 +75,10 @@ kind of access, and the instruction. For SEV-SNP guests, that is
 * a GHCB, or a page for a guest message, that is private when the hypervisor
   gets to it, and a GHCB that was never registered.
 
+It also answers a page state change with an error that has reserved bits set or
+an operation that the GHCB's specification does not define, which KVM takes for
+done, and stops a guest whose request by the GHCB's MSR has reserved bits set.
+
 The exception is the firmware's own image, which the host has as private and
 edk2 looks for flash in by shared accesses: these convert it, with a message
 under ``-d guest_errors``.
@@ -173,6 +177,16 @@ platform gives.
 
 SMM, nested virtualization, MONITOR and MWAIT, migration, and snapshots are
 absent, as on the real platforms. A reset launches the guest anew.
+
+What a guest may get away with here, but not on a real host, is this. Under
+``-d guest_errors``, a message says that it happened, but for the caches.
+
+* A SIPI that comes just before the AP asks for its reset hold starts it, where
+  KVM loses the SIPI: edk2 leaves that gap, which is wider here.
+* There are no caches, and so no stale lines of a page that is accessed both
+  with the C-bit and without it. Processors without the coherency that CPUID
+  Fn8000_001F_EAX bit 10 has, those before ``EPYC-Milan`` among them, need them
+  flushed when a page changes.
 
 Checking what the firmware signs
 --------------------------------

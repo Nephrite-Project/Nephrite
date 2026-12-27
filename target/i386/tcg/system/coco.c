@@ -629,8 +629,12 @@ void x86_coco_sipi(X86CPU *cpu)
     } else if (env->coco.hold == X86_COCO_HOLD_NONE) {
         /*
          * An AP that says it is done just before it asks for a reset hold,
-         * as edk2's do, can be started again in between.
+         * as edk2's do, can be started again in between. KVM loses the SIPI
+         * then, but the vCPUs here are more likely to be that much apart.
          */
+        qemu_log_mask(LOG_GUEST_ERROR, "coco: a SIPI for CPU %d comes before "
+                      "its AP reset hold, where KVM would lose it\n",
+                      cs->cpu_index);
         env->coco.sipi_early = true;
     } else {
         x86_ghcb_hold_sipi(env);
