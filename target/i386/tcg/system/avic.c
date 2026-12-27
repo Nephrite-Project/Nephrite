@@ -20,6 +20,7 @@
 #include "qemu/host-utils.h"
 #include "qemu/main-loop.h"
 #include "cpu.h"
+#include "coco.h"
 #include "exec/target_page.h"
 #include "system/memory.h"
 #include "accel/tcg/cpu-loop.h"
@@ -73,6 +74,7 @@
 #define AVIC_IPI_NOT_RUNNING    1
 #define AVIC_IPI_BAD_TARGET     2
 #define AVIC_IPI_BAD_VECTOR     4
+#define AVIC_IPI_UNACCELERATED  5
 
 /* What AVIC does with a guest access to a vAPIC register (Table 15-22). */
 typedef enum AVICAction {
@@ -124,11 +126,18 @@ static AVICAction avic_action(CPUX86State *env, unsigned int reg, bool write)
 
 static uint32_t avic_get(CPUX86State *env, unsigned int reg)
 {
+    if (env->coco.savic) {
+        return le32_to_cpu(qatomic_read(x86_savic_register(env, reg, 0)));
+    }
     return x86_ldl_phys(env_cpu(env), env->svm_avic_backing + reg);
 }
 
 static void avic_set(CPUX86State *env, unsigned int reg, uint32_t val)
 {
+    if (env->coco.savic) {
+        qatomic_set(x86_savic_register(env, reg, 0), cpu_to_le32(val));
+        return;
+    }
     x86_stl_phys(env_cpu(env), env->svm_avic_backing + reg, val);
 }
 
@@ -170,12 +179,24 @@ static uint32_t avic_update_ppr(CPUX86State *env)
  */
 static void avic_irr_update(CPUState *cs, hwaddr page, int vector, bool set)
 {
-    hwaddr len = 4;
-    uint32_t *word = address_space_map(cs->as,
-                                       page + AVIC_IRR + vector / 32 * 0x10,
-                                       &len, true, MEMTXATTRS_UNSPECIFIED);
+    CPUX86State *env = cpu_env(cs);
+    unsigned int reg = AVIC_IRR + vector / 32 * 0x10;
     uint32_t bit = cpu_to_le32(1u << (vector % 32));
+    hwaddr len = 4;
+    uint32_t *word;
 
+    if (env->coco.savic) {
+        /* Only its own page: others are the guest's to reach. */
+        word = x86_savic_register(env, reg, 0);
+        if (set) {
+            qatomic_or(word, bit);
+        } else {
+            qatomic_and(word, ~bit);
+        }
+        return;
+    }
+    word = address_space_map(cs->as, page + reg, &len, true,
+                             MEMTXATTRS_UNSPECIFIED);
     if (!word) {
         return;
     }
@@ -301,6 +322,9 @@ static G_NORETURN void avic_exit(CPUX86State *env, uint64_t exit_code,
 {
     CPUState *cs = env_cpu(env);
 
+    if (env->coco.savic) {
+        x86_savic_exit(env, exit_code, trap, retaddr);
+    }
     x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, control.exit_info_2),
                  info2);
     if (trap) {
@@ -396,6 +420,10 @@ static void avic_ipi(CPUX86State *env, uint32_t icrl, uint32_t dest,
         avic_irr_update(cs, env->svm_avic_backing, vector, true);
         svm_avic_request(env);
         return;
+    }
+    if (env->coco.savic) {
+        /* There are no tables of other vCPUs (24593 rev. 3.46, 15.36.21.6). */
+        avic_incomplete_ipi(env, icr, AVIC_IPI_UNACCELERATED, 0, retaddr);
     }
     if (shorthand || dest == broadcast_dest) {
         for (uint32_t id = 0; id <= env->svm_avic_max_index; id++) {
@@ -520,6 +548,10 @@ bool svm_x2avic_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *val,
 {
     unsigned int reg = (msr & 0xff) << 4;
 
+    if (env->coco.savic) {
+        /* Its page's faults come before the access. */
+        x86_savic_register(env, 0, retaddr);
+    }
     if (!x2avic_register(msr) || msr == 0x80b || msr == 0x83f) {
         return false;
     }
@@ -539,6 +571,9 @@ bool svm_x2avic_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val,
     unsigned int reg = (msr & 0xff) << 4;
     AVICAction action = avic_action(env, reg, true);
 
+    if (env->coco.savic) {
+        x86_savic_register(env, 0, retaddr);
+    }
     if (!x2avic_register(msr) || x2avic_read_only(msr)) {
         return false;
     }

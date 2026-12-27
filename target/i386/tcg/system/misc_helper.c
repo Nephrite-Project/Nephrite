@@ -1045,6 +1045,13 @@ bool x86_cpu_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val)
         }
         env->coco.ghcb = val;
         break;
+    case MSR_AMD64_SECURE_AVIC_CTL:
+        if (!(env->coco.features & SVM_SEV_FEAT_SECURE_AVIC) ||
+            !x86_savic_ctl_valid(val)) {
+            return false;
+        }
+        x86_savic_load(env, val);
+        break;
     case MSR_VM_HSAVE_PA:
         if (val & (0xfff | ((~0ULL) << env_archcpu(env)->phys_bits))) {
             return false;
@@ -1653,6 +1660,12 @@ bool x86_cpu_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *valp)
             return false;
         }
         val = x86_coco_tsc_freq(NULL);
+        break;
+    case MSR_AMD64_SECURE_AVIC_CTL:
+        if (!(env->coco.features & SVM_SEV_FEAT_SECURE_AVIC)) {
+            return false;
+        }
+        val = env->coco.savic_ctl;
         break;
     case MSR_AMD64_SEV_ES_GHCB:
         if (!x86_coco_is_sev_es(env)) {

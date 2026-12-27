@@ -20,6 +20,7 @@
 #include "accel/tcg/cpu-loop.h"
 #include "exec/helper-proto.h"
 #include "exec/target_page.h"
+#include "sev.h"
 #include "svm.h"
 #include "system/address-spaces.h"
 #include "system/memory.h"
@@ -79,6 +80,7 @@
 #define GHCB_EXIT_GUEST_REQUEST     0x80000011
 #define GHCB_EXIT_EXT_GUEST_REQUEST 0x80000012
 #define GHCB_EXIT_AP_CREATION       0x80000013
+#define GHCB_EXIT_SECURE_AVIC       0x8000001a
 #define GHCB_EXIT_HV_FEATURES       0x8000fffd
 #define GHCB_EXIT_TERM_REQUEST      0x8000fffe
 #define GHCB_EXIT_UNSUPPORTED       0x8000ffff
@@ -271,6 +273,8 @@ static bool ghcb_input_valid(const GHCB *g)
         return rax && rcx;
     case GHCB_EXIT_AP_CREATION:
         return rax || (uint32_t)g->info1 == 2;
+    case GHCB_EXIT_SECURE_AVIC:
+        return rax && (g->info1 || ghcb_valid(g, GHCB_RBX));
     case GHCB_EXIT_MMIO_READ:
     case GHCB_EXIT_MMIO_WRITE:
     case GHCB_EXIT_PSC:
@@ -331,7 +335,12 @@ static void ghcb_msr(GHCB *g)
         ghcb_exception(g, EXCP0D_GPF);
         return;
     }
-    if (g->info1) {
+    if (g->info1 && msr == MSR_IA32_APICBASE &&
+        (env->coco.features & SVM_SEV_FEAT_SECURE_AVIC) &&
+        !(g->rax & MSR_IA32_APICBASE_EXTD)) {
+        /* There is no APIC but in x2APIC mode. */
+        ghcb_exception(g, EXCP0D_GPF);
+    } else if (g->info1) {
         if (!x86_cpu_wrmsr(env, msr, (uint32_t)g->rax | g->rdx << 32)) {
             ghcb_exception(g, EXCP0D_GPF);
         }
@@ -579,6 +588,22 @@ static void ghcb_msr_protocol(CPUX86State *env)
     }
 }
 
+/* The page that Secure AVIC has the APIC of a vCPU in (4.1.16). */
+static void ghcb_secure_avic(GHCB *g)
+{
+    CPUState *cs = g->rax == -1 ? env_cpu(g->env) : cpu_by_arch_id(g->rax);
+
+    if (!cs || g->info1 > 1 || (!g->info1 && (g->rbx & ~TARGET_PAGE_MASK))) {
+        ghcb_malformed(g, GHCB_ERR_INPUT);
+        return;
+    }
+    if (g->info1) {
+        g->rbx = qatomic_xchg(&cpu_env(cs)->coco.savic_registered, 0);
+    } else {
+        qatomic_set(&cpu_env(cs)->coco.savic_registered, g->rbx);
+    }
+}
+
 static void ghcb_event(GHCB *g)
 {
     CPUX86State *env = g->env;
@@ -692,6 +717,13 @@ static void ghcb_event(GHCB *g)
         } else if (!x86_snp_ap_creation(env, g->info1, g->info2, g->rax)) {
             ghcb_malformed(g, GHCB_ERR_INPUT);
         }
+        break;
+    case GHCB_EXIT_SECURE_AVIC:
+        if (!(env->coco.features & SVM_SEV_FEAT_SECURE_AVIC)) {
+            ghcb_malformed(g, GHCB_ERR_EVENT);
+            break;
+        }
+        ghcb_secure_avic(g);
         break;
     case GHCB_EXIT_UNSUPPORTED:
         /* The guest met a #VC that it cannot handle: KVM ends it. */

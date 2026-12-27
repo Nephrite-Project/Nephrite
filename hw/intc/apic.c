@@ -714,6 +714,16 @@ void apic_write_eoi(APICCommonState *s)
     apic_eoi(s);
 }
 
+void apic_take_requests(APICCommonState *s, uint32_t irr[8])
+{
+    for (int i = 0; i < 8; i++) {
+        irr[i] = s->irr[i];
+        s->irr[i] = 0;
+        s->isr[i] |= irr[i] & s->tmr[i];
+    }
+    apic_update_irq(s);
+}
+
 /*
  * The vector of the last start-up IPI, which VMX's SIPI VM exits report
  * (Intel SDM 325462-093 Vol. 3C, 30.2.1).

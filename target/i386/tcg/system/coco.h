@@ -147,6 +147,15 @@ uint64_t x86_snp_guest_request(hwaddr req, hwaddr resp);
 bool x86_snp_ap_creation(CPUX86State *env, uint64_t info1, hwaddr vmsa,
                          uint64_t features);
 
+/* SEV-SNP's Secure AVIC: savic.c, and avic.c, which asks it for the page. */
+bool x86_savic_ctl_valid(uint64_t ctl);
+void x86_savic_load(CPUX86State *env, uint64_t ctl);
+uint32_t *x86_savic_register(CPUX86State *env, unsigned int reg, uintptr_t ra);
+G_NORETURN void x86_savic_exit(CPUX86State *env, uint64_t code, bool trap,
+                               uintptr_t ra);
+void x86_savic_enter(CPUX86State *env);
+bool x86_savic_take_nmi(CPUX86State *env);
+
 /* coco_mem.c */
 void coco_mem_init(void);
 /* The memory of a new guest in the place of the last one, all as at first. */

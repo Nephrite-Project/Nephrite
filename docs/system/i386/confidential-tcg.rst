@@ -119,6 +119,10 @@ SEV-SNP
     ``tsc-frequency``). The extended guest request comes with an empty
     certificate table. With ``debug-swap=on``, the guest has the DebugSwap
     feature.
+    With ``secure-avic=on``, which takes ``-cpu EPYC-Venice``, the guest has
+    its local APIC in a page of its own memory, by the x2APIC's MSRs alone, and
+    says which interrupts the hypervisor can ask for. Until it enables that
+    page, none reach it. Linux needs ``CONFIG_AMD_SECURE_AVIC``.
     An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
     registers, as with KVM.
 
@@ -206,8 +210,8 @@ What is not emulated
 * SEV and SEV-ES: the firmware's commands for migration, debugging, and the
   owner's platform certificates, which Nephrite does not use with KVM either.
 * SEV-SNP: Restricted and Alternate Injection, vTOM, VMSA register protection,
-  Secure AVIC, and guests at several VMPLs that ask the hypervisor to run
-  another one, as Linux 7.3's KVM has none of them.
+  and guests at several VMPLs that ask the hypervisor to run another one, as
+  Linux 7.3's KVM has none of them.
 * TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER
   and its like refuse every VM. Service TDs and migration, sealing, TD signing,
   TDX Connect, page release, and enhanced interrupt virtualization, whose bits

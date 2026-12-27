@@ -1074,7 +1074,8 @@ void x86_cpu_vendor_words2str(char *dst, uint32_t vendor1,
 #define TCG_8000_001F_EAX_FEATURES (CPUID_8000_001F_EAX_VMPL | \
           CPUID_8000_001F_EAX_RMPQUERY | CPUID_8000_001F_EAX_SECURE_TSC | \
           CPUID_8000_001F_EAX_TSC_AUX_VIRT | \
-          CPUID_8000_001F_EAX_SME_COHERENT | CPUID_8000_001F_EAX_DEBUG_SWAP)
+          CPUID_8000_001F_EAX_SME_COHERENT | CPUID_8000_001F_EAX_DEBUG_SWAP | \
+          CPUID_8000_001F_EAX_SECURE_AVIC)
 #define TCG_8000_000A_ECX_FEATURES (CPUID_SVM_ECX_PML | \
           CPUID_SVM_ECX_X2AVIC_EXT | CPUID_SVM_ECX_PW | CPUID_SVM_ECX_VPW | \
           CPUID_SVM_ECX_GAAT | CPUID_SVM_ECX_GUEST_PMC_FILTER)
@@ -1711,7 +1712,7 @@ FeatureWordInfo feature_word_info[FEATURE_WORDS] = {
             NULL, NULL, "sev-debug-swap", NULL,
             NULL, NULL, NULL, NULL,
             NULL, NULL, NULL, NULL,
-            NULL, NULL, NULL, NULL,
+            NULL, NULL, "secure-avic", NULL,
             NULL, NULL, NULL, NULL,
         },
         .cpuid = { .eax = 0x8000001F, .reg = R_EAX, },
@@ -8069,7 +8070,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_SECURE_TSC |
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_SME_COHERENT |
-            CPUID_8000_001F_EAX_DEBUG_SWAP,
+            CPUID_8000_001F_EAX_DEBUG_SWAP | CPUID_8000_001F_EAX_SECURE_AVIC,
         .tcg_features[FEAT_8000_0021_EAX] =
             CPUID_8000_0021_EAX_CPUID_USER_DIS | CPUID_8000_0021_EAX_ERAPS,
         /* RapSize, which ERAPS comes with. */
@@ -9406,7 +9407,8 @@ static uint32_t x86_sev_capabilities(CPUX86State *env)
     }
     if (!sev_snp_enabled()) {
         caps &= ~(CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
-                  CPUID_8000_001F_EAX_SECURE_TSC);
+                  CPUID_8000_001F_EAX_SECURE_TSC |
+                  CPUID_8000_001F_EAX_SECURE_AVIC);
     }
     return caps;
 }
@@ -9932,6 +9934,17 @@ void cpu_x86_cpuid(CPUX86State *env, uint32_t index, uint32_t count,
          */
         if (tcg_enabled() && cpu->expose_tcg) {
             memcpy(signature, "TCGTCGTCGTCG", 12);
+#ifndef CONFIG_USER_ONLY
+            if (env->coco.features & SVM_SEV_FEAT_SECURE_AVIC) {
+                /*
+                 * KVM's, whose features are none here: Linux leaves x2APIC
+                 * mode, the only one that there is with Secure AVIC, where
+                 * no hypervisor that it knows says that interrupts need no
+                 * remapping for it. TDs find the same.
+                 */
+                memcpy(signature, "KVMKVMKVM\0\0\0", 12);
+            }
+#endif
             *eax = 0x40000001;
             *ebx = signature[0];
             *ecx = signature[1];
@@ -11754,6 +11767,17 @@ int x86_cpu_pending_interrupt(const CPUState *cs, int interrupt_request)
     if (interrupt_request & CPU_INTERRUPT_SIPI) {
         return CPU_INTERRUPT_SIPI;
     }
+#ifdef CONFIG_TCG
+    if (unlikely(env->coco.features & SVM_SEV_FEAT_SECURE_AVIC)) {
+        if (!env->coco.savic) {
+            /* The hypervisor has no way to inject anything. */
+            interrupt_request &= ~(CPU_INTERRUPT_HARD | CPU_INTERRUPT_NMI);
+        } else if (interrupt_request & CPU_INTERRUPT_HARD) {
+            /* A request, which the guest's own IRR takes whatever IF is. */
+            return CPU_INTERRUPT_HARD;
+        }
+    }
+#endif
 
     if (env->hflags2 & HF2_GIF_MASK) {
         if ((interrupt_request & CPU_INTERRUPT_SMI) &&
