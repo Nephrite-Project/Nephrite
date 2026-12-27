@@ -16,21 +16,6 @@
 #define FLAG_CF             1
 #define FLAG_ZF             (1 << 6)
 
-/* The CPUID page (SEV-SNP ABI 56860 rev. 1.60, 7.1). */
-static uint32_t cpuid_page_eax(uint32_t leaf)
-{
-    const uint32_t *page = (const uint32_t *)(uintptr_t)SEV_CPUID;
-
-    for (uint32_t i = 0; i < page[0]; i++) {
-        const uint32_t *entry = page + 4 + i * 12;
-
-        if (entry[0] == leaf) {
-            return entry[6];
-        }
-    }
-    return 0;
-}
-
 static uint64_t pvalidate(uint64_t addr, bool huge, bool valid,
                           uint64_t *flags)
 {
@@ -78,7 +63,7 @@ int main(void)
               pvalidate(HUGE_PAGE, true, true, &flags), RMP_SUCCESS);
 
     rmpquery(HUGE_PAGE, 1, &rdx, &rcx);
-    if (!(cpuid_page_eax(0x8000001f) & (1 << 6))) {
+    if (!(sev_cpuid(0x8000001f, 0) & (1 << 6))) {
         sev_check("RMPQUERY without its CPUID bit", sev_exc.vector, EXC_UD);
         return sev_errors != 0;
     }

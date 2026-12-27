@@ -88,6 +88,12 @@ uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
  */
 uint64_t sev_page_state(uint64_t gpa, bool huge, bool private);
 
+/*
+ * Register REG, 0 to 3 for EAX to EDX, of a CPUID leaf without subleaves:
+ * from the CPUID page of SEV-SNP guests, or by the MSR protocol.
+ */
+uint32_t sev_cpuid(uint32_t leaf, int reg);
+
 /* Maps the page at ADDR, in the first 2 MiB, with the C-bit or without. */
 void sev_map(uint64_t addr, bool private);
 

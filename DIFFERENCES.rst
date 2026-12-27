@@ -366,9 +366,9 @@ Confidential guests, on any Linux host, without any protection
 * The ``EPYC-Venice`` CPU model, of AMD Family 1Ah Model 50h, with what TCG has
   of it.
 * CPUID Fn8000_001F has the SEV capabilities of the processor model that TCG
-  emulates (``vmpl``, ``rmpquery``, ``snp-secure-tsc``, ``sme-coherent``, and
-  ``sev-debug-swap``), which other models can be given by hand. RMPQUERY is
-  #UD without its bit, as on ``EPYC-Milan``.
+  emulates (``vmpl``, ``rmpquery``, ``snp-secure-tsc``, ``v-tsc-aux``,
+  ``sme-coherent``, and ``sev-debug-swap``), which other models can be given by
+  hand. RMPQUERY is #UD without its bit, as on ``EPYC-Milan``.
 * ``implicit-conversion=off`` on the ``sev-guest`` and ``sev-snp-guest``
   objects stops a guest that uses a page as private or shared without having
   asked for it, where KVM's host converts the page.

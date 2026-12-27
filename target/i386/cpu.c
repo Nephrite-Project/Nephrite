@@ -1073,6 +1073,7 @@ void x86_cpu_vendor_words2str(char *dst, uint32_t vendor1,
 #endif
 #define TCG_8000_001F_EAX_FEATURES (CPUID_8000_001F_EAX_VMPL | \
           CPUID_8000_001F_EAX_RMPQUERY | CPUID_8000_001F_EAX_SECURE_TSC | \
+          CPUID_8000_001F_EAX_TSC_AUX_VIRT | \
           CPUID_8000_001F_EAX_SME_COHERENT | CPUID_8000_001F_EAX_DEBUG_SWAP)
 #define TCG_8000_000A_ECX_FEATURES (CPUID_SVM_ECX_PML | \
           CPUID_SVM_ECX_X2AVIC_EXT | CPUID_SVM_ECX_PW | CPUID_SVM_ECX_VPW | \
@@ -1706,7 +1707,7 @@ FeatureWordInfo feature_word_info[FEATURE_WORDS] = {
         .feat_names = {
             NULL, NULL, NULL, NULL,
             NULL, "vmpl", "rmpquery", NULL,
-            "snp-secure-tsc", NULL, "sme-coherent", NULL,
+            "snp-secure-tsc", "v-tsc-aux", "sme-coherent", NULL,
             NULL, NULL, "sev-debug-swap", NULL,
             NULL, NULL, NULL, NULL,
             NULL, NULL, NULL, NULL,
@@ -7657,6 +7658,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         .tcg_features[FEAT_8000_001F_EAX] =
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
             CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Genoa Processor",
@@ -7940,6 +7942,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         .tcg_features[FEAT_8000_001F_EAX] =
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
             CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Turin Processor",
@@ -8064,7 +8067,9 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_SVM_ECX_X2AVIC_EXT,
         .tcg_features[FEAT_8000_001F_EAX] =
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
-            CPUID_8000_001F_EAX_SECURE_TSC | CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_TSC_AUX_VIRT |
+            CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .tcg_features[FEAT_8000_0021_EAX] =
             CPUID_8000_0021_EAX_CPUID_USER_DIS | CPUID_8000_0021_EAX_ERAPS,
@@ -9397,7 +9402,8 @@ static uint32_t x86_sev_capabilities(CPUX86State *env)
     uint32_t caps = env->features[FEAT_8000_001F_EAX];
 
     if (!sev_es_enabled()) {
-        caps &= ~CPUID_8000_001F_EAX_DEBUG_SWAP;
+        caps &= ~(CPUID_8000_001F_EAX_DEBUG_SWAP |
+                  CPUID_8000_001F_EAX_TSC_AUX_VIRT);
     }
     if (!sev_snp_enabled()) {
         caps &= ~(CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |

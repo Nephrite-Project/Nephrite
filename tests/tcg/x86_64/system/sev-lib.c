@@ -10,6 +10,7 @@
 #define PORT_DEBUGCON       0xe9
 #define PORT_EXIT           0xf4
 
+#define GHCB_MSR_CPUID      0x004
 #define GHCB_MSR_REG_GPA    0x012
 #define GHCB_MSR_PSC        0x014
 #define PSC_SHARED          (2ULL << 52)
@@ -86,6 +87,25 @@ uint64_t sev_page_state(uint64_t gpa, bool huge, bool private)
                                   (uint64_t)huge << 56;
     vmgexit();
     return ghcb()[GHCB_EXITINFO2];
+}
+
+uint32_t sev_cpuid(uint32_t leaf, int reg)
+{
+    /* SEV-SNP Firmware ABI, 56860 rev. 1.60, Tables 20 and 78. */
+    const uint32_t *page = (const uint32_t *)(uintptr_t)SEV_CPUID;
+
+    if (!(status & SEV_STATUS_SNP)) {
+        return sev_msr_protocol((uint64_t)leaf << 32 | (uint64_t)reg << 30 |
+                                GHCB_MSR_CPUID) >> 32;
+    }
+    for (uint32_t i = 0; i < page[0]; i++) {
+        const uint32_t *entry = page + 4 + i * 12;
+
+        if (entry[0] == leaf) {
+            return entry[6 + reg];
+        }
+    }
+    return 0;
 }
 
 void sev_map(uint64_t addr, bool private)

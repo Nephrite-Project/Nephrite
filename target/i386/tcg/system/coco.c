@@ -224,13 +224,18 @@ bool x86_coco_msr_direct(CPUX86State *env, uint32_t msr, bool write)
     case MSR_IA32_SYSENTER_ESP:
     case MSR_IA32_SYSENTER_EIP:
     case MSR_IA32_SPEC_CTRL:
-    case MSR_TSC_AUX:
     case MSR_IA32_DEBUGCTL:
     case MSR_LASTBRANCH_FROM_IP:
     case MSR_LASTBRANCH_TO_IP:
     case MSR_LASTINT_FROM_IP:
     case MSR_LASTINT_TO_IP:
         return true;
+    case MSR_TSC_AUX:
+        /* The processor swaps it with TscAuxVirtualization alone. */
+        return (env->features[FEAT_8000_001F_EAX] &
+                CPUID_8000_001F_EAX_TSC_AUX_VIRT) &&
+               ((env->features[FEAT_8000_0001_EDX] & CPUID_EXT2_RDTSCP) ||
+                (env->features[FEAT_7_0_ECX] & CPUID_7_0_ECX_RDPID));
     case MSR_IA32_PRED_CMD:
     case MSR_IA32_FLUSH_CMD:
         return write;
