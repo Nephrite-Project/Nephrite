@@ -142,6 +142,8 @@ sev_tests = [
   ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', '', '^PASS'],
   ['sev-snp-rmp.c', '', [], 'EPYC-Venice', '', '^PASS'],
   ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', ',debug-swap=on', '^PASS'],
+  ['sev-snp-vmsa.c', '', [], 'EPYC-Venice', '', '^PASS'],
 ]
 
 # What the processor lacks, the guest is not launched with.
@@ -182,7 +184,7 @@ foreach name, how: {
   'cr4-pae': ['vmsa[VMSA_CR4]&=~0x20ULL', 'without CR4.PAE'],
   'dr6': ['vmsa[VMSA_DR6]|=1ULL<<32', 'DR6'],
   'dr7': ['vmsa[VMSA_DR7]|=1ULL<<32', 'DR7'],
-  'cs': ['segment(VMSA_CS,24,0xe9b)', 'CS.L and CS.D'],
+  'cs': ['sev_vmsa_segment(vmsa,VMSA_CS,24,0xe9b)', 'CS.L and CS.D'],
   'u-cet': ['vmsa[VMSA_U_CET]=0x40', 'U_CET'],
   'xcr0': ['vmsa[VMSA_XCR0]=0', 'XCR0'],
 }

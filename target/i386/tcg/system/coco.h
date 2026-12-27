@@ -144,6 +144,13 @@ uint64_t x86_snp_guest_request(hwaddr req, hwaddr resp);
 bool x86_snp_ap_creation(CPUX86State *env, uint64_t info1, hwaddr vmsa,
                          uint64_t features);
 
+/* The VMSA of a SEV-SNP guest's vCPU: vmsa.c. */
+struct sev_es_save_area;
+/* Why VMRUN refuses it, or NULL. */
+const char *x86_vmsa_illegal(CPUX86State *env,
+                             const struct sev_es_save_area *v);
+void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v);
+
 /* SEV-SNP's Secure AVIC: savic.c, and avic.c, which asks it for the page. */
 bool x86_savic_ctl_valid(uint64_t ctl);
 void x86_savic_load(CPUX86State *env, uint64_t ctl);
