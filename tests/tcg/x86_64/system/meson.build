@@ -58,6 +58,7 @@ if 'CONFIG_TDX' in config_all_devices
       '-huge': ['', ',huge-pages=on', '-DHUGE_PAGES'],
     },
     'tdx-msr.c': {'': []},
+    'tdx-reset.c': {'': []},
     'tdx-strict.c': {'': ['', ',implicit-conversion=off']},
     'tdx-tdcall.c': {'': [], '-52': [',phys-bits=52']},
     'tdx-vmcall.c': {'': []},

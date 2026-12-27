@@ -13,6 +13,7 @@
 
 #include "qemu/osdep.h"
 #include <linux/kvm.h>
+#include "qemu/host-utils.h"
 #include "qemu/log.h"
 #include "qemu/units.h"
 #include "qapi/error.h"
@@ -26,6 +27,7 @@
 #include "exec/target_page.h"
 #include "hw/core/boards.h"
 #include "system/address-spaces.h"
+#include "system/cpu-timers.h"
 #include "system/memory.h"
 #include "tcg/helper-tcg.h"
 #include "tcg/tdx-module.h"
@@ -613,6 +615,7 @@ static int tdx_gpaw(const struct kvm_tdx_init_vm *init)
 static int tdx_init_vm(struct kvm_tdx_init_vm *init)
 {
     int gpaw = tdx_gpaw(init);
+    uint64_t low, high;
 
     if ((init->xfam & TD_XFAM_FIXED1) != TD_XFAM_FIXED1 ||
         (init->xfam & ~TD_XFAM) || !gpaw) {
@@ -645,6 +648,10 @@ static int tdx_init_vm(struct kvm_tdx_init_vm *init)
 
         tdcs.tsc_khz = MAX(units, 4) * TDX_TSC_UNIT_KHZ;
     }
+    /* It starts from 0 here (11.17.1). */
+    mulu64(&low, &high, cpus_get_elapsed_ticks(),
+           x86_coco_tsc_scale(tdcs.tsc_khz));
+    tdcs.tsc_start = high << 32 | low >> 32;
     tdcs.finalized = false;
     if (tdcs.mrtd_ctx) {
         qcrypto_hash_free(tdcs.mrtd_ctx);
@@ -668,6 +675,7 @@ static int tdx_init_vcpu(CPUState *cs, uint64_t rcx)
 
     env->coco.s_bit = x86_coco.s_bit = 1ULL << (tdcs.gpaw - 1);
     env->coco.tsc_scale = x86_coco_tsc_scale(tdcs.tsc_khz);
+    env->coco.tsc_offset = -tdcs.tsc_start;
     memset(env->regs, 0, sizeof(env->regs));
     env->regs[R_EBX] = tdcs.gpaw;
     env->regs[R_ECX] = env->regs[R_R8] = rcx;

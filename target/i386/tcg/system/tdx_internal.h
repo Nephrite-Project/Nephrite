@@ -108,6 +108,7 @@ typedef struct TDCS {
     uint64_t notify_enables;
     int gpaw;
     uint32_t tsc_khz;
+    uint64_t tsc_start;
     /* The host maps private memory by pages of 2 MiB where it can. */
     bool huge_pages;
     uint8_t mrconfigid[SHA384];
