@@ -121,6 +121,7 @@ void x86_coco_cpu_reset(X86CPU *cpu)
     env->coco.offline = false;
     env->coco.vmsa_pending = false;
     env->coco.leaving = false;
+    env->coco.alternate = false;
     env->coco.vmpl = 0;
     env->coco.slot = 0;
     env->coco.vtom_on = x86_coco.features & SVM_SEV_FEAT_VTOM;

@@ -27,8 +27,11 @@ void sev_fw_add_private_ram(RAMBlock *rb);
 int sev_fw_set_tsc_khz(uint32_t tsc_khz);
 /* Where shared memory starts for a guest with virtual TOM. */
 void sev_fw_set_virtual_tom(uint64_t vtom);
-/* Whether the hypervisor runs vCPUs at several VMPLs. */
-void sev_fw_set_multi_vmpl(bool on);
+/*
+ * Whether the hypervisor runs vCPUs at several VMPLs, and which SEV_FEATURES
+ * those beyond VMPL0 can have more than the launch's.
+ */
+void sev_fw_set_multi_vmpl(bool on, uint64_t features);
 /* After sev_fw_init(): whether pages change hands without a request. */
 void sev_fw_set_implicit_conversion(bool on);
 /*

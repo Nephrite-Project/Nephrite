@@ -374,6 +374,18 @@ static bool snp_processor_valid(CPUX86State *env)
                      "Restricted Injection (restricted-injection)");
         return false;
     }
+    if ((x86_coco.vmpl_features & SVM_SEV_FEAT_ALTERNATE_INJ) &&
+        !(env->features[FEAT_8000_001F_EAX] &
+          CPUID_8000_001F_EAX_ALTERNATE_INJ)) {
+        error_report("SEV-SNP: alternate-injection=on needs a processor with "
+                     "Alternate Injection (alternate-injection)");
+        return false;
+    }
+    if (x86_coco.vmpl_features && !x86_coco.multi_vmpl) {
+        error_report("SEV-SNP: alternate-injection=on is for VMPL1 to VMPL3, "
+                     "which need multi-vmpl=on");
+        return false;
+    }
     if ((x86_coco.features & SVM_SEV_FEAT_RESTRICTED_INJ) &&
         (x86_coco.features & SVM_SEV_FEAT_SECURE_AVIC)) {
         error_report("SEV-SNP: restricted-injection=on and secure-avic=on "

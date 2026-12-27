@@ -194,6 +194,7 @@ struct SevSnpGuestState {
     uint32_t tsc_khz;
     uint64_t virtual_tom;
     bool multi_vmpl;
+    bool alternate_injection;
 
     struct kvm_sev_snp_launch_start kvm_start_conf;
     struct kvm_sev_snp_launch_finish kvm_finish_conf;
@@ -1165,9 +1166,13 @@ sev_snp_launch_start(SevCommonState *sev_common)
     }
 
     if (!kvm_enabled()) {
-        sev_fw_set_multi_vmpl(sev_snp_guest->multi_vmpl);
-    } else if (sev_snp_guest->multi_vmpl) {
-        error_report("SEV-SNP: multi-vmpl=on needs TCG");
+        sev_fw_set_multi_vmpl(sev_snp_guest->multi_vmpl,
+                              sev_snp_guest->alternate_injection ?
+                              SVM_SEV_FEAT_ALTERNATE_INJ : 0);
+    } else if (sev_snp_guest->multi_vmpl ||
+               sev_snp_guest->alternate_injection) {
+        error_report("SEV-SNP: multi-vmpl=on and alternate-injection=on need "
+                     "TCG");
         return 1;
     }
     if (is_sev_feature_set(sev_common, SVM_SEV_FEAT_VTOM)) {
@@ -3479,6 +3484,17 @@ static void sev_snp_guest_set_multi_vmpl(Object *obj, bool value, Error **errp)
     SEV_SNP_GUEST(obj)->multi_vmpl = value;
 }
 
+static bool sev_snp_guest_get_alternate_injection(Object *obj, Error **errp)
+{
+    return SEV_SNP_GUEST(obj)->alternate_injection;
+}
+
+static void sev_snp_guest_set_alternate_injection(Object *obj, bool value,
+                                                  Error **errp)
+{
+    SEV_SNP_GUEST(obj)->alternate_injection = value;
+}
+
 static void sev_snp_guest_get_virtual_tom(Object *obj, Visitor *v,
                                           const char *name, void *opaque,
                                           Error **errp)
@@ -3573,6 +3589,9 @@ sev_snp_guest_class_init(ObjectClass *oc, const void *data)
     object_class_property_add_bool(oc, "multi-vmpl",
                                    sev_snp_guest_get_multi_vmpl,
                                    sev_snp_guest_set_multi_vmpl);
+    object_class_property_add_bool(oc, "alternate-injection",
+                                   sev_snp_guest_get_alternate_injection,
+                                   sev_snp_guest_set_alternate_injection);
     object_class_property_add(oc, "virtual-tom", "uint64", &uint64_type_info,
                               sev_snp_guest_get_virtual_tom,
                               sev_snp_guest_set_virtual_tom, NULL, NULL);

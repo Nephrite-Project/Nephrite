@@ -33,6 +33,16 @@ void x86_snp_init_ipi(CPUX86State *env)
     g_assert_not_reached();
 }
 
+int x86_snp_event_vmpl(const CPUX86State *env)
+{
+    g_assert_not_reached();
+}
+
+void x86_snp_leave(CPUX86State *env, unsigned int vmpl, uint64_t exit_code)
+{
+    g_assert_not_reached();
+}
+
 void HELPER(vmgexit)(CPUX86State *env)
 {
     g_assert_not_reached();

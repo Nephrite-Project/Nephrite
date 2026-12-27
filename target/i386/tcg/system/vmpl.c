@@ -24,6 +24,11 @@
 
 /* The VMSA that the guest was launched with, which no page of its has. */
 #define VMSA_LAUNCHED   (-1ULL)
+/*
+ * VINTR_CTRL's BUSY, which holds VMRUN off: under Alternate Injection, and on a
+ * processor with Secure AVIC for any guest (15.36.16 and 15.36.21.2).
+ */
+#define VINTR_BUSY      (1ULL << 63)
 
 /* A request for another vCPU, which that one carries out. */
 typedef struct APCreation {
@@ -104,7 +109,7 @@ static void vmpl_refused(CPUState *cs, unsigned int vmpl, const char *why)
 }
 
 /* #VMEXIT: the VMSA gets the registers of the VMPL that ran. */
-static const char *vmpl_leave(CPUState *cs)
+static const char *vmpl_leave(CPUState *cs, uint64_t exit_code)
 {
     CPUX86State *env = cpu_env(cs);
     unsigned int vmpl = env->coco.slot;
@@ -127,12 +132,12 @@ static const char *vmpl_leave(CPUState *cs)
             return why;
         }
     }
-    x86_vmsa_save(env, (struct sev_es_save_area *)page, SVM_VMEXIT_VMGEXIT);
+    x86_vmsa_save(env, (struct sev_es_save_area *)page, exit_code);
     return vmsa_access(env, vmpl, page, true);
 }
 
-/* VMRUN at VMPL. */
-static void vmpl_enter(CPUState *cs, unsigned int vmpl)
+/* VMRUN at VMPL: false where the guest has marked the VMSA as busy. */
+static bool vmpl_enter(CPUState *cs, unsigned int vmpl)
 {
     CPUX86State *env = cpu_env(cs);
     X86CocoVMPL *v = &env->coco.vmpls[vmpl];
@@ -140,12 +145,20 @@ static void vmpl_enter(CPUState *cs, unsigned int vmpl)
     struct sev_es_save_area *s = (struct sev_es_save_area *)page;
     const char *why = vmsa_access(env, vmpl, page, false);
 
+    if (!why && ((v->features & SVM_SEV_FEAT_ALTERNATE_INJ) ||
+                 (env->features[FEAT_8000_001F_EAX] &
+                  CPUID_8000_001F_EAX_SECURE_AVIC)) &&
+        (le64_to_cpu(s->vintr_ctrl) & VINTR_BUSY)) {
+        qemu_log_mask(LOG_GUEST_ERROR, "SEV-SNP: the VMSA of CPU %d's VMPL%u "
+                      "is busy\n", cs->cpu_index, vmpl);
+        return false;
+    }
     if (!why) {
         why = x86_vmsa_illegal(env, s, v->features);
     }
     if (why) {
         vmpl_refused(cs, vmpl, why);
-        return;
+        return true;
     }
     if (v->vmsa != VMSA_LAUNCHED && !s->pcpu_id) {
         /* The TLB is flushed, which the guest can wait for (15.36.15). */
@@ -173,18 +186,45 @@ static void vmpl_enter(CPUState *cs, unsigned int vmpl)
     cs->halted = 0;
     /* What waits in the APIC is a request, or not, by how this VMPL has it. */
     apic_poll_irq(env_archcpu(env)->apic_state);
+    return true;
 }
 
-static void vmpl_switch(CPUState *cs, run_on_cpu_data data)
+/* Where the new one is busy, the VMPL that ran goes on, and may ask again. */
+static void vmpl_switch(CPUState *cs, unsigned int vmpl, uint64_t exit_code)
 {
-    CPUX86State *env = cpu_env(cs);
-    const char *why = vmpl_leave(cs);
+    unsigned int old = cpu_env(cs)->coco.slot;
+    const char *why = vmpl_leave(cs, exit_code);
 
     if (why) {
-        vmpl_refused(cs, env->coco.slot, why);
-        return;
+        vmpl_refused(cs, old, why);
+    } else if (!vmpl_enter(cs, vmpl)) {
+        vmpl_enter(cs, old);
     }
-    vmpl_enter(cs, data.host_int);
+}
+
+/* The VMPL is in bits 1:0, and the exit code from bit 2 on. */
+static void vmpl_switch_work(CPUState *cs, run_on_cpu_data data)
+{
+    vmpl_switch(cs, data.host_int & 3, data.host_int >> 2);
+}
+
+void x86_snp_leave(CPUX86State *env, unsigned int vmpl, uint64_t exit_code)
+{
+    async_run_on_cpu(env_cpu(env), vmpl_switch_work,
+                     RUN_ON_CPU_HOST_INT(exit_code << 2 | vmpl));
+}
+
+int x86_snp_event_vmpl(const CPUX86State *env)
+{
+    for (int i = 0; i < ARRAY_SIZE(env->coco.vmpls); i++) {
+        const X86CocoVMPL *v = &env->coco.vmpls[i];
+
+        if (i != env->coco.slot && v->vmsa &&
+            !(v->features & SVM_SEV_FEAT_ALTERNATE_INJ)) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 /*
@@ -199,7 +239,7 @@ bool x86_snp_run_vmpl(CPUX86State *env, uint64_t vmpl)
     }
     if (vmpl != env->coco.slot) {
         env->coco.leaving = true;
-        async_run_on_cpu(env_cpu(env), vmpl_switch, RUN_ON_CPU_HOST_INT(vmpl));
+        x86_snp_leave(env, vmpl, SVM_VMEXIT_VMGEXIT);
     }
     return true;
 }
@@ -243,9 +283,11 @@ static void vmpl_create(CPUState *cs, const APCreation *c, bool self)
             v->ghcb_registered = env->coco.ghcb_registered;
             v->doorbell = env->coco.doorbell;
         }
-        vmpl_enter(cs, c->vmpl);
+        if (!vmpl_enter(cs, c->vmpl)) {
+            vmpl_offline(cs);
+        }
     } else if (!self) {
-        vmpl_switch(cs, RUN_ON_CPU_HOST_INT(c->vmpl));
+        vmpl_switch(cs, c->vmpl, SVM_EXIT_INTR);
     }
 }
 
@@ -336,7 +378,7 @@ static bool vmpl_features_valid(unsigned int vmpl, uint64_t features)
         return features == x86_coco.features;
     }
     return (features & SVM_SEV_FEAT_SNP_ACTIVE) &&
-           !(features & ~x86_coco.features);
+           !(features & ~(x86_coco.features | x86_coco.vmpl_features));
 }
 
 /*

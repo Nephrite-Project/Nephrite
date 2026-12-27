@@ -2580,6 +2580,9 @@ static void iret_unblock_nmis(CPUX86State *env)
      */
     if (env->coco.type == X86_COCO_SEV_ES ||
         env->coco.type == X86_COCO_SEV_SNP) {
+        if (env->coco.alternate) {
+            env->int_ctl &= ~V_NMI_BLOCKING_MASK;
+        }
         return;
     }
 #endif

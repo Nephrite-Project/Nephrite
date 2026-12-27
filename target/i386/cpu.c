@@ -1076,6 +1076,7 @@ void x86_cpu_vendor_words2str(char *dst, uint32_t vendor1,
           CPUID_8000_001F_EAX_TSC_AUX_VIRT | \
           CPUID_8000_001F_EAX_SME_COHERENT | \
           CPUID_8000_001F_EAX_RESTRICTED_INJ | \
+          CPUID_8000_001F_EAX_ALTERNATE_INJ | \
           CPUID_8000_001F_EAX_DEBUG_SWAP | \
           CPUID_8000_001F_EAX_VTOM_MSR | CPUID_8000_001F_EAX_SECURE_AVIC)
 #define TCG_8000_000A_ECX_FEATURES (CPUID_SVM_ECX_PML | \
@@ -1711,7 +1712,8 @@ FeatureWordInfo feature_word_info[FEATURE_WORDS] = {
             NULL, NULL, NULL, NULL,
             NULL, "vmpl", "rmpquery", NULL,
             "snp-secure-tsc", "v-tsc-aux", "sme-coherent", NULL,
-            "restricted-injection", NULL, "sev-debug-swap", NULL,
+            "restricted-injection", "alternate-injection", "sev-debug-swap",
+                NULL,
             NULL, NULL, "virtual-tom-msr", NULL,
             NULL, NULL, NULL, NULL,
             NULL, NULL, "secure-avic", NULL,
@@ -7526,6 +7528,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         .tcg_features[FEAT_8000_001F_EAX] =
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_RESTRICTED_INJ |
+            CPUID_8000_001F_EAX_ALTERNATE_INJ |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Milan Processor",
         .cache_info = &epyc_milan_cache_info,
@@ -7665,6 +7668,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_RESTRICTED_INJ |
+            CPUID_8000_001F_EAX_ALTERNATE_INJ |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Genoa Processor",
         .cache_info = &epyc_genoa_cache_info,
@@ -7951,6 +7955,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_RESTRICTED_INJ |
+            CPUID_8000_001F_EAX_ALTERNATE_INJ |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Turin Processor",
         .cache_info = &epyc_turin_cache_info,
@@ -8079,6 +8084,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
             CPUID_8000_001F_EAX_RESTRICTED_INJ |
+            CPUID_8000_001F_EAX_ALTERNATE_INJ |
             CPUID_8000_001F_EAX_DEBUG_SWAP | CPUID_8000_001F_EAX_SECURE_AVIC,
         .tcg_features[FEAT_8000_0021_EAX] =
             CPUID_8000_0021_EAX_CPUID_USER_DIS | CPUID_8000_0021_EAX_ERAPS,
@@ -9418,6 +9424,7 @@ static uint32_t x86_sev_capabilities(CPUX86State *env)
         caps &= ~(CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
                   CPUID_8000_001F_EAX_SECURE_TSC |
                   CPUID_8000_001F_EAX_RESTRICTED_INJ |
+                  CPUID_8000_001F_EAX_ALTERNATE_INJ |
                   CPUID_8000_001F_EAX_VTOM_MSR |
                   CPUID_8000_001F_EAX_SECURE_AVIC);
     }
@@ -11797,6 +11804,10 @@ int x86_cpu_pending_interrupt(const CPUState *cs, int interrupt_request)
             return CPU_INTERRUPT_HARD;
         }
         interrupt_request &= ~events;
+    }
+    if (unlikely(env->coco.alternate)) {
+        return x86_alternate_pending(env, interrupt_request) ?
+               CPU_INTERRUPT_VIRQ : 0;
     }
 #endif
 

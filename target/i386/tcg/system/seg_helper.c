@@ -270,6 +270,7 @@ bool x86_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
     CPUX86State *env = &cpu->env;
     bool woke = env->vmx.hlt_wake;
     bool hlt_woke = env->hlt_woke;
+    int request = interrupt_request;
     int intno;
 
     env->vmx.hlt_wake = false;
@@ -374,6 +375,9 @@ bool x86_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
         x86_uintr_deliver(env);
         break;
     case CPU_INTERRUPT_VIRQ:
+        if (env->coco.alternate) {
+            return x86_alternate_event(env, request);
+        }
         /*
          * Under AVIC, the request is to look at the backing page, which
          * doorbells make; V_IRQ and the VINTR intercept no longer apply
