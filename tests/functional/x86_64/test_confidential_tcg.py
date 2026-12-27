@@ -72,6 +72,13 @@ class ConfidentialGuest(QemuSystemTest):
                   'sev-snp-guest,cbitpos=51,reduced-phys-bits=1',
                   'active: AMD SEV SEV-ES SEV-SNP')
 
+    def test_sev_snp_venice(self):
+        """The newest processor there is, with RMPQUERY and FRED. This kernel's
+        #VC handler at times fails to walk 5-level page tables."""
+        self.boot('EPYC-Venice,-la57',
+                  'sev-snp-guest,cbitpos=51,reduced-phys-bits=1',
+                  'active: AMD SEV SEV-ES SEV-SNP')
+
     def test_sev_snp_high_memory(self):
         """Linux validates memory above 4 GiB before it has mapped it: the
         page faults of PVALIDATE have it do so."""

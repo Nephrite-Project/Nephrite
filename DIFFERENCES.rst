@@ -381,6 +381,8 @@ Confidential guests, on any Linux host, without any protection
   AP creation, the secrets and CPUID pages, Secure TSC, and the guest messages
   for attestation reports and derived keys. ``scripts/snp-emulated-vcek.py``
   checks such a report.
+* The ``EPYC-Venice`` CPU model, of AMD Family 1Ah Model 50h, with what TCG has
+  of it.
 * A SEV-SNP guest is not launched on the models of Family 17h, which have no
   SEV-SNP, nor with ``secure-tsc=on`` on ``EPYC-Milan``, which has no Secure
   TSC.

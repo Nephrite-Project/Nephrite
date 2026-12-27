@@ -3527,6 +3527,60 @@ static const CPUCaches epyc_turin_cache_info = {
     }
 };
 
+static const CPUCaches epyc_venice_cache_info = {
+    .l1d_cache = &(CPUCacheInfo) {
+        .type = DATA_CACHE,
+        .level = 1,
+        .size = 48 * KiB,
+        .line_size = 64,
+        .associativity = 12,
+        .partitions = 1,
+        .sets = 64,
+        .lines_per_tag = 1,
+        .self_init = true,
+        .share_level = CPU_TOPOLOGY_LEVEL_CORE,
+    },
+    .l1i_cache = &(CPUCacheInfo) {
+        .type = INSTRUCTION_CACHE,
+        .level = 1,
+        .size = 32 * KiB,
+        .line_size = 64,
+        .associativity = 8,
+        .partitions = 1,
+        .sets = 64,
+        .lines_per_tag = 1,
+        .self_init = true,
+        .share_level = CPU_TOPOLOGY_LEVEL_CORE,
+    },
+    .l2_cache = &(CPUCacheInfo) {
+        .type = UNIFIED_CACHE,
+        .level = 2,
+        .size = 1 * MiB,
+        .line_size = 64,
+        .associativity = 16,
+        .partitions = 1,
+        .sets = 1024,
+        .lines_per_tag = 1,
+        .self_init = true,
+        .inclusive = true,
+        .share_level = CPU_TOPOLOGY_LEVEL_CORE,
+    },
+    .l3_cache = &(CPUCacheInfo) {
+        .type = UNIFIED_CACHE,
+        .level = 3,
+        .size = 64 * MiB,
+        .line_size = 64,
+        .associativity = 16,
+        .partitions = 1,
+        .sets = 65536,
+        .lines_per_tag = 1,
+        .self_init = true,
+        .no_invd_sharing = true,
+        .complex_indexing = false,
+        .share_level = CPU_TOPOLOGY_LEVEL_DIE,
+    }
+};
+
 static const CPUCaches xeon_spr_cache_info = {
     .l1d_cache = &(CPUCacheInfo) {
         /* CPUID 0x4.0x0.EAX */
@@ -7907,6 +7961,122 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             { /* end of list */ }
         }
     },
+    {
+        /*
+         * AMD PPR 58264 rev. 0.45, a preliminary revision, which leaves open
+         * AES, PCLMULQDQ, VAES, and MONITOR, here as EPYC-Turin has them, and
+         * the L3's size, here the smaller of its two values. Its features that
+         * TCG lacks are left out.
+         */
+        .name = "EPYC-Venice",
+        .level = 0xd,
+        .vendor = CPUID_VENDOR_AMD,
+        .family = 26,
+        .model = 80,
+        .stepping = 0,
+        .features[FEAT_1_EDX] =
+            CPUID_SSE2 | CPUID_SSE | CPUID_FXSR | CPUID_MMX | CPUID_CLFLUSH |
+            CPUID_PSE36 | CPUID_PAT | CPUID_CMOV | CPUID_MCA | CPUID_PGE |
+            CPUID_MTRR | CPUID_SEP | CPUID_APIC | CPUID_CX8 | CPUID_MCE |
+            CPUID_PAE | CPUID_MSR | CPUID_TSC | CPUID_PSE | CPUID_DE |
+            CPUID_VME | CPUID_FP87,
+        .features[FEAT_1_ECX] =
+            CPUID_EXT_RDRAND | CPUID_EXT_F16C | CPUID_EXT_AVX |
+            CPUID_EXT_XSAVE | CPUID_EXT_AES | CPUID_EXT_POPCNT |
+            CPUID_EXT_MOVBE | CPUID_EXT_SSE42 | CPUID_EXT_SSE41 |
+            CPUID_EXT_PCID | CPUID_EXT_CX16 | CPUID_EXT_FMA | CPUID_EXT_SSSE3 |
+            CPUID_EXT_MONITOR | CPUID_EXT_PCLMULQDQ | CPUID_EXT_SSE3,
+        .features[FEAT_6_EAX] =
+            CPUID_6_EAX_ARAT,
+        .features[FEAT_7_0_EBX] =
+            CPUID_7_0_EBX_FSGSBASE | CPUID_7_0_EBX_BMI1 | CPUID_7_0_EBX_AVX2 |
+            CPUID_7_0_EBX_SMEP | CPUID_7_0_EBX_BMI2 | CPUID_7_0_EBX_ERMS |
+            CPUID_7_0_EBX_INVPCID | CPUID_7_0_EBX_RDSEED | CPUID_7_0_EBX_ADX |
+            CPUID_7_0_EBX_SMAP | CPUID_7_0_EBX_CLFLUSHOPT |
+            CPUID_7_0_EBX_CLWB | CPUID_7_0_EBX_SHA_NI,
+        .features[FEAT_7_0_ECX] =
+            CPUID_7_0_ECX_UMIP | CPUID_7_0_ECX_PKU | CPUID_7_0_ECX_VAES |
+            CPUID_7_0_ECX_LA57 | CPUID_7_0_ECX_RDPID,
+        .features[FEAT_7_0_EDX] =
+            CPUID_7_0_EDX_FSRM,
+        .features[FEAT_8000_0001_ECX] =
+            CPUID_EXT3_OSVW | CPUID_EXT3_3DNOWPREFETCH |
+            CPUID_EXT3_MISALIGNSSE | CPUID_EXT3_SSE4A | CPUID_EXT3_ABM |
+            CPUID_EXT3_CR8LEG | CPUID_EXT3_SVM | CPUID_EXT3_LAHF_LM |
+            CPUID_EXT3_TOPOEXT | CPUID_EXT3_PERFCORE,
+        .features[FEAT_8000_0001_EDX] =
+            CPUID_EXT2_LM | CPUID_EXT2_RDTSCP | CPUID_EXT2_PDPE1GB |
+            CPUID_EXT2_FFXSR | CPUID_EXT2_MMXEXT | CPUID_EXT2_NX |
+            CPUID_EXT2_SYSCALL,
+        .features[FEAT_8000_0008_EBX] =
+            CPUID_8000_0008_EBX_CLZERO | CPUID_8000_0008_EBX_XSAVEERPTR |
+            CPUID_8000_0008_EBX_WBNOINVD | CPUID_8000_0008_EBX_IBPB |
+            CPUID_8000_0008_EBX_IBRS | CPUID_8000_0008_EBX_STIBP |
+            CPUID_8000_0008_EBX_STIBP_ALWAYS_ON |
+            CPUID_8000_0008_EBX_EFER_LMSLE_MBZ | CPUID_8000_0008_EBX_AMD_SSBD |
+            CPUID_8000_0008_EBX_AMD_PSFD,
+        .features[FEAT_8000_0021_EAX] =
+            CPUID_8000_0021_EAX_NO_NESTED_DATA_BP |
+            CPUID_8000_0021_EAX_NULL_SEL_CLR_BASE | CPUID_8000_0021_EAX_SBPB |
+            CPUID_8000_0021_EAX_IBPB_BRTYPE |
+            CPUID_8000_0021_EAX_SRSO_USER_KERNEL_NO,
+        .features[FEAT_8000_0022_EAX] =
+            CPUID_8000_0022_EAX_PERFMON_V2,
+        .features[FEAT_XSAVE] =
+            CPUID_XSAVE_XSAVEOPT | CPUID_XSAVE_XSAVEC | CPUID_XSAVE_XGETBV1 |
+            CPUID_XSAVE_XSAVES,
+        .features[FEAT_SVM] =
+            CPUID_SVM_NPT | CPUID_SVM_LBRV | CPUID_SVM_NRIPSAVE |
+            CPUID_SVM_TSCSCALE | CPUID_SVM_VMCBCLEAN | CPUID_SVM_FLUSHASID |
+            CPUID_SVM_PAUSEFILTER | CPUID_SVM_PFTHRESHOLD |
+            CPUID_SVM_V_VMSAVE_VMLOAD | CPUID_SVM_VGIF | CPUID_SVM_VNMI |
+            CPUID_SVM_SVME_ADDR_CHK,
+        .xlevel = 0x80000022,
+        /* What EPYC-Turin has not, or only with TCG. */
+        .tcg_features[FEAT_1_ECX] =
+            CPUID_EXT_X2APIC,
+        .tcg_features[FEAT_6_ECX] =
+            CPUID_6_ECX_APERFMPERF,
+        .tcg_features[FEAT_7_0_EBX] =
+            CPUID_7_0_EBX_TSC_ADJUST,
+        .tcg_features[FEAT_7_0_ECX] =
+            CPUID_7_0_ECX_CET_SHSTK | CPUID_7_0_ECX_BUS_LOCK_DETECT,
+        .tcg_features[FEAT_7_0_EDX] =
+            CPUID_7_0_EDX_FLUSH_L1D,
+        .tcg_features[FEAT_7_1_EAX] =
+            CPUID_7_1_EAX_FRED | CPUID_7_1_EAX_LKGS,
+        .tcg_features[FEAT_8000_0001_ECX] =
+            CPUID_EXT3_EXTAPIC | CPUID_EXT3_BPEXT | CPUID_EXT3_MWAITX |
+            CPUID_EXT3_ADDRMASKEXT,
+        .tcg_features[FEAT_8000_0007_EDX] =
+            CPUID_APM_EFF_FREQ_RO,
+        .tcg_features[FEAT_8000_0008_EBX] =
+            CPUID_8000_0008_EBX_IRPERF | CPUID_8000_0008_EBX_INVLPGB |
+            CPUID_8000_0008_EBX_RDPRU | CPUID_8000_0008_EBX_INT_WBINVD |
+            CPUID_8000_0008_EBX_INVLPGB_NESTED,
+        .tcg_features[FEAT_SVM] =
+            CPUID_SVM_SVMLOCK | CPUID_SVM_DECODEASSIST | CPUID_SVM_PMCVIRT |
+            CPUID_SVM_AVIC | CPUID_SVM_GMET | CPUID_SVM_X2AVIC |
+            CPUID_SVM_SSSCHECK | CPUID_SVM_V_SPEC_CTRL | CPUID_SVM_ROGPT |
+            CPUID_SVM_HOST_MCE_OVERRIDE | CPUID_SVM_EXTLVT_AVIC_ACCESS |
+            CPUID_SVM_BUS_LOCK_THRESHOLD | CPUID_SVM_IDLE_HLT,
+        .tcg_features[FEAT_8000_000A_ECX] =
+            CPUID_SVM_ECX_GAAT | CPUID_SVM_ECX_PW | CPUID_SVM_ECX_VPW |
+            CPUID_SVM_ECX_GUEST_PMC_FILTER | CPUID_SVM_ECX_PML |
+            CPUID_SVM_ECX_X2AVIC_EXT,
+        .tcg_features[FEAT_8000_001F_EAX] =
+            CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
+            CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_TSC_AUX_VIRT |
+            CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_DEBUG_SWAP,
+        .tcg_features[FEAT_8000_0021_EAX] =
+            CPUID_8000_0021_EAX_CPUID_USER_DIS | CPUID_8000_0021_EAX_ERAPS,
+        /* RapSize, which ERAPS comes with. */
+        .tcg_features[FEAT_8000_0021_EBX] = 8 << 16,
+        .model_id = "AMD EPYC-Venice Processor",
+        .cache_info = &epyc_venice_cache_info,
+    },
 };
 
 /*
@@ -9084,8 +9254,13 @@ static void x86_cpu_load_model(X86CPU *cpu, const X86CPUModel *model)
     for (w = 0; w < FEATURE_WORDS; w++) {
         env->features[w] = def->features[w];
         if (tcg_enabled()) {
-            env->features[w] |= def->tcg_features[w] &
-                                feature_word_info[w].tcg_features;
+            uint64_t has = feature_word_info[w].tcg_features;
+
+#ifndef CONFIG_USER_ONLY
+            /* What a confidential guest is not given, nobody asked for. */
+            has = x86_coco_supported_features(w, has);
+#endif
+            env->features[w] |= def->tcg_features[w] & has;
         }
     }
 

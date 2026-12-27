@@ -139,6 +139,7 @@ expect_output = find_program('./expect-output.py')
 sev_tests = [
   ['sev-snp-rmp.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', '', '^PASS'],
+  ['sev-snp-rmp.c', '', [], 'EPYC-Venice', '', '^PASS'],
   ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', '', '^PASS'],
 ]
 
