@@ -394,6 +394,9 @@ Confidential guests, on any Linux host, without any protection
   TSC.
 * INS and OUTS are #UD in a SEV guest, and repeated string instructions and
   MOVS that access a device end in #PF, as KVM cannot emulate them there.
+* MONITOR, MWAIT, MONITORX, MWAITX, RDPRU, and SVM's instructions are #VC in
+  SEV-ES and SEV-SNP guests, although CPUID does not have them, and INVLPGB and
+  TLBSYNC work there on processors that have them, whatever CPUID says.
 * Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,
   TDG.VP.VMCALL, private memory that has to be accepted, and the measurement
   registers and TDREPORT. ``scripts/tdx-emulated-qgs.py`` makes quotes of them.

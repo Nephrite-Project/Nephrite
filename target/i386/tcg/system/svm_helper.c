@@ -1451,7 +1451,8 @@ void HELPER(vmsave)(CPUX86State *env, int aflag)
  * CPL 0 of those that have one (AMD64 Architecture Programmer's Manual
  * Volume 3, 24594 rev. 3.39, VMRUN, VMLOAD, VMSAVE, CLGI, STGI, SKINIT,
  * INVLPGA, VMMCALL). Bit 0 of FLAGS asks for CPL 0, bit 1 lets SKINIT and
- * SVM-Lock do.
+ * SVM-Lock do. EFER.SVME is always set in a SEV-ES guest (24593 rev. 3.46,
+ * 3.1.7).
  */
 void HELPER(svm_allowed)(CPUX86State *env, uint32_t flags)
 {
@@ -1459,7 +1460,7 @@ void HELPER(svm_allowed)(CPUX86State *env, uint32_t flags)
                   ((env->features[FEAT_8000_0001_ECX] & CPUID_EXT3_SKINIT) ||
                    (env->features[FEAT_SVM] & CPUID_SVM_SVMLOCK));
 
-    if (!(env->efer & MSR_EFER_SVME) && !skinit) {
+    if (!(env->efer & MSR_EFER_SVME) && !x86_coco_is_sev_es(env) && !skinit) {
         raise_exception_ra(env, EXCP06_ILLOP, GETPC());
     }
     if ((flags & 1) && (env->hflags & HF_CPL_MASK)) {
