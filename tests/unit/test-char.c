@@ -775,7 +775,7 @@ static bool websock_check_http_headers(char *buf, int size)
 {
     int i;
     const char *ans[] = { "HTTP/1.1 101 Switching Protocols\r\n",
-                          "Server: QEMU VNC\r\n",
+                          "Server: Nephrite VNC\r\n",
                           "Upgrade: websocket\r\n",
                           "Connection: Upgrade\r\n",
                           "Sec-WebSocket-Accept:",
