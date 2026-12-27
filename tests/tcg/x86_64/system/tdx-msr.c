@@ -171,6 +171,12 @@ int main(void)
     rdmsr(0x1d9, &val);
     check("DEBUGCTL's uncore PMI", val, 0);
 
+    /* What CPUID.(EAX=07H,ECX=2):EDX has for every TD. */
+    check("SPEC_CTRL", wrmsr(0x48, 0x4ff), -1);
+    rdmsr(0x48, &val);
+    check("SPEC_CTRL", val, 0x4ff);
+    wrmsr(0x48, 0);
+
     /* IA32_ARCH_CAPABILITIES (348549-009, Table 17.1). */
     rdmsr(0x10a, &val);
     check("ARCH_CAPABILITIES, fixed bits", val & 0xffffffff7fe6ff6f, 0x20f16b);

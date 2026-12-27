@@ -365,8 +365,8 @@ Confidential guests, on any Linux host, without any protection
 * Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,
   TDG.VP.VMCALL, private memory that has to be accepted, and the measurement
   registers and TDREPORT. ``scripts/tdx-emulated-qgs.py`` makes quotes of them.
-  MSRs are to a TD what Intel's specifications and ABI definitions of the TDX
-  module say.
+  MSRs and CPUID are to a TD what Intel's specifications and ABI definitions of
+  the TDX module say.
 
 
 New Arm features (TCG)

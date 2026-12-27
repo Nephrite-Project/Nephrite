@@ -121,18 +121,105 @@ static bool paravirt_feature(CPUX86State *env, int ctl)
                        paravirt_features[ctl].fixed);
 }
 
-/*
- * The CPUID leaves that the module leaves to the TD's #VE handler (11.11).
- * Its reduction of #VE has most of them read as 0 instead.
- */
-static bool cpuid_paravirt(uint32_t leaf)
+/* CR4.MCE and CPUID.01H:EDX.MCE go with the control of the MCA. */
+static bool mce_feature(CPUX86State *env)
 {
+    return tdx_feature(env, FEAT_1_EDX, CPUID_MCE, PARAVIRT_MCA, true);
+}
+
+/*
+ * How the module virtualises each CPUID leaf that it knows (Intel's "TDX
+ * Module ABI Definitions" of November 2026, cpuid_virtualization.csv): the
+ * bits that the host or the processor has a say in, and what the others are.
+ * The leaves of which all bits are 0 follow in cpuid_zero[].
+ */
+#define ALL_BITS        0xffffffff
+
+static const struct {
+    uint32_t leaf;
+    uint32_t first;     /* sub-leaf */
+    uint32_t last;
+    uint32_t free[4];
+    uint32_t fixed[4];
+} cpuid_table[] = {
+    { 0x0, 0, UINT32_MAX, { 0 }, { 0x29, 0x756e6547, 0x6c65746e, 0x49656e69 } },
+    { 0x1, 0, UINT32_MAX, { 0x0fff3fff, 0xffff0000, 0x39045d88, 0xb8445080 },
+      { 0, 0x800, 0xc6faa217, 0x07a9ab7f } },
+    { 0x2, 0, UINT32_MAX, { 0 }, { 0x00feff01, 0, 0, 0 } },
+    { 0x4, 0, 3, { 0xffffc3ff, 0xfffff000, ALL_BITS, 0x7 }, { 0, 0x3f } },
+    { 0x5, 0, UINT32_MAX, { 0xffff, 0xffff, 0x3, ALL_BITS } },
+    { 0x6, 0, UINT32_MAX, { 0 }, { 0x4 } },
+    { 0x7, 0, 0, { 0, 0xde2b9b38, 0x82c17fff, 0x43dd413c },
+      { 0x2, 0x219424c1, 0x19000000, 0xbc000400 } },
+    /* EAX, EBX, and EDX; of ECX, MTT (11.22) and DOITMNI (Table 17.2). */
+    { 0x7, 1, 1, { 0x84ae1dff, 0xd0000000, 0x440, 0x002bcd3e } },
+    { 0x7, 2, 2, { 0, 0, 0, 0x28 }, { 0, 0, 0, 0x17 } },
+    { 0xa, 0, UINT32_MAX, { ALL_BITS, ALL_BITS, ALL_BITS, 0x9fff } },
+    { 0xb, 0, 1, { 0x1f, 0xffff, 0xffff, ALL_BITS } },
+    { 0xb, 2, 2, { 0, 0, 0xff, ALL_BITS } },
+    { 0xd, 0, 0, { 0x000e02e4, ALL_BITS, ALL_BITS, 0 }, { 0x3 } },
+    { 0xd, 1, 1, { 0x10, ALL_BITS, 0xd900, 0 }, { 0xf } },
+    { 0xd, 2, 0x13, { ALL_BITS, ALL_BITS, ALL_BITS, 0 } },
+    { 0x14, 0, 0, { ALL_BITS, 0x1ff, 0x8000000f, 0 } },
+    { 0x14, 1, 1, { 0xffff0007, ALL_BITS, 0, 0 } },
+    { 0x18, 0, 8, { ALL_BITS, ALL_BITS, ALL_BITS, ALL_BITS } },
+    { 0x1c, 0, UINT32_MAX, { ALL_BITS, ALL_BITS, ALL_BITS, ALL_BITS } },
+    { 0x1d, 0, 1, { ALL_BITS, ALL_BITS, ALL_BITS, ALL_BITS } },
+    { 0x1e, 0, 0, { ALL_BITS, ALL_BITS, ALL_BITS, ALL_BITS } },
+    { 0x1e, 1, 1, { 0x19f, 0, 0, 0 } },
+    { 0x1f, 0, 5, { 0x1f, 0xffff, 0xffff, ALL_BITS } },
+    { 0x21, 0, 0, { 0 }, { 0, 0x65746e49, 0x20202020, 0x5844546c } },
+    { 0x23, 0, 0, { 0x3f, ALL_BITS, 0, 0 } },
+    { 0x23, 1, 2, { ALL_BITS, ALL_BITS, 0, 0 } },
+    { 0x23, 3, 3, { ALL_BITS, 0, 0, 0 } },
+    { 0x23, 4, 4, { 0, ALL_BITS, 0, 0 } },
+    { 0x23, 5, 5, { ALL_BITS, ALL_BITS, ALL_BITS, ALL_BITS } },
+    { 0x24, 0, 0, { ALL_BITS, 0x000700ff, 0, 0 } },
+    { 0x80000000, 0, UINT32_MAX, { 0 }, { 0x80000008 } },
+    { 0x80000001, 0, UINT32_MAX, { 0, 0, 0, 0x800 },
+      { 0, 0, 0x121, 0x2c100000 } },
+    { 0x80000002, 0, UINT32_MAX, { 0 },
+      { 0x65746e49, 0x4454206c, 0x20202058 } },
+    { 0x80000006, 0, UINT32_MAX, { 0, 0, 0xffff0000, 0 }, { 0, 0, 0x7040, 0 } },
+    { 0x80000007, 0, UINT32_MAX, { 0 }, { 0, 0, 0, 0x100 } },
+    { 0x80000008, 0, UINT32_MAX, { 0xffff, 0x200, 0, 0 } },
+};
+
+static const struct {
+    uint32_t leaf;
+    uint32_t last;      /* sub-leaf */
+} cpuid_zero[] = {
+    { 0x3, UINT32_MAX }, { 0x4, 4 }, { 0x8, UINT32_MAX }, { 0x9, UINT32_MAX },
+    { 0xc, UINT32_MAX }, { 0xe, UINT32_MAX }, { 0xf, 1 }, { 0x10, 3 },
+    { 0x11, UINT32_MAX }, { 0x12, UINT32_MAX }, { 0x13, UINT32_MAX },
+    { 0x16, UINT32_MAX }, { 0x17, 3 }, { 0x19, UINT32_MAX },
+    { 0x1a, UINT32_MAX }, { 0x1b, 1 }, { 0x20, UINT32_MAX },
+    { 0x21, UINT32_MAX }, { 0x22, UINT32_MAX }, { 0x24, 1 },
+    { 0x25, UINT32_MAX }, { 0x26, UINT32_MAX }, { 0x27, UINT32_MAX },
+    { 0x28, UINT32_MAX }, { 0x29, 0 }, { 0x80000003, UINT32_MAX },
+    { 0x80000004, UINT32_MAX }, { 0x80000005, UINT32_MAX },
+};
+
+/*
+ * The leaves that are #VE(CONFIG_PARAVIRT) unless the TD asks for values.
+ * Intel's table has the values alone; the module's specifications of its 1.0
+ * releases listed these.
+ */
+static bool cpuid_paravirt(CPUX86State *env, uint32_t leaf)
+{
+    bool reduce = tdcs.td_ctls & TD_CTLS_REDUCE_VE;
+
     switch (leaf) {
     case 0x2:
+        return !(tdcs.td_ctls & (TD_CTLS_VIRT_CPUID2 | TD_CTLS_REDUCE_VE));
+    case 0xb:
+    case 0x1f:
+        return !(tdcs.td_ctls & (TD_CTLS_ENUM_TOPOLOGY | TD_CTLS_REDUCE_VE));
+    case 0x9:
+        /* Direct cache access (ABI, Table 4.6). */
+        return !reduce || paravirt_feature(env, PARAVIRT_DCA);
     case 0x5:
     case 0x6:
-    case 0x9:
-    case 0xb:
     case 0xf:
     case 0x10:
     case 0x16:
@@ -140,69 +227,91 @@ static bool cpuid_paravirt(uint32_t leaf)
     case 0x18:
     case 0x1a:
     case 0x1b:
-    case 0x1f:
     case 0x20:
-        return true;
+        return !reduce;
     default:
-        return leaf >= 0x80000009 || (leaf > 0x24 && leaf < 0x80000000);
+        return false;
     }
 }
 
-/*
- * CPUID: false where it is #VE. The module has values of its own for the
- * enumeration of TDX (Table 11.5) and the TSC's frequency.
- */
-static bool tdx_cpuid(CPUX86State *env, uint32_t leaf, uint32_t subleaf,
-                      uint32_t r[4])
+/* CPUID: 0, or the category of the #VE that it is (11.11). */
+static int tdx_cpuid(CPUX86State *env, uint32_t leaf, uint32_t subleaf,
+                     uint32_t r[4])
 {
-    bool reduce = tdcs.td_ctls & TD_CTLS_REDUCE_VE;
+    static const struct {
+        int reg;
+        uint32_t leaf;
+    } paravirt_regs[PARAVIRT_NUM] = {
+        [PARAVIRT_CORE_CAPABILITIES] = { 3, 7 },
+        [PARAVIRT_DCA] = { 2, 1 },
+        [PARAVIRT_EST] = { 2, 1 },
+        [PARAVIRT_MCA] = { 3, 1 },
+        [PARAVIRT_MTRR] = { 3, 1 },
+        [PARAVIRT_PCONFIG] = { 3, 7 },
+        [PARAVIRT_RDT_A] = { 1, 7 },
+        [PARAVIRT_RDT_M] = { 1, 7 },
+        [PARAVIRT_ACPI] = { 3, 1 },
+        [PARAVIRT_TM2] = { 2, 1 },
+        [PARAVIRT_TME] = { 2, 7 },
+        [PARAVIRT_TSC_DEADLINE] = { 2, 1 },
+    };
+    const uint32_t *free = NULL, *fixed = NULL;
 
     memset(r, 0, 4 * sizeof(r[0]));
-    switch (leaf) {
-    case 0x15:
-        /* A crystal of 25 MHz, which the TSC's rate is a multiple of. */
-        r[0] = 1;
-        r[1] = tdcs.tsc_khz / TDX_TSC_UNIT_KHZ;
-        r[2] = 25000000;
-        return true;
-    case 0x21:
-        if (!subleaf) {
-            r[1] = 0x65746e49;
-            r[2] = 0x20202020;
-            r[3] = 0x5844546c;
-        }
-        return true;
-    case 0x2:
-        if (tdcs.td_ctls & (TD_CTLS_VIRT_CPUID2 | TD_CTLS_REDUCE_VE)) {
-            break;
-        }
-        return false;
-    case 0xb:
-    case 0x1f:
-        if (tdcs.td_ctls & (TD_CTLS_ENUM_TOPOLOGY | TD_CTLS_REDUCE_VE)) {
-            break;
-        }
-        return false;
-    default:
-        if (leaf >= 0x40000000 && leaf <= 0x4fffffff) {
-            return false;
-        }
-        if (cpuid_paravirt(leaf)) {
-            return reduce;
-        }
-        break;
+    if (cpuid_paravirt(env, leaf)) {
+        return VE_CONFIG_PARAVIRT;
     }
+    for (int i = 0; i < ARRAY_SIZE(cpuid_table); i++) {
+        if (cpuid_table[i].leaf == leaf && subleaf >= cpuid_table[i].first &&
+            subleaf <= cpuid_table[i].last) {
+            free = cpuid_table[i].free;
+            fixed = cpuid_table[i].fixed;
+            break;
+        }
+    }
+    if (!free) {
+        for (int i = 0; i < ARRAY_SIZE(cpuid_zero); i++) {
+            if (cpuid_zero[i].leaf == leaf && subleaf <= cpuid_zero[i].last) {
+                return 0;
+            }
+        }
+        if (leaf == 0x15) {
+            /* A crystal of 25 MHz, which the TSC's rate is a multiple of. */
+            r[0] = 1;
+            r[1] = tdcs.tsc_khz / TDX_TSC_UNIT_KHZ;
+            r[2] = 25000000;
+            return 0;
+        }
+        /*
+         * The range for hypervisors, and all that the module does not know,
+         * whatever the TD has it reduce.
+         */
+        return VE_NON_CONFIG_PARAVIRT;
+    }
+
     cpu_x86_cpuid(env, leaf, subleaf, &r[0], &r[1], &r[2], &r[3]);
-    if (leaf == 0) {
-        /* Software looks for leaf 21H only where it is in the range (11.4). */
-        r[0] = MAX(r[0], 0x21);
-    } else if (leaf == 1) {
-        r[2] |= CPUID_EXT_HYPERVISOR;
-        if (reduce) {
-            r[3] &= ~(CPUID_MCE | CPUID_MCA | CPUID_MTRR);
+    for (int i = 0; i < 4; i++) {
+        r[i] = (r[i] & free[i]) | fixed[i];
+    }
+    if (leaf == 1) {
+        if (!(tdcs.td_ctls & (TD_CTLS_ENUM_TOPOLOGY | TD_CTLS_REDUCE_VE))) {
+            r[1] = (r[1] & 0x00ffffff) | (uint32_t)env_cpu(env)->cpu_index
+                   << 24;
+        }
+        r[3] = mce_feature(env) ? r[3] | CPUID_MCE : r[3] & ~CPUID_MCE;
+    }
+    if (leaf == 1 || (leaf == 7 && !subleaf)) {
+        for (int i = 0; i < PARAVIRT_NUM; i++) {
+            uint32_t bit = paravirt_features[i].bit;
+
+            if (paravirt_regs[i].leaf == leaf) {
+                uint32_t *reg = &r[paravirt_regs[i].reg];
+
+                *reg = paravirt_feature(env, i) ? *reg | bit : *reg & ~bit;
+            }
         }
     }
-    return true;
+    return 0;
 }
 
 /*
@@ -544,8 +653,49 @@ static bool msr_check(CPUX86State *env, MSRRule rule, bool write, uintptr_t ra)
 #define DEBUGCTL_RTM                    (1ULL << 15)
 #define DEBUGCTL_RESERVED               (~0xffffULL | 7 << 3)
 
+/*
+ * The features that every TD has are the processor's, too, whatever its model
+ * is without them: the bits of its registers go by these.
+ */
+static void fixed_features(CPUX86State *env)
+{
+    static const struct {
+        uint32_t leaf;
+        uint32_t subleaf;
+        FeatureWord words[4];
+    } words[] = {
+        { 0x1, 0, { FEATURE_WORDS, FEATURE_WORDS, FEAT_1_ECX, FEAT_1_EDX } },
+        { 0x7, 0, { FEATURE_WORDS, FEAT_7_0_EBX, FEAT_7_0_ECX,
+                    FEAT_7_0_EDX } },
+        { 0x7, 2, { FEATURE_WORDS, FEATURE_WORDS, FEATURE_WORDS,
+                    FEAT_7_2_EDX } },
+        { 0xd, 1, { FEAT_XSAVE, FEATURE_WORDS, FEATURE_WORDS,
+                    FEATURE_WORDS } },
+        { 0x80000001, 0, { FEATURE_WORDS, FEATURE_WORDS, FEAT_8000_0001_ECX,
+                           FEAT_8000_0001_EDX } },
+        { 0x80000007, 0, { FEATURE_WORDS, FEATURE_WORDS, FEATURE_WORDS,
+                           FEAT_8000_0007_EDX } },
+    };
+
+    for (int i = 0; i < ARRAY_SIZE(words); i++) {
+        for (int j = 0; j < ARRAY_SIZE(cpuid_table); j++) {
+            if (cpuid_table[j].leaf != words[i].leaf ||
+                cpuid_table[j].first != words[i].subleaf) {
+                continue;
+            }
+            for (int reg = 0; reg < 4; reg++) {
+                if (words[i].words[reg] != FEATURE_WORDS) {
+                    env->features[words[i].words[reg]] |=
+                        cpuid_table[j].fixed[reg];
+                }
+            }
+        }
+    }
+}
+
 void tdx_virt_vcpu_init(CPUX86State *env)
 {
+    fixed_features(env);
     env->coco.misc_enable = MISC_ENABLE_FAST_STRINGS |
         (tdcs.attributes & TD_ATTR_PERFMON ? MISC_ENABLE_PERFMON
                                            : MISC_ENABLE_PEBS_UNAVAILABLE) |
@@ -759,11 +909,12 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
     case SVM_EXIT_CPUID: {
         uint32_t r[4];
 
-        if (!env->coco.cpuid_ve[!!(env->hflags & HF_CPL_MASK)] &&
-            tdx_cpuid(env, env->regs[R_EAX], env->regs[R_ECX], r)) {
+        category = env->coco.cpuid_ve[!!(env->hflags & HF_CPL_MASK)]
+                   ? VE_CONFIG_PARAVIRT
+                   : tdx_cpuid(env, env->regs[R_EAX], env->regs[R_ECX], r);
+        if (!category) {
             return;
         }
-        category = VE_CONFIG_PARAVIRT;
         reason = VMX_EXIT_CPUID;
         break;
     }

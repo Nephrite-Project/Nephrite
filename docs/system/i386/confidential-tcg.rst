@@ -92,10 +92,10 @@ TDX
     KVM does. TDCALL's leaves for the TD itself with their checks and status
     codes, the metadata that TDG.SYS.RD, TDG.VM.RD, and TDG.VP.RD and their
     writing counterparts reach, and #VE with its category. TDREPORT, MRTD, and
-    the RTMRs are as the module makes them. Each MSR is as Intel's "TDX Module
-    ABI Definitions" have it: the processor's own, a fixed value, #VE, or
-    #GP(0), and fewer #VEs once the TD asks for that by TD_CTLS.REDUCE_VE and
-    FEATURE_PARAVIRT_CTRL.
+    the RTMRs are as the module makes them. Each MSR and CPUID leaf is as
+    Intel's "TDX Module ABI Definitions" have it: the processor's own, a fixed
+    value, #VE, or #GP(0), and fewer #VEs once the TD asks for that by
+    TD_CTLS.REDUCE_VE and FEATURE_PARAVIRT_CTRL.
 
     The local APIC is in x2APIC mode for good, and IA32_APIC_BASE is #VE to read
     and to write. The TSC runs at a multiple of 25 MHz, which
@@ -159,3 +159,4 @@ What is not emulated
   public; the VMX capability MSRs that are for L2 VMs alone, but for those with
   fixed values; the TD's view of its virtual-APIC page as metadata; and
   notifications of suspected single-stepping, which nothing here sets off.
+* MOVDIRI and MOVDIR64B, which every TD has by CPUID, but TCG does not.
