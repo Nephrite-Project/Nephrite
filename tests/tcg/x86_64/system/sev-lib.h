@@ -91,6 +91,8 @@ uint64_t sev_msr_protocol(uint64_t request);
 uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
                    uint64_t rax);
 
+/* An event without any register. */
+uint64_t sev_event_bare(uint64_t code, uint64_t info1, uint64_t info2);
 /* The hypervisor's accesses to a device and to an MSR for the guest. */
 uint64_t sev_mmio_read(uint64_t gpa, int len);
 void sev_mmio_write(uint64_t gpa, int len, uint64_t val);
@@ -175,6 +177,8 @@ uint32_t sev_pvalidate(uint64_t addr, bool huge, bool validate);
  * APIC ID and its VMPL, right now: SW_EXITINFO1, 0 for success.
  */
 uint32_t sev_ap_create(uint64_t *vmsa, uint32_t apic_id, unsigned int vmpl);
+/* The same for the vCPU to run from no VMSA at VMPL any more. */
+uint32_t sev_ap_destroy(uint32_t apic_id, unsigned int vmpl);
 /* Waits for a while for *FLAG to be VAL. */
 /* volatile, as another vCPU writes it */
 bool sev_wait(const volatile uint32_t *flag, uint32_t val);

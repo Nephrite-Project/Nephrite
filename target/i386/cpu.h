@@ -2802,6 +2802,20 @@ typedef struct X86CocoDoorbell {
     bool no_eoi;
 } X86CocoDoorbell;
 
+/*
+ * What the hypervisor has of a VMPL of a SEV-SNP guest's vCPU: where its VMSA
+ * is, 0 for none, and what SEV_FEATURES that has to have; and for one that does
+ * not run now, its GHCB, its doorbell page, and whether an NMI is handled.
+ */
+typedef struct X86CocoVMPL {
+    uint64_t vmsa;
+    uint64_t features;
+    uint64_t ghcb;
+    uint64_t ghcb_registered;
+    X86CocoDoorbell doorbell;
+    bool nmi_masked;
+} X86CocoVMPL;
+
 typedef struct X86CocoVCPU {
     X86CocoType type;
     /*
@@ -2844,7 +2858,20 @@ typedef struct X86CocoVCPU {
      */
     bool offline;
     bool vmsa_pending;
+    uint8_t vmsa_vmpl;
     uint64_t vmsa_gpa;
+    uint64_t vmsa_features;
+    /*
+     * The VMPLs, the VMSA of the launch where it does not run now, and what
+     * MSR C001_0130h starts with at each.
+     */
+    X86CocoVMPL vmpls[4];
+    /* Which of them the hypervisor runs: VMPL is what the VMSA says. */
+    uint8_t slot;
+    uint8_t *launched;
+    /* The VMGEXIT asked for what is done once the vCPU has left it. */
+    bool leaving;
+    uint64_t ghcb_initial;
     /* Virtual TOM: whether data below the address is private, by no C-bit. */
     bool vtom_on;
     uint64_t vtom;

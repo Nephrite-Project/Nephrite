@@ -23,6 +23,11 @@ void x86_ghcb_hold_sipi(CPUX86State *env)
     g_assert_not_reached();
 }
 
+void x86_snp_reset(CPUX86State *env)
+{
+    g_assert_not_reached();
+}
+
 void x86_snp_init_ipi(CPUX86State *env)
 {
     g_assert_not_reached();

@@ -24,6 +24,7 @@ i386_tcg_coco_ss.add(when: 'CONFIG_SEV', if_true: files(
   'sev_fw.c',
   'snp.c',
   'snp_fw.c',
+  'vmpl.c',
   'vmsa.c',
 ), if_false: files('sev-guest-stub.c'))
 i386_tcg_coco_ss.add(when: 'CONFIG_TDX', if_true: files(

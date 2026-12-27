@@ -1,6 +1,5 @@
 /*
- * SEV-SNP guests under TCG: the RMP's instructions, and vCPUs that the guest
- * creates
+ * SEV-SNP guests under TCG: the RMP's instructions
  *
  * The RMP is what coco_mem.c keeps of each page: guarded pages are assigned
  * to the guest. Section and table numbers are of the AMD64 Architecture
@@ -10,7 +9,6 @@
  */
 
 #include "qemu/osdep.h"
-#include "qemu/main-loop.h"
 #include "qemu/units.h"
 #include "cpu.h"
 #include "coco.h"
@@ -18,8 +16,6 @@
 #include "exec/cputlb.h"
 #include "exec/helper-proto.h"
 #include "exec/target_page.h"
-#include "hw/i386/apic.h"
-#include "sev.h"
 #include "svm.h"
 #include "tcg/helper-tcg.h"
 
@@ -27,6 +23,8 @@
 #define RMP_SUCCESS             0
 #define RMP_FAIL_INPUT          1
 #define RMP_FAIL_PERMISSION     2
+/* That of RMPUPDATE, which 24593 rev. 3.46, 15.36.12 has for its like too. */
+#define RMP_FAIL_INUSE          3
 #define RMP_FAIL_SIZEMISMATCH   6
 
 /* EAX, and OF, SF, ZF, AF, and PF by it. */
@@ -179,6 +177,10 @@ void HELPER(rmpadjust)(CPUX86State *env)
         rmp_result(env, RMP_FAIL_PERMISSION, -1);
         return;
     }
+    if (x86_snp_vmsa_in_use(gpa, huge ? 2 * MiB : TARGET_PAGE_SIZE)) {
+        rmp_result(env, RMP_FAIL_INUSE, -1);
+        return;
+    }
     for (int i = 0; i < (huge ? 512 : 1); i++) {
         uint32_t old = qatomic_read(&flags[i]), new;
 
@@ -226,103 +228,4 @@ void HELPER(rmpquery)(CPUX86State *env)
     env->regs[R_EDX] = rdx;
     env->regs[R_ECX] = !!(*flags & COCO_PAGE_2M);
     rmp_result(env, RMP_SUCCESS, -1);
-}
-
-/*
- * The hypervisor runs the vCPU from the VMSA at the guest-physical address,
- * or no longer, with -1.
- */
-static void snp_run_vmsa(CPUState *cs, run_on_cpu_data data)
-{
-    CPUX86State *env = cpu_env(cs);
-    hwaddr gpa = data.target_ptr;
-    g_autofree uint8_t *page = NULL;
-    struct sev_es_save_area *v;
-    const char *why = NULL;
-    uint32_t *flags;
-
-    env->coco.hold = X86_COCO_HOLD_NONE;
-    env->coco.started = true;
-    if (gpa == -1) {
-        env->coco.offline = true;
-        cs->halted = 1;
-        return;
-    }
-    page = g_malloc(TARGET_PAGE_SIZE);
-    v = (struct sev_es_save_area *)page;
-    WITH_RCU_READ_LOCK_GUARD() {
-        flags = coco_page_flags(gpa, NULL, NULL);
-        if (!flags || !(*flags & COCO_PAGE_VMSA)) {
-            /* Table 15-40. */
-            why = "RMPADJUST did not make the page a VMSA";
-        } else if (!coco_private_read(gpa, page, TARGET_PAGE_SIZE)) {
-            why = "the page is not private";
-        } else {
-            why = x86_vmsa_illegal(env, v);
-        }
-    }
-    if (why) {
-        env->coco.offline = true;
-        cs->halted = 1;
-        x86_coco_stop(cs, "SEV-SNP: VMRUN refuses the VMSA at 0x%"
-                      HWADDR_PRIx " of CPU %d: %s", gpa, cs->cpu_index, why);
-        return;
-    }
-    x86_vmsa_load(env, v);
-    env->coco.offline = false;
-    env->coco.wait_sipi = false;
-    cs->halted = 0;
-}
-
-/* INIT, which an AP that was created for it waits for. */
-void x86_snp_init_ipi(CPUX86State *env)
-{
-    if (env->coco.vmsa_pending) {
-        env->coco.vmsa_pending = false;
-        snp_run_vmsa(env_cpu(env),
-                     RUN_ON_CPU_TARGET_PTR(env->coco.vmsa_gpa));
-    }
-}
-
-static void snp_defer_vmsa(CPUState *cs, run_on_cpu_data data)
-{
-    CPUX86State *env = cpu_env(cs);
-
-    env->coco.vmsa_gpa = data.target_ptr;
-    env->coco.vmsa_pending = true;
-}
-
-/*
- * SNP AP Creation (SEV-ES Guest-Hypervisor Communication Block
- * Standardization, 56421 rev. 2.04, 4.1.9), with the checks of Linux 7.3's
- * KVM: false where the request is not valid.
- */
-bool x86_snp_ap_creation(CPUX86State *env, uint64_t info1, hwaddr vmsa,
-                         uint64_t features)
-{
-    CPUState *cs = cpu_by_arch_id(info1 >> 32);
-    uint32_t request = info1;
-
-    if (!cs) {
-        return false;
-    }
-    switch (request) {
-    case 0:
-    case 1:
-        if (features != x86_coco.features || (vmsa & ~TARGET_PAGE_MASK) ||
-            !(vmsa & (2 * MiB - 1))) {
-            return false;
-        }
-        break;
-    case 2:
-        vmsa = -1;
-        break;
-    default:
-        return false;
-    }
-    /* Without the BQL, a vCPU about to sleep could miss the kick. */
-    BQL_LOCK_GUARD();
-    async_run_on_cpu(cs, request ? snp_run_vmsa : snp_defer_vmsa,
-                     RUN_ON_CPU_TARGET_PTR(vmsa));
-    return true;
 }

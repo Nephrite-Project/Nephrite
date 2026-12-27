@@ -132,7 +132,7 @@ sev_guests = {
 }
 sev_args = ['-machine', 'q35,confidential-guest-support=sev0',
             '-smp', '2', '-display', 'none', '-vga', 'none',
-            '-nodefaults', '-no-reboot',
+            '-nodefaults', '-no-reboot', '-d', 'guest_errors',
             '-device', 'isa-debugcon,chardev=stdio',
             '-chardev', 'stdio,id=stdio',
             '-device', 'isa-debug-exit,iobase=0xf4,iosize=0x4']
@@ -148,6 +148,7 @@ sev_tests = [
   ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', ',debug-swap=on', '^PASS'],
   ['sev-snp-vmsa.c', '', [], 'EPYC-Venice', '', '^PASS'],
+  ['sev-snp-init.c', '', [], 'EPYC-Milan', '', '^PASS'],
 ]
 
 # What the processor lacks, the guest is not launched with.
@@ -190,6 +191,20 @@ sev_tests += [
    ',restricted-injection=on', 'needs a processor with Restricted Injection'],
   ['sev-snp-restricted.c', '', [], 'EPYC-Venice',
    ',restricted-injection=on,secure-avic=on', 'exclude one another'],
+]
+
+# A vCPU at two VMPLs.
+sev_tests += [
+  ['sev-snp-vmpl.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-snp-vmpl.c', '', [], 'EPYC-Milan', ',multi-vmpl=on', '^PASS'],
+  ['sev-snp-vmpl.c', '', [], 'EPYC-Genoa',
+   ',multi-vmpl=on,implicit-conversion=off', '^PASS'],
+  ['sev-snp-vmpl.c', '', [], 'EPYC-Venice',
+   ',multi-vmpl=on,secure-avic=on', '^PASS'],
+  ['sev-snp-vmpl.c', '-svme', ['-DVMPL_BREAK=1'], 'EPYC-Milan',
+   ',multi-vmpl=on', 'VMRUN refuses the VMSA .*: EFER.SVME is clear'],
+  ['sev-snp-vmpl.c', '-permission', ['-DVMPL_BREAK=2'], 'EPYC-Milan',
+   ',multi-vmpl=on', 'the VMPL.s permissions do not allow .* never ends'],
 ]
 
 # Secure AVIC, which takes a processor that has it.
