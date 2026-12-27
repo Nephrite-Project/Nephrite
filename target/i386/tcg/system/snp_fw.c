@@ -15,6 +15,7 @@
 #include "qemu/osdep.h"
 #include <linux/kvm.h>
 #include <linux/psp-sev.h>
+#include "qemu/error-report.h"
 #include "qemu/guest-random.h"
 #include "qemu/units.h"
 #include "qapi/error.h"
@@ -351,11 +352,29 @@ static int snp_launch_update(struct kvm_sev_snp_launch_update *u, int *error)
     return 0;
 }
 
+/* Whether the processor model has what the guest is launched with. */
+static bool snp_processor_valid(CPUX86State *env)
+{
+    if (IS_AMD_CPU(env) && x86_cpu_family(env->cpuid_version) == 0x17) {
+        error_report("SEV-SNP: the processor, of AMD Family 17h, has no "
+                     "SEV-SNP, which came with EPYC-Milan");
+        return false;
+    }
+    if ((x86_coco.features & SVM_SEV_FEAT_SECURE_TSC) &&
+        !(env->features[FEAT_8000_001F_EAX] &
+          CPUID_8000_001F_EAX_SECURE_TSC)) {
+        error_report("SEV-SNP: secure-tsc=on needs a processor with Secure "
+                     "TSC (snp-secure-tsc), as from EPYC-Genoa on");
+        return false;
+    }
+    return true;
+}
+
 static int snp_launch_finish(struct kvm_sev_snp_launch_finish *f, int *error)
 {
     CPUState *cs;
 
-    if (f->flags) {
+    if (f->flags || !snp_processor_valid(cpu_env(first_cpu))) {
         return -EINVAL;
     }
     CPU_FOREACH(cs) {

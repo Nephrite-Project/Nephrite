@@ -372,6 +372,9 @@ Confidential guests, on any Linux host, without any protection
 * ``implicit-conversion=off`` on the ``sev-guest`` and ``sev-snp-guest``
   objects stops a guest that uses a page as private or shared without having
   asked for it, where KVM's host converts the page.
+* A SEV-SNP guest is not launched on the models of Family 17h, which have no
+  SEV-SNP, nor with ``secure-tsc=on`` on ``EPYC-Milan``, which has no Secure
+  TSC.
 * A SEV-SNP guest is stopped at every VMSA that VMRUN refuses, with the
   reason in the message.
 * Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,

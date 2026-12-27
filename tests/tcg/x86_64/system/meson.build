@@ -139,6 +139,14 @@ sev_tests = [
   ['sev-snp-vmsa.c', '', [], 'EPYC-Milan', '', '^PASS'],
 ]
 
+# What the processor lacks, the guest is not launched with.
+sev_tests += [
+  ['sev-snp-rmp.c', '', [], 'EPYC-Rome', '', 'has no SEV-SNP'],
+  ['sev-snp-rmp.c', '', [], 'EPYC-Milan', ',secure-tsc=on',
+   'needs a processor with Secure TSC'],
+  ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', ',secure-tsc=on', '^PASS'],
+]
+
 # Which MSRs are the guest's own.
 sev_tests += [
   ['sev-msr.c', '', [], 'EPYC-Milan', '', '^PASS'],
