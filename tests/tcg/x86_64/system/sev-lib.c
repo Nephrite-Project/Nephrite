@@ -21,6 +21,7 @@
 #define GHCB_RAX            (0x1f8 / 8)
 #define GHCB_RCX            (0x308 / 8)
 #define GHCB_RDX            (0x310 / 8)
+#define GHCB_RBX            (0x318 / 8)
 #define GHCB_EXITCODE       (0x390 / 8)
 #define GHCB_EXITINFO1      (0x398 / 8)
 #define GHCB_EXITINFO2      (0x3a0 / 8)
@@ -37,6 +38,8 @@
 int sev_errors;
 uint64_t sev_ghcb = SEV_GHCB;
 static uint64_t status;
+/* Of the last event but for those that print. */
+static uint64_t last_info2;
 
 /* volatile, as the hypervisor writes it */
 static volatile uint64_t *ghcb(void)
@@ -76,13 +79,44 @@ static void ghcb_begin(uint64_t code, uint64_t info1, uint64_t info2)
     ghcb_put(GHCB_EXITINFO2, info2);
 }
 
-uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
-                   uint64_t rax)
+static uint64_t event(uint64_t code, uint64_t info1, uint64_t info2,
+                      uint64_t rax)
 {
     ghcb_begin(code, info1, info2);
     ghcb_put(GHCB_RAX, rax);
     vmgexit();
     return ghcb()[GHCB_EXITINFO1];
+}
+
+uint64_t sev_event(uint64_t code, uint64_t info1, uint64_t info2,
+                   uint64_t rax)
+{
+    uint64_t result = event(code, info1, info2, rax);
+
+    last_info2 = ghcb()[GHCB_EXITINFO2];
+    return result;
+}
+
+uint64_t sev_event_regs(uint64_t code, uint64_t info1, uint64_t info2,
+                        uint64_t regs[4])
+{
+    static const int fields[] = { GHCB_RAX, GHCB_RBX, GHCB_RCX, GHCB_RDX };
+
+    ghcb_begin(code, info1, info2);
+    for (int i = 0; i < 4; i++) {
+        ghcb_put(fields[i], regs[i]);
+    }
+    vmgexit();
+    for (int i = 0; i < 4; i++) {
+        regs[i] = ghcb()[fields[i]];
+    }
+    last_info2 = ghcb()[GHCB_EXITINFO2];
+    return ghcb()[GHCB_EXITINFO1];
+}
+
+uint64_t sev_event_info2(void)
+{
+    return last_info2;
 }
 
 uint64_t sev_mmio_read(uint64_t gpa, int len)
@@ -159,7 +193,7 @@ void sev_map(uint64_t addr, bool private)
 static void out(uint16_t port, uint8_t val)
 {
     if (status & SEV_STATUS_ES) {
-        sev_event(EXIT_IOIO, (uint64_t)port << 16 | IOIO_SIZE_8, 0, val);
+        event(EXIT_IOIO, (uint64_t)port << 16 | IOIO_SIZE_8, 0, val);
     } else {
         asm volatile("outb %0, %1" : : "a"(val), "Nd"(port));
     }

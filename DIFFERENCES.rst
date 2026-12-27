@@ -367,14 +367,16 @@ Confidential guests, on any Linux host, without any protection
   of it.
 * CPUID Fn8000_001F has the SEV capabilities of the processor model that TCG
   emulates (``vmpl``, ``rmpquery``, ``snp-secure-tsc``, ``v-tsc-aux``,
-  ``sme-coherent``, ``sev-debug-swap``, and ``virtual-tom-msr``), which other
-  models can be given by hand. RMPQUERY is #UD without its bit, as on
-  ``EPYC-Milan``.
+  ``sme-coherent``, ``restricted-injection``, ``sev-debug-swap``, and
+  ``virtual-tom-msr``), which other models can be given by hand. RMPQUERY is
+  #UD without its bit, as on ``EPYC-Milan``.
 * ``implicit-conversion=off`` on the ``sev-guest`` and ``sev-snp-guest``
   objects stops a guest that uses a page as private or shared without having
   asked for it, where KVM's host converts the page, and refuses requests with
   reserved bits or undefined operations, which KVM ignores.
 * Virtual top of memory for SEV-SNP guests, by ``virtual-tom=ADDRESS``.
+* Restricted Injection for SEV-SNP guests, by ``restricted-injection=on``, with
+  the GHCB's events for the #HV doorbell page, IPIs, the timer, and APIC IDs.
 * Secure AVIC for SEV-SNP guests, by ``secure-avic=on`` on a processor that has
   it (``secure-avic``), as ``EPYC-Venice``.
 * A SEV-SNP guest is not launched on the models of Family 17h, which have no

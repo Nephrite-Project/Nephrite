@@ -51,7 +51,9 @@
 /* FEATURES (Table 1). */
 #define GHCB_FT_SNP                 (1ULL << 0)
 #define GHCB_FT_SNP_AP_CREATION     (1ULL << 1)
-#define GHCB_FT                     (GHCB_FT_SNP | GHCB_FT_SNP_AP_CREATION)
+#define GHCB_FT_SNP_RESTRICTED      (1ULL << 2)
+#define GHCB_FT_SNP_TIMER           (1ULL << 3)
+#define GHCB_FT_APIC_IDS            (1ULL << 4)
 
 /* The GHCB page (Table 3). */
 #define GHCB_CPL                    0x0cb
@@ -80,6 +82,10 @@
 #define GHCB_EXIT_GUEST_REQUEST     0x80000011
 #define GHCB_EXIT_EXT_GUEST_REQUEST 0x80000012
 #define GHCB_EXIT_AP_CREATION       0x80000013
+#define GHCB_EXIT_DOORBELL_PAGE     0x80000014
+#define GHCB_EXIT_HV_IPI            0x80000015
+#define GHCB_EXIT_HV_TIMER          0x80000016
+#define GHCB_EXIT_APIC_IDS          0x80000017
 #define GHCB_EXIT_SECURE_AVIC       0x8000001a
 #define GHCB_EXIT_HV_FEATURES       0x8000fffd
 #define GHCB_EXIT_TERM_REQUEST      0x8000fffe
@@ -102,6 +108,18 @@
 #define PSC_SHARED                  2
 #define PSC_UNSMASH                 4
 
+/* The #HV Timer's registers, by the x2APIC's MSRs (4.1.12). */
+#define HV_TIMER_LVT                (1 << 0)
+#define HV_TIMER_DIVIDE             (1 << 1)
+#define HV_TIMER_INITIAL            (1 << 2)
+#define HV_TIMER_CURRENT            (1 << 3)
+#define MSR_X2APIC_LVT_TIMER        (MSR_APIC_START + 0x32)
+#define MSR_X2APIC_DIVIDE           (MSR_APIC_START + 0x3e)
+#define MSR_X2APIC_INITIAL          (MSR_APIC_START + 0x38)
+#define MSR_X2APIC_CURRENT          (MSR_APIC_START + 0x39)
+#define MSR_X2APIC_ICR              (MSR_APIC_START + 0x30)
+#define MSR_X2APIC_EOI              (MSR_APIC_START + 0x0b)
+
 /* In a guest message's header (SEV-SNP ABI 56860 rev. 1.58, Table 100). */
 #define SNP_MSG_TYPE                0x34
 #define SNP_MSG_REPORT_REQ          5
@@ -119,6 +137,21 @@ typedef struct GHCB {
     uint8_t valid[16];
     uint8_t page[4096];
 } GHCB;
+
+/*
+ * FEATURES: what Linux 7.3's KVM has, and what the guest object's options have
+ * the hypervisor do beyond that.
+ */
+static uint64_t ghcb_features(void)
+{
+    uint64_t features = GHCB_FT_SNP | GHCB_FT_SNP_AP_CREATION;
+
+    if (x86_coco.features & SVM_SEV_FEAT_RESTRICTED_INJ) {
+        features |= GHCB_FT_SNP_RESTRICTED | GHCB_FT_SNP_TIMER |
+                    GHCB_FT_APIC_IDS;
+    }
+    return features;
+}
 
 /* The hypervisor reaches the guest's shared memory, as devices do. */
 static bool shared_rw(hwaddr gpa, void *buf, size_t len, bool write)
@@ -273,6 +306,13 @@ static bool ghcb_input_valid(const GHCB *g)
         return rax && rcx;
     case GHCB_EXIT_AP_CREATION:
         return rax || (uint32_t)g->info1 == 2;
+    case GHCB_EXIT_HV_TIMER:
+        return g->info1 != 0 ||
+               ((!(g->info2 & HV_TIMER_LVT) || rax) &&
+                (!(g->info2 & HV_TIMER_DIVIDE) || ghcb_valid(g, GHCB_RBX)) &&
+                (!(g->info2 & HV_TIMER_INITIAL) || rcx));
+    case GHCB_EXIT_APIC_IDS:
+        return rax;
     case GHCB_EXIT_SECURE_AVIC:
         return rax && (g->info1 || ghcb_valid(g, GHCB_RBX));
     case GHCB_EXIT_MMIO_READ:
@@ -335,8 +375,12 @@ static void ghcb_msr(GHCB *g)
         ghcb_exception(g, EXCP0D_GPF);
         return;
     }
+    if (g->info1 && msr == MSR_X2APIC_EOI) {
+        x86_doorbell_sync(env, true);
+    }
     if (g->info1 && msr == MSR_IA32_APICBASE &&
-        (env->coco.features & SVM_SEV_FEAT_SECURE_AVIC) &&
+        (env->coco.features & (SVM_SEV_FEAT_SECURE_AVIC |
+                               SVM_SEV_FEAT_RESTRICTED_INJ)) &&
         !(g->rax & MSR_IA32_APICBASE_EXTD)) {
         /* There is no APIC but in x2APIC mode. */
         ghcb_exception(g, EXCP0D_GPF);
@@ -546,13 +590,19 @@ static void ghcb_msr_protocol(CPUX86State *env)
         break;
     }
     case GHCB_MSR_RESET_HOLD_REQ:
+        if (env->coco.features & SVM_SEV_FEAT_RESTRICTED_INJ) {
+            /* 2.3.1: an unsupported request, which leaves the MSR as it is. */
+            qemu_log_mask(LOG_GUEST_ERROR, "GHCB: AP reset hold with "
+                          "Restricted Injection\n");
+            break;
+        }
         strict_request(env, msr, ~GHCB_MSR_INFO_MASK);
         env->coco.ghcb = GHCB_MSR_RESET_HOLD_RESP;
         ghcb_reset_hold(env, X86_COCO_HOLD_MSR);
         break;
     case GHCB_MSR_HV_FT_REQ:
         strict_request(env, msr, ~GHCB_MSR_INFO_MASK);
-        env->coco.ghcb = GHCB_FT << 12 | GHCB_MSR_HV_FT_RESP;
+        env->coco.ghcb = ghcb_features() << 12 | GHCB_MSR_HV_FT_RESP;
         break;
     case GHCB_MSR_PREF_GPA_REQ:
         if (!snp) {
@@ -608,6 +658,96 @@ static void ghcb_secure_avic(GHCB *g)
     } else {
         qatomic_set(&cpu_env(cs)->coco.savic_registered, g->rbx);
     }
+}
+
+/* #HV Doorbell Page (4.1.10). */
+static void ghcb_doorbell_page(GHCB *g)
+{
+    CPUX86State *env = g->env;
+
+    switch (g->info1) {
+    case 0:
+        /* The hypervisor prefers none. */
+        ghcb_result(g, 0, -1);
+        break;
+    case 1:
+        if (x86_doorbell_set(env, g->info2)) {
+            ghcb_result(g, 0, g->info2);
+        } else {
+            ghcb_exception(g, EXCP0D_GPF);
+        }
+        break;
+    case 2:
+        ghcb_result(g, 0, env->coco.doorbell.gpa);
+        break;
+    case 3:
+        env->coco.doorbell = (X86CocoDoorbell) { 0 };
+        break;
+    default:
+        ghcb_malformed(g, GHCB_ERR_INPUT);
+        break;
+    }
+}
+
+/* #HV Timer (4.1.12): registers of the APIC's timer. */
+static void ghcb_hv_timer(GHCB *g)
+{
+    struct {
+        uint32_t msr;
+        uint64_t *reg;
+    } regs[] = {
+        { MSR_X2APIC_LVT_TIMER, &g->rax },
+        { MSR_X2APIC_DIVIDE, &g->rbx },
+        { MSR_X2APIC_INITIAL, &g->rcx },
+        { MSR_X2APIC_CURRENT, &g->rdx },
+    };
+    bool get = g->info1;
+
+    if (g->info1 > 1 ||
+        g->info2 >= (get ? HV_TIMER_CURRENT : HV_TIMER_INITIAL) << 1) {
+        ghcb_malformed(g, GHCB_ERR_INPUT);
+        return;
+    }
+    for (int i = 0; i < ARRAY_SIZE(regs); i++) {
+        if ((g->info2 & 1 << i) &&
+            !(get ? x86_cpu_rdmsr(g->env, regs[i].msr, regs[i].reg)
+                  : x86_cpu_wrmsr(g->env, regs[i].msr, *regs[i].reg))) {
+            ghcb_exception(g, EXCP0D_GPF);
+            return;
+        }
+    }
+}
+
+/* APIC ID List (4.1.13). */
+static void ghcb_apic_ids(GHCB *g)
+{
+    unsigned int count = 0, pages;
+    g_autofree uint32_t *list = NULL;
+    CPUState *cs;
+
+    CPU_FOREACH(cs) {
+        count++;
+    }
+    pages = DIV_ROUND_UP((count + 1) * sizeof(*list), TARGET_PAGE_SIZE);
+    if (g->info1 & ~TARGET_PAGE_MASK) {
+        ghcb_malformed(g, GHCB_ERR_INPUT);
+        return;
+    }
+    if (g->rax < pages) {
+        g->rax = pages;
+        return;
+    }
+    list = g_new(uint32_t, count + 1);
+    list[0] = cpu_to_le32(count);
+    count = 1;
+    CPU_FOREACH(cs) {
+        list[count++] = cpu_to_le32(X86_CPU(cs)->apic_id);
+    }
+    for (int i = 0; i < pages; i++) {
+        strict_shared(g->env, g->info1 + i * TARGET_PAGE_SIZE,
+                      "APIC ID list");
+    }
+    shared_rw(g->info1, list, count * sizeof(*list), true);
 }
 
 static void ghcb_event(GHCB *g)
@@ -694,7 +834,7 @@ static void ghcb_event(GHCB *g)
         }
         break;
     case GHCB_EXIT_HV_FEATURES:
-        ghcb_result(g, 0, GHCB_FT);
+        ghcb_result(g, 0, ghcb_features());
         break;
     case GHCB_EXIT_TERM_REQUEST:
         ghcb_terminate(env, g->info1 & 0xf, extract64(g->info1, 4, 8),
@@ -716,11 +856,35 @@ static void ghcb_event(GHCB *g)
         ghcb_guest_request(g);
         break;
     case GHCB_EXIT_AP_CREATION:
-        if (!snp) {
+        if (!snp || (!(uint16_t)g->info1 &&
+                     (env->coco.features & SVM_SEV_FEAT_RESTRICTED_INJ))) {
+            /* The INIT that a VMSA would wait for never comes then. */
             ghcb_malformed(g, GHCB_ERR_EVENT);
         } else if (!x86_snp_ap_creation(env, g->info1, g->info2, g->rax)) {
             ghcb_malformed(g, GHCB_ERR_INPUT);
         }
+        break;
+    case GHCB_EXIT_DOORBELL_PAGE:
+    case GHCB_EXIT_HV_IPI:
+    case GHCB_EXIT_HV_TIMER:
+        if (!(ghcb_features() & GHCB_FT_SNP_RESTRICTED)) {
+            ghcb_malformed(g, GHCB_ERR_EVENT);
+        } else if (!(env->coco.features & SVM_SEV_FEAT_RESTRICTED_INJ)) {
+            ghcb_exception(g, EXCP0D_GPF);
+        } else if (g->code == GHCB_EXIT_DOORBELL_PAGE) {
+            ghcb_doorbell_page(g);
+        } else if (g->code == GHCB_EXIT_HV_TIMER) {
+            ghcb_hv_timer(g);
+        } else if (!x86_cpu_wrmsr(env, MSR_X2APIC_ICR, g->info1)) {
+            ghcb_exception(g, EXCP0D_GPF);
+        }
+        break;
+    case GHCB_EXIT_APIC_IDS:
+        if (!(ghcb_features() & GHCB_FT_APIC_IDS)) {
+            ghcb_malformed(g, GHCB_ERR_EVENT);
+            break;
+        }
+        ghcb_apic_ids(g);
         break;
     case GHCB_EXIT_SECURE_AVIC:
         if (!(env->coco.features & SVM_SEV_FEAT_SECURE_AVIC)) {
@@ -746,6 +910,11 @@ void HELPER(vmgexit)(CPUX86State *env)
     uint64_t gpa = env->coco.ghcb;
     bool hold;
 
+    x86_doorbell_sync(env, false);
+    if (env->coco.doorbell.gpa) {
+        /* Once done, the hypervisor looks for interrupts to present. */
+        cpu_set_interrupt(env_cpu(env), CPU_INTERRUPT_HARD);
+    }
     if (gpa & GHCB_MSR_INFO_MASK) {
         ghcb_msr_protocol(env);
         return;
@@ -779,6 +948,10 @@ void HELPER(vmgexit)(CPUX86State *env)
         ghcb_malformed(g, GHCB_ERR_NOT_REGISTERED);
     } else if (ldl_le_p(g->page + GHCB_USAGE)) {
         ghcb_malformed(g, GHCB_ERR_USAGE);
+    } else if (g->code == GHCB_EXIT_RESET_HOLD &&
+               (env->coco.features & SVM_SEV_FEAT_RESTRICTED_INJ)) {
+        /* Nothing could end it (4.3.1). */
+        ghcb_malformed(g, GHCB_ERR_EVENT);
     } else if (!ghcb_input_valid(g)) {
         ghcb_malformed(g, GHCB_ERR_MISSING_INPUT);
     } else {

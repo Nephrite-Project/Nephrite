@@ -1074,7 +1074,9 @@ void x86_cpu_vendor_words2str(char *dst, uint32_t vendor1,
 #define TCG_8000_001F_EAX_FEATURES (CPUID_8000_001F_EAX_VMPL | \
           CPUID_8000_001F_EAX_RMPQUERY | CPUID_8000_001F_EAX_SECURE_TSC | \
           CPUID_8000_001F_EAX_TSC_AUX_VIRT | \
-          CPUID_8000_001F_EAX_SME_COHERENT | CPUID_8000_001F_EAX_DEBUG_SWAP | \
+          CPUID_8000_001F_EAX_SME_COHERENT | \
+          CPUID_8000_001F_EAX_RESTRICTED_INJ | \
+          CPUID_8000_001F_EAX_DEBUG_SWAP | \
           CPUID_8000_001F_EAX_VTOM_MSR | CPUID_8000_001F_EAX_SECURE_AVIC)
 #define TCG_8000_000A_ECX_FEATURES (CPUID_SVM_ECX_PML | \
           CPUID_SVM_ECX_X2AVIC_EXT | CPUID_SVM_ECX_PW | CPUID_SVM_ECX_VPW | \
@@ -1709,7 +1711,7 @@ FeatureWordInfo feature_word_info[FEATURE_WORDS] = {
             NULL, NULL, NULL, NULL,
             NULL, "vmpl", "rmpquery", NULL,
             "snp-secure-tsc", "v-tsc-aux", "sme-coherent", NULL,
-            NULL, NULL, "sev-debug-swap", NULL,
+            "restricted-injection", NULL, "sev-debug-swap", NULL,
             NULL, NULL, "virtual-tom-msr", NULL,
             NULL, NULL, NULL, NULL,
             NULL, NULL, "secure-avic", NULL,
@@ -7524,6 +7526,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         /* AMD PPR 55898 rev. 0.50, CPUID_Fn8000001F_EAX, for what TCG has. */
         .tcg_features[FEAT_8000_001F_EAX] =
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_RESTRICTED_INJ |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Milan Processor",
         .cache_info = &epyc_milan_cache_info,
@@ -7662,6 +7665,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_RESTRICTED_INJ |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Genoa Processor",
         .cache_info = &epyc_genoa_cache_info,
@@ -7947,6 +7951,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_RESTRICTED_INJ |
             CPUID_8000_001F_EAX_DEBUG_SWAP,
         .model_id = "AMD EPYC-Turin Processor",
         .cache_info = &epyc_turin_cache_info,
@@ -8074,6 +8079,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
+            CPUID_8000_001F_EAX_RESTRICTED_INJ |
             CPUID_8000_001F_EAX_DEBUG_SWAP | CPUID_8000_001F_EAX_SECURE_AVIC,
         .tcg_features[FEAT_8000_0021_EAX] =
             CPUID_8000_0021_EAX_CPUID_USER_DIS | CPUID_8000_0021_EAX_ERAPS,
@@ -9412,6 +9418,7 @@ static uint32_t x86_sev_capabilities(CPUX86State *env)
     if (!sev_snp_enabled()) {
         caps &= ~(CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
                   CPUID_8000_001F_EAX_SECURE_TSC |
+                  CPUID_8000_001F_EAX_RESTRICTED_INJ |
                   CPUID_8000_001F_EAX_VTOM_MSR |
                   CPUID_8000_001F_EAX_SECURE_AVIC);
     }
@@ -10295,6 +10302,7 @@ const char *x86_exception_name(int excp)
         [EXCP12_MCHK]       = "MCHK",
         [EXCP14_VE]         = "VE",
         [EXCP15_CP]         = "CP",
+        [EXCP1C_HV]         = "HV",
         [EXCP1D_VC]         = "VC",
         [EXCP1E_SX]         = "SX",
         [EXCP_VMEXIT]       = "VMEXIT",
@@ -11781,6 +11789,15 @@ int x86_cpu_pending_interrupt(const CPUState *cs, int interrupt_request)
             /* A request, which the guest's own IRR takes whatever IF is. */
             return CPU_INTERRUPT_HARD;
         }
+    }
+    if (unlikely(env->coco.features & SVM_SEV_FEAT_RESTRICTED_INJ)) {
+        int events = CPU_INTERRUPT_HARD | CPU_INTERRUPT_NMI | CPU_INTERRUPT_MCE;
+
+        if ((interrupt_request & events) && env->coco.doorbell.gpa) {
+            /* To write down and to ring for, whatever blocks interrupts. */
+            return CPU_INTERRUPT_HARD;
+        }
+        interrupt_request &= ~events;
     }
 #endif
 

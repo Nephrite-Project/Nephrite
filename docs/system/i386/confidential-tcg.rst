@@ -130,8 +130,17 @@ SEV-SNP
     ``EPYC-Genoa`` on, moves it. The host has no second view of the memory
     below it above it, as Hyper-V does: a page is at one guest-physical
     address. No firmware that Nephrite comes with, nor Linux without Hyper-V,
-    runs so. An IGVM file (``igvm-cfg``) can have the firmware, its pages, and
-    the vCPUs' registers, as with KVM.
+    runs so. With ``restricted-injection=on``, the hypervisor injects #HV
+    (vector 28) and nothing else, whatever RFLAGS.IF, and the guest finds in
+    its doorbell page what for. It registers that page by the GHCB, which has
+    the events for it, for IPIs, for the timer, and for the list of APIC IDs,
+    as the hypervisor's features say. Until then, nothing reaches it. Its APIC
+    is the hypervisor's, in x2APIC mode only, and has to be enabled (SVR) as
+    any other. INIT, SIPI, and the AP reset hold do nothing there: APs start by
+    AP creation. edk2 gets by without interrupts there, but Linux 7.3 refuses
+    to run.
+    An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
+    registers, as with KVM.
 
 TDX
     A TDX module 1.5 that supports L2 VMs, on a host that gives the TD none, as
@@ -223,7 +232,7 @@ What is not emulated
 
 * SEV and SEV-ES: the firmware's commands for migration, debugging, and the
   owner's platform certificates, which Nephrite does not use with KVM either.
-* SEV-SNP: Restricted and Alternate Injection, VMSA register protection,
+* SEV-SNP: Alternate Injection, VMSA register protection,
   and guests at several VMPLs that ask the hypervisor to run another one, as
   Linux 7.3's KVM has none of them.
 * TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER

@@ -184,6 +184,7 @@ const char *x86_vmsa_illegal(CPUX86State *env,
     uint64_t efer = le64_to_cpu(v->efer), cr0 = le64_to_cpu(v->cr0);
     uint64_t cr3 = le64_to_cpu(v->cr3), cr4 = le64_to_cpu(v->cr4);
     uint64_t u_cet = le64_to_cpu(v->u_cet), s_cet = le64_to_cpu(v->s_cet);
+    uint64_t features = le64_to_cpu(v->sev_features);
     uint16_t cs = le16_to_cpu(v->cs.attrib);
     bool long_paging = (efer & MSR_EFER_LME) && (cr0 & CR0_PG_MASK);
 
@@ -238,6 +239,11 @@ const char *x86_vmsa_illegal(CPUX86State *env,
         (le64_to_cpu(v->rflags) & VM_MASK)) {
         return "CR4.CET and U_CET.SH_STK_EN are set in virtual-8086 mode";
     }
+    if ((features & SVM_SEV_FEAT_RESTRICTED_INJ) &&
+        (features & SVM_SEV_FEAT_SECURE_AVIC)) {
+        /* 15.36.16 and 15.36.21. */
+        return "SEV_FEATURES has Restricted Injection and Secure AVIC";
+    }
     if (!(le64_to_cpu(v->xcr0) & 1)) {
         return "XCR0[0] is clear";
     }
@@ -245,7 +251,7 @@ const char *x86_vmsa_illegal(CPUX86State *env,
         !x86_savic_ctl_valid(le64_to_cpu(v->secure_avic_ctl))) {
         return "SECURE_AVIC_CTL has a reserved bit or no page";
     }
-    if (le64_to_cpu(v->sev_features) != x86_coco.features) {
+    if (features != x86_coco.features) {
         return "SEV_FEATURES are not those that the guest was launched with";
     }
     return NULL;

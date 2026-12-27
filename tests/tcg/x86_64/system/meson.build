@@ -177,6 +177,17 @@ sev_tests += [
    '^PASS'],
 ]
 
+# Restricted Injection.
+sev_tests += [
+  ['sev-snp-restricted.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-snp-restricted.c', '', [], 'EPYC-Milan', ',restricted-injection=on',
+   '^PASS'],
+  ['sev-snp-restricted.c', '', [], 'EPYC-Milan,-restricted-injection',
+   ',restricted-injection=on', 'needs a processor with Restricted Injection'],
+  ['sev-snp-restricted.c', '', [], 'EPYC-Venice',
+   ',restricted-injection=on,secure-avic=on', 'exclude one another'],
+]
+
 # Secure AVIC, which takes a processor that has it.
 sev_tests += [
   ['sev-snp-savic.c', '', [], 'EPYC-Venice', ',secure-avic=on', '^PASS'],
