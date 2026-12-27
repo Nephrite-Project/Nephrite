@@ -106,7 +106,8 @@ TDX
     Instruction.WBINVD is not there.
 
     Memory has to be accepted. An access to memory that the TD has not accepted
-    stops the VM, or with ``sept-ve-disable=off`` is #VE.
+    stops the VM, or with ``sept-ve-disable=off`` is #VE. Code is not fetched
+    from shared memory, and no page table can be there.
 
 An access to a private page as a shared one, or the other way around, converts
 the page as KVM has Nephrite do, and what was in it is lost. Shared memory that

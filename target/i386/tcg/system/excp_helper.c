@@ -560,6 +560,12 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
      * Architecture Programmer's Manual Volume 2, 24593 rev. 3.46, 15.34.3).
      */
     const uint64_t addr_mask = PG_ADDRESS_MASK & ~env->coco.c_bit;
+    /*
+     * TDX: the page that an entry maps can be at a shared address, but not a
+     * table that it references, nor is code fetched from one (Intel Trust
+     * Domain CPU Architectural Extensions 343754-003, 3.2).
+     */
+    const uint64_t s_bit = env->coco.s_bit;
     /* The PCD and PWT bits for the top table, from CR3 without PCIDs. */
     const uint64_t cr3_ref = in->pcide ? 0 : in->cr3;
     /*
@@ -584,7 +590,11 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
  restart_all:
     ptep_upper = -1;
     rsvd_mask = ~MAKE_64BIT_MASK(0, env_archcpu(env)->phys_bits);
-    rsvd_mask &= addr_mask & ~env->coco.s_bit;
+    rsvd_mask &= addr_mask & ~s_bit;
+    if (s_bit) {
+        /* The shared bit is the last one of a TD's guest-physical address. */
+        rsvd_mask |= addr_mask & -(s_bit << 1);
+    }
     if (!(pg_mode & PG_MODE_NXE)) {
         rsvd_mask |= PG_NX_MASK;
     }
@@ -608,7 +618,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
                 if (!(pte & PG_PRESENT_MASK)) {
                     goto do_fault;
                 }
-                if (pte & (rsvd_mask | top_rsvd)) {
+                if (pte & (rsvd_mask | top_rsvd | s_bit)) {
                     goto do_fault_rsvd;
                 }
                 if (!ptw_setl(&pte_trans, pte, PG_ACCESSED_MASK)) {
@@ -641,7 +651,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
             if (!(pte & PG_PRESENT_MASK)) {
                 goto do_fault;
             }
-            if (pte & (rsvd_mask | top_rsvd)) {
+            if (pte & (rsvd_mask | top_rsvd | s_bit)) {
                 goto do_fault_rsvd;
             }
             if (!ptw_setl(&pte_trans, pte, PG_ACCESSED_MASK)) {
@@ -669,7 +679,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
             if (!(pte & PG_PRESENT_MASK)) {
                 goto do_fault;
             }
-            if (pte & rsvd_mask) {
+            if ((pte & rsvd_mask) || (!(pte & PG_PSE_MASK) && (pte & s_bit))) {
                 goto do_fault_rsvd;
             }
             if (hlat && (pte & PG_HLAT_RESTART_MASK) && (pte & PG_PSE_MASK) &&
@@ -733,7 +743,7 @@ static bool mmu_translate(CPUX86State *env, const TranslateParams *in,
         if (!(pte & PG_PRESENT_MASK)) {
             goto do_fault;
         }
-        if (pte & rsvd_mask) {
+        if ((pte & rsvd_mask) || (!(pte & PG_PSE_MASK) && (pte & s_bit))) {
             goto do_fault_rsvd;
         }
         if (hlat && (pte & PG_HLAT_RESTART_MASK)) {
@@ -944,6 +954,10 @@ do_check_pk:
             goto do_fault_pk_protect;
         }
         prot &= pkr_prot;
+    }
+
+    if (pte & s_bit) {
+        prot &= ~PAGE_EXEC;
     }
 
     if ((prot & (1 << access_type)) == 0) {

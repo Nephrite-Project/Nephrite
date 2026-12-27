@@ -354,6 +354,8 @@ void HELPER(write_crN)(CPUX86State *env, int reg, target_ulong t0)
                 reserved &= ~(CR3_LAM_U57_MASK | CR3_LAM_U48_MASK);
             }
             reserved &= ~env->coco.c_bit;
+            /* A TD's CR3 is a private address (343754-003, 3.2). */
+            reserved |= env->coco.s_bit;
             if (t0 & reserved) {
                 raise_exception_ra(env, EXCP0D_GPF, GETPC());
             }

@@ -1,7 +1,8 @@
 /*
  * A TD's memory: what is private, what is shared, and what a TD must not do
  * with either (Intel TDX Module Base Architecture Specification 348549-009,
- * 9.10 and 11.15)
+ * 9.10 and 11.15; Intel Trust Domain CPU Architectural Extensions
+ * 343754-003, 3.2)
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -12,8 +13,18 @@
 #define LAPIC           0xfee00000ULL
 #define MIB             0x100000ULL
 
+#define PTE_P           (1ULL << 0)
+#define PTE_W           (1ULL << 1)
+#define PTE_PS          (1ULL << 7)
+#define PF_P            (1 << 0)
+#define PF_W            (1 << 1)
+#define PF_RSVD         (1 << 3)
+#define PF_ID           (1 << 4)
+
 #define ALREADY_ACCEPTED        0x00000b0a00000000ULL
 #define SIZE_MISMATCH           0xc0000b0b00000000ULL
+
+static uint64_t table[512] __attribute__((aligned(4096)));
 
 static uint64_t accept(uint64_t gpa, unsigned int level)
 {
@@ -45,6 +56,23 @@ static uint8_t load(uint64_t addr)
 static void store(uint64_t addr, uint8_t val)
 {
     TRY("movb %0, (%1)", : : "q"(val), "r"(addr) : "memory");
+}
+
+/* Calls code at ADDR, or goes on where that faults. */
+static void call(uint64_t addr)
+{
+    trap.vector = -1;
+    BARRIER();
+    asm volatile("lea 1f(%%rip), %%rax\n\t"
+                 "mov %%rax, %0\n\t"
+                 "call *%1\n"
+                 "1:" : "=m"(trap.next) : "r"(addr) : "rax", "memory");
+    trap.next = 0;
+}
+
+static void flush(uint64_t addr)
+{
+    asm volatile("invlpg (%0)" : : "r"(addr) : "memory");
 }
 
 static void acceptance(void)
@@ -101,6 +129,49 @@ static void conversion(void)
     check("the page, private again", *private, 0);
 }
 
+static void shared_rules(void)
+{
+    uint64_t linear = RAM + 4 * MIB, *pde = &pd[linear >> 21], old = *pde;
+    uint64_t cr3;
+
+    /* No fetch from shared memory, whatever the page tables say. */
+    check("MapGPA", map_gpa((RAM + 8 * MIB) | shared_bit, 4096, NULL), 0);
+    store(SHARED_BASE + RAM + 8 * MIB, 0xc3);
+    call(SHARED_BASE + RAM + 8 * MIB);
+    check("a fetch from shared memory", trap.vector, VEC_PF);
+    check("its error code", trap.error, PF_P | PF_ID);
+    check("its CR2", trap.cr2, SHARED_BASE + RAM + 8 * MIB);
+
+    /* No page table in shared memory, though the last level maps it. */
+    for (int i = 0; i < 512; i++) {
+        table[i] = (linear + i * 4096ULL) | shared_bit | PTE_P | PTE_W;
+    }
+    *pde = (uintptr_t)table | shared_bit | PTE_P | PTE_W;
+    flush(linear);
+    load(linear);
+    check("a shared page table", trap.vector, VEC_PF);
+    check("its error code", trap.error, PF_P | PF_RSVD);
+    *pde = (uintptr_t)table | PTE_P | PTE_W;
+    flush(linear);
+    load(linear);
+    check("a private page table", trap.vector, -1);
+
+    /* Bits past the width of the guest's physical addresses. */
+    *pde = linear | shared_bit << 1 | PTE_P | PTE_W | PTE_PS;
+    if (shared_bit << 1 < 1ULL << 52) {
+        flush(linear);
+        load(linear);
+        check("bits past GPAW", trap.vector, VEC_PF);
+        check("their error code", trap.error, PF_P | PF_RSVD);
+    }
+    *pde = old;
+    flush(linear);
+
+    asm volatile("mov %%cr3, %0" : "=r"(cr3));
+    TRY("mov %0, %%cr3", : : "r"(cr3 | shared_bit) : "memory");
+    check("a shared CR3", trap.vector, VEC_GP);
+}
+
 static void devices(void)
 {
     /* No device answers but by the host. */
@@ -129,6 +200,7 @@ int main(void)
 #endif
     acceptance();
     conversion();
+    shared_rules();
     devices();
     return 0;
 }
