@@ -377,6 +377,8 @@ Confidential guests, on any Linux host, without any protection
 * A SEV-SNP guest is not launched on the models of Family 17h, which have no
   SEV-SNP, nor with ``secure-tsc=on`` on ``EPYC-Milan``, which has no Secure
   TSC.
+* MONITOR, MWAIT, MONITORX, MWAITX, RDPRU, and SVM's instructions are #VC in
+  SEV-ES and SEV-SNP guests, although CPUID does not have them.
 * A SEV-SNP guest is stopped at every VMSA that VMRUN refuses, with the
   reason in the message.
 * Intel TDX's Trust Domains, by the ``tdx-guest`` object: TDCALL, #VE,

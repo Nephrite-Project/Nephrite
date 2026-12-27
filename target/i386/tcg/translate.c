@@ -257,6 +257,7 @@ typedef struct DisasContext {
 #define SVM(S)    false
 #define GUEST(S)  false
 #define UAI(S)    false
+#define SEV_ES(S) false
 #define SNP(S)    false
 #define PVALIDATE(S) false
 #else
@@ -267,6 +268,8 @@ typedef struct DisasContext {
 /* SVM, VMX, or what runs a confidential guest intercepts instructions. */
 #define GUEST(S)  ((S)->intercepts)
 #define UAI(S)    ((S)->uai)
+/* The processor has what KVM hides from the guest, and intercepts it. */
+#define SEV_ES(S) ((S)->sev_es)
 #define SNP(S)    ((S)->sev_snp)
 #define PVALIDATE(S) ((S)->pvalidate)
 #endif
@@ -3842,7 +3845,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
 #endif
 
         case 0xc8: /* monitor */
-            if (!(s->cpuid_ext_features & CPUID_EXT_MONITOR)) {
+            if (!(s->cpuid_ext_features & CPUID_EXT_MONITOR) && !SEV_ES(s)) {
                 goto illegal_op;
             }
 #ifdef CONFIG_USER_ONLY
@@ -3856,7 +3859,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             break;
 
         case 0xc9: /* mwait */
-            if (!(s->cpuid_ext_features & CPUID_EXT_MONITOR)) {
+            if (!(s->cpuid_ext_features & CPUID_EXT_MONITOR) && !SEV_ES(s)) {
                 goto illegal_op;
             }
 #ifdef CONFIG_USER_ONLY
@@ -4339,7 +4342,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
 
 #ifndef CONFIG_USER_ONLY
         case 0xfa: /* MONITORX */
-            if (!(s->cpuid_ext3_features & CPUID_EXT3_MWAITX)) {
+            if (!(s->cpuid_ext3_features & CPUID_EXT3_MWAITX) && !SEV_ES(s)) {
                 goto illegal_op;
             }
             gen_update_cc_op(s);
@@ -4349,7 +4352,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             break;
 
         case 0xfb: /* MWAITX */
-            if (!(s->cpuid_ext3_features & CPUID_EXT3_MWAITX)) {
+            if (!(s->cpuid_ext3_features & CPUID_EXT3_MWAITX) && !SEV_ES(s)) {
                 goto illegal_op;
             }
             gen_update_cc_op(s);
@@ -4377,7 +4380,8 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
                 break;
             }
             if (!(s->cpuid_8000_0008_ebx_features &
-                  CPUID_8000_0008_EBX_RDPRU)) {
+                  CPUID_8000_0008_EBX_RDPRU) &&
+                (!SEV_ES(s) || (prefixes & PREFIX_REPZ))) {
                 goto illegal_op;
             }
             gen_update_cc_op(s);

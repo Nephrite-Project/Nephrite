@@ -121,7 +121,11 @@ sev_cflags = ['-nostdlib',
               '-Wl,--oformat=binary',
               '-Wl,--no-warn-rwx-segments',
               '-Wl,--build-id=none']
-sev_snp = 'sev-snp-guest,id=sev0,cbitpos=51,reduced-phys-bits=1'
+sev_guests = {
+  'sev': 'sev-guest,policy=0x1',
+  'sev-es': 'sev-guest,policy=0x5',
+  'sev-snp': 'sev-snp-guest',
+}
 sev_args = ['-machine', 'q35,confidential-guest-support=sev0',
             '-m', '64', '-smp', '2', '-display', 'none', '-vga', 'none',
             '-nodefaults', '-no-reboot',
@@ -131,7 +135,8 @@ sev_args = ['-machine', 'q35,confidential-guest-support=sev0',
 expect_output = find_program('./expect-output.py')
 
 # The source, what its executable's name ends in with the flags that it takes,
-# the processor, the guest object's options, and the line to wait for.
+# the processor, the guest object's options, the line to wait for, and the kind
+# of guest where it is not SEV-SNP.
 sev_tests = [
   ['sev-snp-rmp.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', '', '^PASS'],
@@ -150,8 +155,12 @@ sev_tests += [
 # Which MSRs are the guest's own, and what is an instruction where.
 sev_tests += [
   ['sev-pvalidate.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-pvalidate.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev'],
+  ['sev-pvalidate.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev-es'],
   ['sev-msr.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-msr.c', '', [], 'EPYC-Genoa', '', '^PASS'],
+  ['sev-insn.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-insn.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev-es'],
 ]
 
 # Secure AVIC, which takes a processor that has it.
@@ -199,9 +208,13 @@ endforeach
 sev_built = []
 foreach t: sev_tests
   exe = fs.stem(t[0]) + t[1]
+  kind = t.length() > 6 ? t[6] : 'sev-snp'
   setup = {
-    'test_name': exe + '-' + (t[3] + t[4]).replace(',', '-').replace('=', '-'),
-    'qemu_args': sev_args + ['-cpu', t[3], '-object', sev_snp + t[4], '-bios'],
+    'test_name': '-'.join(exe, t[3] + t[4], kind).replace(',', '-')
+                                                 .replace('=', '-'),
+    'qemu_args': sev_args + ['-cpu', t[3], '-object', sev_guests[kind] +
+                             ',id=sev0,cbitpos=51,reduced-phys-bits=1' + t[4],
+                             '-bios'],
     'wrapper': [expect_output, t[5]]
   }
   if t[1] != ''
