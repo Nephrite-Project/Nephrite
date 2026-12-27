@@ -192,6 +192,15 @@ exception:
 	jz	6f
 	movq	%rax, 24(%rsp)
 	movq	$0, sev_fixup(%rip)
+	/* IRET compares it with what the shadow stack has, if there is one. */
+	pushq	%rbx
+	movq	%rax, %rbx
+	xorl	%eax, %eax
+	rdsspq	%rax
+	testq	%rax, %rax
+	jz	8f
+	wrssq	%rbx, 8(%rax)
+8:	popq	%rbx
 	popq	%rax
 	addq	$16, %rsp
 	iretq

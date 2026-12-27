@@ -1553,6 +1553,7 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
  */
 #define CPUID_8000_001F_EAX_VMPL          (1U << 5)
 #define CPUID_8000_001F_EAX_RMPQUERY      (1U << 6)
+#define CPUID_8000_001F_EAX_VMPL_SSS      (1U << 7)
 #define CPUID_8000_001F_EAX_SECURE_TSC    (1U << 8)
 #define CPUID_8000_001F_EAX_TSC_AUX_VIRT  (1U << 9)
 #define CPUID_8000_001F_EAX_SME_COHERENT  (1U << 10)

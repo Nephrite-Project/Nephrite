@@ -1072,7 +1072,8 @@ void x86_cpu_vendor_words2str(char *dst, uint32_t vendor1,
 #define TCG_8000_0022_EAX_FEATURES CPUID_8000_0022_EAX_PERFMON_V2
 #endif
 #define TCG_8000_001F_EAX_FEATURES (CPUID_8000_001F_EAX_VMPL | \
-          CPUID_8000_001F_EAX_RMPQUERY | CPUID_8000_001F_EAX_SECURE_TSC | \
+          CPUID_8000_001F_EAX_RMPQUERY | CPUID_8000_001F_EAX_VMPL_SSS | \
+          CPUID_8000_001F_EAX_SECURE_TSC | \
           CPUID_8000_001F_EAX_TSC_AUX_VIRT | \
           CPUID_8000_001F_EAX_SME_COHERENT | \
           CPUID_8000_001F_EAX_RESTRICTED_INJ | \
@@ -1711,7 +1712,7 @@ FeatureWordInfo feature_word_info[FEATURE_WORDS] = {
         .type = CPUID_FEATURE_WORD,
         .feat_names = {
             NULL, NULL, NULL, NULL,
-            NULL, "vmpl", "rmpquery", NULL,
+            NULL, "vmpl", "rmpquery", "vmpl-sss",
             "snp-secure-tsc", "v-tsc-aux", "sme-coherent", NULL,
             "restricted-injection", "alternate-injection", "sev-debug-swap",
                 NULL,
@@ -7665,7 +7666,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         /* AMD PPR 55901 rev. 0.47, CPUID_Fn8000001F_EAX, for what TCG has. */
         .tcg_features[FEAT_8000_001F_EAX] =
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
-            CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_VMPL_SSS | CPUID_8000_001F_EAX_SECURE_TSC |
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
@@ -7953,7 +7954,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
         /* AMD PPR 57238 rev. 0.49, CPUID_Fn8000001F_EAX, for what TCG has. */
         .tcg_features[FEAT_8000_001F_EAX] =
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
-            CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_VMPL_SSS | CPUID_8000_001F_EAX_SECURE_TSC |
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
@@ -8083,7 +8084,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
             CPUID_SVM_ECX_X2AVIC_EXT,
         .tcg_features[FEAT_8000_001F_EAX] =
             CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
-            CPUID_8000_001F_EAX_SECURE_TSC |
+            CPUID_8000_001F_EAX_VMPL_SSS | CPUID_8000_001F_EAX_SECURE_TSC |
             CPUID_8000_001F_EAX_TSC_AUX_VIRT |
             CPUID_8000_001F_EAX_VTOM_MSR |
             CPUID_8000_001F_EAX_SME_COHERENT |
@@ -9427,6 +9428,7 @@ static uint32_t x86_sev_capabilities(CPUX86State *env)
     }
     if (!sev_snp_enabled()) {
         caps &= ~(CPUID_8000_001F_EAX_VMPL | CPUID_8000_001F_EAX_RMPQUERY |
+                  CPUID_8000_001F_EAX_VMPL_SSS |
                   CPUID_8000_001F_EAX_SECURE_TSC |
                   CPUID_8000_001F_EAX_RESTRICTED_INJ |
                   CPUID_8000_001F_EAX_ALTERNATE_INJ |

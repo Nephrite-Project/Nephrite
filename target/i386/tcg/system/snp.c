@@ -154,6 +154,12 @@ void HELPER(rmpadjust)(CPUX86State *env)
         rmp_result(env, RMP_FAIL_PERMISSION, -1);
         return;
     }
+    if ((perm & COCO_PERM_SSS) &&
+        !(env->features[FEAT_8000_001F_EAX] & CPUID_8000_001F_EAX_VMPL_SSS)) {
+        /* Reserved without the feature. */
+        rmp_result(env, RMP_FAIL_INPUT, -1);
+        return;
+    }
     if ((perm && !(perm & COCO_PERM_READ)) || (perm & ~COCO_PERM_ALL) ||
         ((perm & COCO_PERM_SSS) &&
          (perm & (COCO_PERM_EXEC_USER | COCO_PERM_EXEC_SUPER))) ||

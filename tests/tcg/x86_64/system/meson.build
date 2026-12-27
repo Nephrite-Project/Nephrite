@@ -211,6 +211,17 @@ sev_tests += [
    ',multi-vmpl=on', 'the VMPL.s permissions do not allow .* never ends'],
 ]
 
+# VMPL supervisor shadow stacks.
+sev_sss = ',multi-vmpl=on,vmpl-sss=on'
+sev_tests += [
+  ['sev-snp-sss.c', '', [], 'EPYC-Milan', '', '^PASS'],
+  ['sev-snp-sss.c', '', [], 'EPYC-Genoa', '', '^PASS'],
+  ['sev-snp-sss.c', '', [], 'EPYC-Venice', sev_sss, '^PASS'],
+  ['sev-snp-sss.c', '', [], 'EPYC-Milan', sev_sss, 'as from EPYC-Genoa on'],
+  ['sev-snp-sss.c', '-permission', ['-DSSS_BREAK'], 'EPYC-Venice', sev_sss,
+   'the VMPL.s permissions do not allow .* never ends'],
+]
+
 # Alternate Injection, whose events the software at VMPL0 makes.
 sev_alternate = ',multi-vmpl=on,restricted-injection=on,alternate-injection=on'
 sev_tests += [

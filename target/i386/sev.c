@@ -1886,6 +1886,7 @@ static int sev_init_supported_features(ConfidentialGuestSupport *cgs,
                                  SVM_SEV_FEAT_VTOM |
                                  SVM_SEV_FEAT_RESTRICTED_INJ |
                                  SVM_SEV_FEAT_VMSA_REG_PROT |
+                                 SVM_SEV_FEAT_VMPL_SSS |
                                  SVM_SEV_FEAT_SECURE_TSC |
                                  SVM_SEV_FEAT_SECURE_AVIC : 0);
         return 0;
@@ -3486,6 +3487,16 @@ static void sev_snp_guest_set_vmsa_reg_prot(Object *obj, bool value,
     sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_VMSA_REG_PROT, value);
 }
 
+static bool sev_snp_guest_get_vmpl_sss(Object *obj, Error **errp)
+{
+    return is_sev_feature_set(SEV_COMMON(obj), SVM_SEV_FEAT_VMPL_SSS);
+}
+
+static void sev_snp_guest_set_vmpl_sss(Object *obj, bool value, Error **errp)
+{
+    sev_set_feature(SEV_COMMON(obj), SVM_SEV_FEAT_VMPL_SSS, value);
+}
+
 static bool sev_snp_guest_get_multi_vmpl(Object *obj, Error **errp)
 {
     return SEV_SNP_GUEST(obj)->multi_vmpl;
@@ -3601,6 +3612,9 @@ sev_snp_guest_class_init(ObjectClass *oc, const void *data)
     object_class_property_add_bool(oc, "vmsa-reg-prot",
                                    sev_snp_guest_get_vmsa_reg_prot,
                                    sev_snp_guest_set_vmsa_reg_prot);
+    object_class_property_add_bool(oc, "vmpl-sss",
+                                   sev_snp_guest_get_vmpl_sss,
+                                   sev_snp_guest_set_vmpl_sss);
     object_class_property_add_bool(oc, "multi-vmpl",
                                    sev_snp_guest_get_multi_vmpl,
                                    sev_snp_guest_set_multi_vmpl);

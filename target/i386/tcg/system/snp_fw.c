@@ -378,6 +378,13 @@ static bool snp_processor_valid(CPUX86State *env)
                      "Restricted Injection (restricted-injection)");
         return false;
     }
+    if ((x86_coco.features & SVM_SEV_FEAT_VMPL_SSS) &&
+        !(env->features[FEAT_8000_001F_EAX] & CPUID_8000_001F_EAX_VMPL_SSS)) {
+        error_report("SEV-SNP: vmpl-sss=on needs a processor with VMPL "
+                     "supervisor shadow stacks (vmpl-sss), as from "
+                     "EPYC-Genoa on");
+        return false;
+    }
     if ((x86_coco.features & SVM_SEV_FEAT_VMSA_REG_PROT) &&
         !(env->features[FEAT_8000_001F_EAX] &
           CPUID_8000_001F_EAX_VMSA_REG_PROT)) {
