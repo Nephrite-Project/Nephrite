@@ -113,6 +113,11 @@ TDX
     accepted stops the VM, or with ``sept-ve-disable=off`` is #VE. Code is not
     fetched from shared memory, and no page table can be there.
 
+    The shared bit is bit 47 of a guest-physical address, or bit 51 where the
+    processor's physical addresses have 52 bits, as they do on most hosts that
+    have TDX: ``-cpu SapphireRapids,phys-bits=52``, to which
+    ``guest-phys-bits=48`` adds the narrower ones again.
+
 An access to a private page as a shared one, or the other way around, converts
 the page as KVM has Nephrite do, and what was in it is lost. Shared memory that
 devices reach, the monitor's physical memory commands, and dumps never show

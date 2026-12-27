@@ -82,6 +82,12 @@ class ConfidentialGuest(QemuSystemTest):
     def test_tdx(self):
         self.boot('SapphireRapids', 'tdx-guest', 'active: Intel TDX')
 
+    def test_tdx_52_bits(self):
+        """On a processor with physical addresses of 52 bits, the shared bit
+        is bit 51."""
+        self.boot('SapphireRapids,phys-bits=52', 'tdx-guest',
+                  'active: Intel TDX')
+
 
 if __name__ == '__main__':
     QemuSystemTest.main()

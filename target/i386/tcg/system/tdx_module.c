@@ -587,10 +587,35 @@ static int tdx_capabilities(struct kvm_tdx_capabilities *caps)
     return 0;
 }
 
+/*
+ * The width of the TD's guest-physical addresses: 52 bits or 48, as KVM's
+ * setup_tdparams_eptp_controls() takes them from CPUID.80000008H:EAX[23:16].
+ * That is the host processor's physical address width with 5-level EPT, which
+ * those that have TDX have; where the CPU has no value there, it goes by the
+ * CPU's width in the same way. 0: any other width.
+ */
+static int tdx_gpaw(const struct kvm_tdx_init_vm *init)
+{
+    for (uint32_t i = 0; i < init->cpuid.nent; i++) {
+        uint32_t eax = init->cpuid.entries[i].eax, width = eax >> 16 & 0xff;
+
+        if (init->cpuid.entries[i].function != 0x80000008) {
+            continue;
+        }
+        if (!width) {
+            width = (eax & 0xff) == 52 ? 52 : 48;
+        }
+        return width == 48 || width == 52 ? width : 0;
+    }
+    return 0;
+}
+
 static int tdx_init_vm(struct kvm_tdx_init_vm *init)
 {
+    int gpaw = tdx_gpaw(init);
+
     if ((init->xfam & TD_XFAM_FIXED1) != TD_XFAM_FIXED1 ||
-        (init->xfam & ~TD_XFAM)) {
+        (init->xfam & ~TD_XFAM) || !gpaw) {
         return -EINVAL;
     }
     tdcs.attributes = init->attributes;
@@ -602,13 +627,7 @@ static int tdx_init_vm(struct kvm_tdx_init_vm *init)
     tdcs.td_ctls = 0;
     tdcs.paravirt_ctls = 0;
     tdcs.notify_enables = 0;
-    tdcs.gpaw = 48;
-    for (uint32_t i = 0; i < init->cpuid.nent; i++) {
-        if (init->cpuid.entries[i].function == 0x80000008 &&
-            (init->cpuid.entries[i].eax >> 16 & 0xff) == 52) {
-            tdcs.gpaw = 52;
-        }
-    }
+    tdcs.gpaw = gpaw;
     /* As KVM has them: the TD cannot change what SEPT_VE_DISABLE says. */
     tdcs.config_flags = CONFIG_FLAGS_NO_RBP_MOD |
                         (tdcs.gpaw == 52 ? CONFIG_FLAGS_GPAW : 0);

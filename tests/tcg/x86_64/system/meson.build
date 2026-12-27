@@ -50,13 +50,15 @@ if 'CONFIG_TDX' in config_all_devices
   tdx_variants = {
     'tdx-cpuid.c': {'': []},
     'tdx-insn.c': {'': []},
+    # The shared bit is bit 47, or bit 51 on a host with 52 bits.
     'tdx-memory.c': {
       '': [],
+      '-52': [',phys-bits=52'],
       '-pending-ve': ['', ',sept-ve-disable=off', '-DPENDING_VE'],
       '-huge': ['', ',huge-pages=on', '-DHUGE_PAGES'],
     },
     'tdx-msr.c': {'': []},
-    'tdx-tdcall.c': {'': []},
+    'tdx-tdcall.c': {'': [], '-52': [',phys-bits=52']},
     'tdx-vmcall.c': {'': []},
   }
   foreach src, variants: tdx_variants
