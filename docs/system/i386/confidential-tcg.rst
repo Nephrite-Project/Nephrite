@@ -158,6 +158,11 @@ SEV-SNP
     nonce there, which is another one at each exit. The bitmap differs between
     processors, and is Nephrite's own here: RIP, RSP, CR2, and the general and
     vector registers. edk2 runs so, but Linux 7.3 refuses to.
+    With ``vmpl-sss=on``, RMPADJUST says which pages a lesser VMPL can have
+    supervisor shadow stacks in, and shadow stacks in shared memory are #PF. It
+    is there from ``EPYC-Genoa`` on, but of the models, ``EPYC-Venice`` alone
+    has shadow stacks. RMPADJUST knows the permission without the feature too,
+    but not on ``EPYC-Milan``.
     An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
     registers, as with KVM.
 

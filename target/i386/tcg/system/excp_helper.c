@@ -29,6 +29,7 @@
 #include "tcg/helper-tcg.h"
 #include "tcg/insn-start-words.h"
 #include "coco.h"
+#include "sev.h"
 
 typedef struct TranslateParams {
     target_ulong addr;
@@ -1605,6 +1606,7 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
         .type = access_type,
         .priv = env->coco.s_bit ? !(out->paddr & env->coco.s_bit) : out->priv,
         .user = is_mmu_index_user(mmu_idx),
+        .sss = is_mmu_index_ss(mmu_idx) && !is_mmu_index_user(mmu_idx),
         .secure = attrs->secure,
         .probe = probe,
         .prot = out->prot,
@@ -1620,6 +1622,20 @@ static bool coco_tlb_fill(CPUX86State *env, TranslateResult *out,
         env->coco.translated_gpa = a.gpa;
         env->coco.translated_priv = a.priv;
         return false;
+    }
+    if ((env->coco.features & SVM_SEV_FEAT_VMPL_SSS) && !a.priv &&
+        is_mmu_index_ss(mmu_idx)) {
+        /* VmplSSS wants shadow stacks in private memory (15.36.7). */
+        if (probe) {
+            return false;
+        }
+        env->cr[2] = addr;
+        raise_exception_err_ra(env, EXCP0E_PAGE,
+                               PG_ERROR_P_MASK | PG_ERROR_RSVD_MASK |
+                               PG_ERROR_SS_MASK |
+                               (access_type == MMU_DATA_STORE ?
+                                PG_ERROR_W_MASK : 0) |
+                               (a.user ? PG_ERROR_U_MASK : 0), retaddr);
     }
     r = coco_mem_access(env, &a);
     if (r == COCO_ACCESS_CONVERT && !probe) {

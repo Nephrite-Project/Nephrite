@@ -20,6 +20,7 @@
 #include "exec/target_page.h"
 #include "exec/tlb-common.h"
 #include "hw/core/cpu.h"
+#include "sev.h"
 #include "system/address-spaces.h"
 #include "system/memory.h"
 #include "system/ramblock.h"
@@ -752,6 +753,11 @@ X86CocoResult coco_mem_access(CPUX86State *env, X86CocoAccess *a)
                    (perm & (a->user ? COCO_PERM_EXEC_USER
                                     : COCO_PERM_EXEC_SUPER) ? PAGE_EXEC : 0);
 
+        /* 24593 rev. 3.46, 15.36.7: VmplSSS adds a permission of its own. */
+        if (a->sss && (env->coco.features & SVM_SEV_FEAT_VMPL_SSS) &&
+            !(perm & COCO_PERM_SSS)) {
+            return COCO_ACCESS_DENIED;
+        }
         a->prot &= prot;
         if (!(prot & (1 << a->type))) {
             return COCO_ACCESS_DENIED;

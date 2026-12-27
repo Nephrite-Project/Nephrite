@@ -83,6 +83,8 @@ typedef struct X86CocoAccess {
     MMUAccessType type;
     bool priv;
     bool user;
+    /* An access to the supervisor shadow stack. */
+    bool sss;
     bool secure;
     bool probe;
     /* Out: attributes to add, and the permissions left. */
