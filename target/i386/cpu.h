@@ -2763,6 +2763,7 @@ typedef enum X86CocoHold {
 /* TDX: a #VE that the TD has yet to ask the module about, while valid. */
 typedef struct X86CocoVE {
     bool valid;
+    uint8_t category;
     uint32_t reason;
     uint32_t insn_len;
     uint64_t qual;

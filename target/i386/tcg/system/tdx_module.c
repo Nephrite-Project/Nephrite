@@ -398,7 +398,7 @@ static uint64_t td_sys_rdall(CPUX86State *env, uintptr_t ra)
     return status;
 }
 
-static uint64_t td_veinfo(CPUX86State *env)
+static uint64_t td_veinfo(CPUX86State *env, unsigned int version)
 {
     X86CocoVE *ve = &env->coco.ve;
 
@@ -407,7 +407,8 @@ static uint64_t td_veinfo(CPUX86State *env)
         env->regs[R_R9] = env->regs[R_R10] = 0;
         return TDX_NO_VALID_VE_INFO;
     }
-    env->regs[R_ECX] = ve->reason;
+    env->regs[R_ECX] = ve->reason | (version ? (uint64_t)ve->category << 32
+                                             : 0);
     env->regs[R_EDX] = ve->qual;
     env->regs[R_R8] = ve->gla;
     env->regs[R_R9] = ve->gpa;
@@ -440,7 +441,7 @@ static uint64_t td_leaf(CPUX86State *env, unsigned int leaf,
     case TDG_MR_RTMR_EXTEND:
         return td_rtmr_extend(env, ra);
     case TDG_VP_VEINFO_GET:
-        return td_veinfo(env);
+        return td_veinfo(env, version);
     case TDG_MR_REPORT:
         return td_report(env, ra);
     case TDG_VP_CPUIDVE_SET:

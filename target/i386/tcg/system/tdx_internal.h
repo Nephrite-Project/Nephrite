@@ -44,6 +44,13 @@
 
 #define VMX_EXIT_EPT_VIOLATION  48
 
+/* The categories of #VE (Table 11.15). */
+#define VE_ARCH                 0x00
+#define VE_PENDING              0x01
+#define VE_CONFIG_PARAVIRT      0x10
+#define VE_NON_CONFIG_PARAVIRT  0x11
+#define VE_UNSUPPORTED_FEATURE  0x80
+
 /* TD ATTRIBUTES (ABI, Table 3.3). */
 #define TD_ATTR_DEBUG           (1ULL << 0)
 #define TD_ATTR_SEPT_VE_DISABLE (1ULL << 28)

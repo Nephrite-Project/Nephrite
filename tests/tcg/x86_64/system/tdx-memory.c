@@ -9,6 +9,7 @@
 #include "tdx.h"
 
 #define RAM             0x2000000ULL    /* that nothing accepted yet */
+#define LAPIC           0xfee00000ULL
 #define MIB             0x100000ULL
 
 #define ALREADY_ACCEPTED        0x00000b0a00000000ULL
@@ -31,6 +32,19 @@ static uint64_t map_gpa(uint64_t gpa, uint64_t size, uint64_t *next)
         *next = r.r11;
     }
     return ret;
+}
+
+static uint8_t load(uint64_t addr)
+{
+    uint8_t val = 0;
+
+    TRY("movb (%1), %0", : "+q"(val) : "r"(addr));
+    return val;
+}
+
+static void store(uint64_t addr, uint8_t val)
+{
+    TRY("movb %0, (%1)", : : "q"(val), "r"(addr) : "memory");
 }
 
 static void acceptance(void)
@@ -87,9 +101,34 @@ static void conversion(void)
     check("the page, private again", *private, 0);
 }
 
+static void devices(void)
+{
+    /* No device answers but by the host. */
+    load(SHARED_BASE + LAPIC);
+    check_ve("a load from a device", EXIT_EPT, VE_ARCH);
+    check("its qualification", trap.ve.rdx, 0x181);
+    check("its linear address", trap.ve.r8, SHARED_BASE + LAPIC);
+    check("its address", trap.ve.r9, LAPIC | shared_bit);
+    store(SHARED_BASE + LAPIC, 0);
+    check_ve("a store to a device", EXIT_EPT, VE_ARCH);
+    check("its qualification", trap.ve.rdx, 0x182);
+}
+
 int main(void)
 {
+#ifdef PENDING_VE
+    /* The first access to a page says that it is pending. */
+    load(RAM + 0x123);
+    check_ve("a pending page", EXIT_EPT, VE_PENDING);
+    check("its address", trap.ve.r9, RAM + 0x123);
+    check("its linear address", trap.ve.r8, RAM + 0x123);
+    check("ACCEPT", accept(RAM, 0), 0);
+    load(RAM + 0x123);
+    check("the page", trap.vector, -1);
+    return 0;
+#endif
     acceptance();
     conversion();
+    devices();
     return 0;
 }

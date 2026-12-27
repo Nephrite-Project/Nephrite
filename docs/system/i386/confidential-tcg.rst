@@ -91,8 +91,8 @@ TDX
     A TDX module 1.5 that supports L2 VMs, on a host that gives the TD none, as
     KVM does. TDCALL's leaves for the TD itself with their checks and status
     codes, the metadata that TDG.SYS.RD, TDG.VM.RD, and TDG.VP.RD and their
-    writing counterparts reach, and #VE. TDREPORT, MRTD, and the RTMRs are as
-    the module makes them.
+    writing counterparts reach, and #VE with its category. TDREPORT, MRTD, and
+    the RTMRs are as the module makes them.
 
     The local APIC is in x2APIC mode only. The TSC runs at a multiple of 25 MHz,
     which ``-cpu ...,tsc-frequency=`` can choose.

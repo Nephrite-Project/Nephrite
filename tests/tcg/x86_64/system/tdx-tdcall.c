@@ -79,6 +79,36 @@ static void leaves(void)
           TDX_OPERAND_INVALID | OPERAND_RCX);
 }
 
+/* What a #VE handler asks for (348549-009, 11.14). */
+static void veinfo(void)
+{
+    struct tdcall_regs r = { .rax = TDG_VP_VEINFO_GET };
+
+    /* No information is there. */
+    tdcall(&r);
+    check("VEINFO.GET without a #VE", r.rax, 0xc000070400000000);
+    check("its RCX", r.rcx, 0);
+
+    TRY("hlt");
+    check_ve("HLT", EXIT_HLT, VE_NON_CONFIG_PARAVIRT);
+
+    /* A second #VE before the first one's information is read is #DF. */
+    trap_keep_ve = true;
+    TRY("hlt");
+    check("the first #VE", trap.vector, VEC_VE);
+    TRY("hlt");
+    check("the second #VE", trap.vector, VEC_DF);
+    trap_keep_ve = false;
+    r = (struct tdcall_regs) { .rax = TDG_VP_VEINFO_GET };
+    tdcall(&r);
+    check("VEINFO.GET", r.rax, 0);
+    /* Version 0 has no category. */
+    check("VEINFO.GET's RCX", r.rcx, EXIT_HLT);
+    r = (struct tdcall_regs) { .rax = TDG_VP_VEINFO_GET | 3 << 16 };
+    tdcall(&r);
+    check("VEINFO.GET, version 3", r.rax, TDX_OPERAND_INVALID | OPERAND_RAX);
+}
+
 static void attestation(void)
 {
     check("RTMR.EXTEND, shared", call(TDG_MR_RTMR_EXTEND, (uintptr_t)page |
@@ -226,6 +256,7 @@ int main(void)
 {
     info();
     leaves();
+    veinfo();
     attestation();
     metadata();
     return 0;

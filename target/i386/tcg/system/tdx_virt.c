@@ -24,8 +24,9 @@
  * #VE, with what TDG.VP.VEINFO.GET says of it (11.14). Where the TD has yet
  * to ask about the last one, the module injects #DF.
  */
-static G_NORETURN void tdx_ve(CPUX86State *env, uint32_t reason, uint64_t qual,
-                              uint64_t gla, uint64_t gpa, uintptr_t ra)
+static G_NORETURN void tdx_ve(CPUX86State *env, uint8_t category,
+                              uint32_t reason, uint64_t qual, uint64_t gla,
+                              uint64_t gpa, uintptr_t ra)
 {
     X86CocoVE *ve = &env->coco.ve;
 
@@ -34,6 +35,7 @@ static G_NORETURN void tdx_ve(CPUX86State *env, uint32_t reason, uint64_t qual,
     }
     *ve = (X86CocoVE) {
         .valid = true,
+        .category = category,
         .reason = reason,
         .qual = qual,
         .gla = gla,
@@ -59,7 +61,7 @@ G_NORETURN void x86_tdx_mmio(CPUX86State *env, X86CocoAccess *a, vaddr linear,
     if (a->type == MMU_INST_FETCH) {
         qual = 1 << 2 | 1 << 7 | 1 << 8;
     }
-    tdx_ve(env, VMX_EXIT_EPT_VIOLATION, qual, linear,
+    tdx_ve(env, VE_ARCH, VMX_EXIT_EPT_VIOLATION, qual, linear,
            a->gpa | env->coco.s_bit, ra);
 }
 
@@ -72,8 +74,8 @@ G_NORETURN void x86_tdx_pending(CPUX86State *env, X86CocoAccess *a,
               !(tdcs.attributes & TD_ATTR_SEPT_VE_DISABLE);
 
     if (ve) {
-        tdx_ve(env, VMX_EXIT_EPT_VIOLATION, 1ULL << a->type | 1 << 7 | 1 << 8,
-               linear, a->gpa, ra);
+        tdx_ve(env, VE_PENDING, VMX_EXIT_EPT_VIOLATION,
+               1ULL << a->type | 1 << 7 | 1 << 8, linear, a->gpa, ra);
     }
     x86_coco_fatal(env, ra, "TDX: the TD accessed 0x%" HWADDR_PRIx
                    " before it accepted it", a->gpa);
@@ -241,6 +243,7 @@ static MSRAccess tdx_msr(CPUX86State *env, uint32_t msr, bool write)
 void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
                              uintptr_t ra)
 {
+    int category = VE_CONFIG_PARAVIRT;
     uint64_t qual = 0;
     uint32_t reason;
 
@@ -256,12 +259,15 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
         break;
     }
     case SVM_EXIT_HLT:
+        category = VE_NON_CONFIG_PARAVIRT;
         reason = VMX_EXIT_HLT;
         break;
     case SVM_EXIT_INVD:
+        category = VE_NON_CONFIG_PARAVIRT;
         reason = VMX_EXIT_INVD;
         break;
     case SVM_EXIT_WBINVD:
+        category = VE_NON_CONFIG_PARAVIRT;
         reason = VMX_EXIT_WBINVD;
         break;
     case SVM_EXIT_MWAIT:
@@ -287,6 +293,7 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
                (param & SVM_IOIO_REP_MASK ? 1 << 5 : 0) |
                (param & SVM_IOIO_IMM_MASK ? 1 << 6 : 0) |
                (param & 0xffff0000);
+        category = VE_NON_CONFIG_PARAVIRT;
         reason = VMX_EXIT_IO;
         break;
     }
@@ -304,7 +311,7 @@ void x86_tdx_check_intercept(CPUX86State *env, uint32_t type, uint64_t param,
     default:
         return;
     }
-    tdx_ve(env, reason, qual, 0, 0, ra);
+    tdx_ve(env, category, reason, qual, 0, 0, ra);
 }
 
 /* CPUID, where it is not #VE. */
@@ -322,7 +329,7 @@ void x86_tdx_cpuid(CPUX86State *env)
 /* VMCALL. */
 G_NORETURN void x86_tdx_vmcall(CPUX86State *env, uintptr_t ra)
 {
-    tdx_ve(env, VMX_EXIT_VMCALL, 0, 0, 0, ra);
+    tdx_ve(env, VE_NON_CONFIG_PARAVIRT, VMX_EXIT_VMCALL, 0, 0, 0, ra);
 }
 
 /*
@@ -358,7 +365,8 @@ void x86_tdx_check_cr(CPUX86State *env, int reg, uint64_t val, uintptr_t ra)
         return;
     }
     if (ve) {
-        tdx_ve(env, VMX_EXIT_CR_ACCESS, reg, 0, 0, ra);
+        tdx_ve(env, VE_UNSUPPORTED_FEATURE, VMX_EXIT_CR_ACCESS, reg, 0, 0,
+               ra);
     }
 }
 
