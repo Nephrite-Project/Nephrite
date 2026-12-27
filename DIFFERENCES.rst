@@ -367,7 +367,9 @@ Confidential guests, on any Linux host, without any protection
   registers and TDREPORT. ``scripts/tdx-emulated-qgs.py`` makes quotes of them.
   MSRs, CPUID, control registers, and memory are to a TD what Intel's
   specifications and ABI definitions of the TDX module say, and the host is what
-  Linux's KVM is.
+  Linux's KVM is, down to pages of 4 KiB.
+* The ``tdx-guest`` object's ``huge-pages=on``, for a host that maps private
+  memory by 2 MiB.
 
 
 New Arm features (TCG)

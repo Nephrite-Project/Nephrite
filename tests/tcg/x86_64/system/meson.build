@@ -53,6 +53,7 @@ if 'CONFIG_TDX' in config_all_devices
     'tdx-memory.c': {
       '': [],
       '-pending-ve': ['', ',sept-ve-disable=off', '-DPENDING_VE'],
+      '-huge': ['', ',huge-pages=on', '-DHUGE_PAGES'],
     },
     'tdx-msr.c': {'': []},
     'tdx-tdcall.c': {'': []},

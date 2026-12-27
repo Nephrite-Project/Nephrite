@@ -108,7 +108,7 @@ static uint64_t vmcall_map_gpa(CPUX86State *env, uint64_t gpa, uint64_t size)
             }
         }
         x = tcg_exclusive_begin(cs);
-        coco_convert(gpa & ~s, len, private, true);
+        coco_convert(gpa & ~s, len, private, tdcs.huge_pages);
         tcg_exclusive_end(cs, x);
         gpa += len;
         if (gpa >= end) {

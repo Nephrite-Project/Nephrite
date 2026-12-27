@@ -93,13 +93,18 @@ static void acceptance(void)
           TDX_OPERAND_INVALID | OPERAND_RCX);
     check("ACCEPT, past the GPA width", accept(shared_bit << 1, 0),
           TDX_OPERAND_INVALID | OPERAND_RCX);
-    check("ACCEPT", accept(RAM, 0), 0);
-    check("ACCEPT again", accept(RAM, 0), ALREADY_ACCEPTED);
-    check("ACCEPT of 2 MiB, some accepted", accept(RAM, 1), SIZE_MISMATCH | 1);
+#ifndef HUGE_PAGES
+    /* KVM maps a TD's private memory by 4 KiB alone. */
+    check("ACCEPT of 2 MiB", accept(RAM, 1), SIZE_MISMATCH | 1);
+#else
     check("ACCEPT of 2 MiB", accept(RAM + 2 * MIB, 1), 0);
     check("a part of them", accept(RAM + 2 * MIB + 4096, 0),
           ALREADY_ACCEPTED | 1);
     check("them again", accept(RAM + 2 * MIB, 1), ALREADY_ACCEPTED | 1);
+#endif
+    check("ACCEPT", accept(RAM, 0), 0);
+    check("ACCEPT again", accept(RAM, 0), ALREADY_ACCEPTED);
+    check("ACCEPT of 2 MiB, some accepted", accept(RAM, 1), SIZE_MISMATCH | 1);
     check("an accepted page", p[0] | p[4095], 0);
     r = (struct tdcall_regs) { .rax = TDG_MEM_PAGE_ATTR_RD, .rcx = RAM };
     tdcall(&r);

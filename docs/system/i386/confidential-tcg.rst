@@ -106,9 +106,12 @@ TDX
     TDG.VP.VMCALL_RETRY after 2 MiB where an interrupt waits, and
     Instruction.WBINVD is not there.
 
-    Memory has to be accepted. An access to memory that the TD has not accepted
-    stops the VM, or with ``sept-ve-disable=off`` is #VE. Code is not fetched
-    from shared memory, and no page table can be there.
+    Memory has to be accepted, by pages of 4 KiB: Linux 7.3's KVM maps a TD's
+    private memory by no larger ones, so that TDG.MEM.PAGE.ACCEPT of 2 MiB is
+    TDX_PAGE_SIZE_MISMATCH. ``huge-pages=on`` of the ``tdx-guest`` object is a
+    host that has pages of 2 MiB. An access to memory that the TD has not
+    accepted stops the VM, or with ``sept-ve-disable=off`` is #VE. Code is not
+    fetched from shared memory, and no page table can be there.
 
 An access to a private page as a shared one, or the other way around, converts
 the page as KVM has Nephrite do, and what was in it is lost. Shared memory that

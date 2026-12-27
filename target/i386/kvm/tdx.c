@@ -765,6 +765,11 @@ static int tdx_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
     TdxGuest *tdx = TDX_GUEST(cgs);
     int r = 0;
 
+    if (!tcg_enabled() && tdx->huge_pages) {
+        error_setg(errp, "huge-pages=on needs TCG");
+        return -EINVAL;
+    }
+
     if (kvm_enabled()) {
         kvm_mark_guest_state_protected();
         if (!tdx_guest) {
@@ -1147,6 +1152,7 @@ int tdx_pre_create_vcpu(CPUState *cpu, Error **errp)
 
     /* it's safe even env->tsc_khz is 0. KVM uses host's tsc_khz in this case */
     if (tcg_enabled()) {
+        tdx_module_set_host(tdx_guest->huge_pages);
         r = tdx_module_set_tsc_khz(env->tsc_khz);
     } else if (kvm_enabled()) {
         r = kvm_vm_ioctl(kvm_state, KVM_SET_TSC_KHZ, env->tsc_khz);
@@ -1549,6 +1555,16 @@ static void tdx_guest_set_sept_ve_disable(Object *obj, bool value, Error **errp)
     }
 }
 
+static bool tdx_guest_get_huge_pages(Object *obj, Error **errp)
+{
+    return TDX_GUEST(obj)->huge_pages;
+}
+
+static void tdx_guest_set_huge_pages(Object *obj, bool value, Error **errp)
+{
+    TDX_GUEST(obj)->huge_pages = value;
+}
+
 static char *tdx_guest_get_mrconfigid(Object *obj, Error **errp)
 {
     TdxGuest *tdx = TDX_GUEST(obj);
@@ -1649,6 +1665,8 @@ static void tdx_guest_init(Object *obj)
     object_property_add_bool(obj, "sept-ve-disable",
                              tdx_guest_get_sept_ve_disable,
                              tdx_guest_set_sept_ve_disable);
+    object_property_add_bool(obj, "huge-pages", tdx_guest_get_huge_pages,
+                             tdx_guest_set_huge_pages);
     object_property_add_str(obj, "mrconfigid",
                             tdx_guest_get_mrconfigid,
                             tdx_guest_set_mrconfigid);

@@ -188,7 +188,12 @@ static uint32_t *td_private_page(CPUX86State *env, uint64_t gpa,
     return flags;
 }
 
-/* TDG.MEM.PAGE.ACCEPT (9.10.3 and Table 9.3). */
+/*
+ * TDG.MEM.PAGE.ACCEPT (9.10.3 and Table 9.3), of pages of the size that the
+ * host maps them with. Where that is 4 KiB alone, as with KVM, whose
+ * tdx_gmem_max_mapping_level() has no other, no page of 2 MiB is there to be
+ * accepted once the host has mapped the first 4 KiB.
+ */
 static uint64_t td_page_accept(CPUX86State *env, uint64_t rcx, uintptr_t ra)
 {
     unsigned int level = rcx & 7;
@@ -215,7 +220,7 @@ static uint64_t td_page_accept(CPUX86State *env, uint64_t rcx, uintptr_t ra)
     } else {
         for (uint64_t o = 0; o < size; o += TARGET_PAGE_SIZE) {
             flags = coco_page_flags(gpa + o, &rb, &offset);
-            if (!flags || !coco_page_private(gpa + o)) {
+            if (!flags || !coco_page_private(gpa + o) || !tdcs.huge_pages) {
                 return TDX_PAGE_SIZE_MISMATCH | level;
             }
             if (qatomic_read(flags) & COCO_PAGE_VALIDATED) {
@@ -768,4 +773,9 @@ int tdx_module_set_tsc_khz(uint32_t khz)
 {
     x86_coco.tsc_khz = khz;
     return 0;
+}
+
+void tdx_module_set_host(bool huge_pages)
+{
+    tdcs.huge_pages = huge_pages;
 }
