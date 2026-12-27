@@ -1165,6 +1165,10 @@
 #     the VMSA rather than from the hypervisor.  It needs multi-vmpl.
 #     Only TCG has it.  (default: false) (since 11.2)
 #
+# @vmsa-reg-prot: enable VMSA register protection: some registers in a
+#     VMSA are XORed with a nonce there.  Only TCG has it.
+#     (default: false) (since 11.2)
+#
 # Since: 9.1
 ##
 { 'struct': 'SevSnpGuestProperties',
@@ -1183,7 +1187,8 @@
             '*virtual-tom': 'uint64',
             '*restricted-injection': 'bool',
             '*multi-vmpl': 'bool',
-            '*alternate-injection': 'bool' } }
+            '*alternate-injection': 'bool',
+            '*vmsa-reg-prot': 'bool' } }
 
 ##
 # @TdxGuestProperties:

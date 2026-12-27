@@ -153,6 +153,11 @@ SEV-SNP
     hypervisor, which goes back to the VMPL that asked for this one when it has
     any. A VMSA that VINTR_CTRL has as busy is not run, and the VMPL that asked
     for it goes on.
+    With ``vmsa-reg-prot=on``, the guest has VMSA register protection: the
+    quadwords of a VMSA that the secrets page's bitmap names are XORed with the
+    nonce there, which is another one at each exit. The bitmap differs between
+    processors, and is Nephrite's own here: RIP, RSP, CR2, and the general and
+    vector registers. edk2 runs so, but Linux 7.3 refuses to.
     An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
     registers, as with KVM.
 
@@ -246,7 +251,11 @@ What is not emulated
 
 * SEV and SEV-ES: the firmware's commands for migration, debugging, and the
   owner's platform certificates, which Nephrite does not use with KVM either.
-* SEV-SNP: VMSA register protection, which Linux 7.3's KVM does not have.
+* SEV-SNP: the other SEV_FEATURES, which no option turns on and which no VMSA
+  can have: ReflectVC, VmgexitParameter, PMC and IBS virtualization, Guest
+  Intercept Control, SMT Protection, and those that nothing here would come of,
+  PreventHostIBS, BTBIsolation, and IbpbOnEntry. Of the GHCB's events, SNP TIO
+  Guest Request, as there are no such devices.
 * TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER
   and its like refuse every VM. Service TDs and migration, sealing, TD signing,
   TDX Connect, page release, and enhanced interrupt virtualization, whose bits

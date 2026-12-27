@@ -297,6 +297,10 @@ static void snp_secrets(uint8_t *page)
     stl_le_p(page + 0x08, cpu_env(first_cpu)->cpuid_version);
     memcpy(page + 0x10, gctx.gosvw, sizeof(gctx.gosvw));
     memcpy(page + 0x20, gctx.vmpck, sizeof(gctx.vmpck));
+    if (cpu_env(first_cpu)->features[FEAT_8000_001F_EAX] &
+        CPUID_8000_001F_EAX_VMSA_REG_PROT) {
+        x86_vmsa_tweak_bitmap(page + 0x100);
+    }
     stl_le_p(page + 0x160, factor);
 }
 
@@ -372,6 +376,13 @@ static bool snp_processor_valid(CPUX86State *env)
           CPUID_8000_001F_EAX_RESTRICTED_INJ)) {
         error_report("SEV-SNP: restricted-injection=on needs a processor with "
                      "Restricted Injection (restricted-injection)");
+        return false;
+    }
+    if ((x86_coco.features & SVM_SEV_FEAT_VMSA_REG_PROT) &&
+        !(env->features[FEAT_8000_001F_EAX] &
+          CPUID_8000_001F_EAX_VMSA_REG_PROT)) {
+        error_report("SEV-SNP: vmsa-reg-prot=on needs a processor with VMSA "
+                     "register protection (vmsa-reg-prot)");
         return false;
     }
     if ((x86_coco.vmpl_features & SVM_SEV_FEAT_ALTERNATE_INJ) &&

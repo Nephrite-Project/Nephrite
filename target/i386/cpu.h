@@ -1560,6 +1560,7 @@ uint64_t x86_cpu_get_supported_feature_word(X86CPU *cpu, FeatureWord w);
 #define CPUID_8000_001F_EAX_ALTERNATE_INJ (1U << 13)
 #define CPUID_8000_001F_EAX_DEBUG_SWAP    (1U << 14)
 #define CPUID_8000_001F_EAX_VTOM_MSR      (1U << 18)
+#define CPUID_8000_001F_EAX_VMSA_REG_PROT (1U << 24)
 #define CPUID_8000_001F_EAX_SECURE_AVIC   (1U << 26)
 
 #define CPUID_XSAVE_XSAVEOPT   (1U << 0)

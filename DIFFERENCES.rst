@@ -368,8 +368,9 @@ Confidential guests, on any Linux host, without any protection
 * CPUID Fn8000_001F has the SEV capabilities of the processor model that TCG
   emulates (``vmpl``, ``rmpquery``, ``snp-secure-tsc``, ``v-tsc-aux``,
   ``sme-coherent``, ``restricted-injection``, ``alternate-injection``,
-  ``sev-debug-swap``, and ``virtual-tom-msr``), which other models can be given
-  by hand. RMPQUERY is #UD without its bit, as on ``EPYC-Milan``.
+  ``sev-debug-swap``, ``virtual-tom-msr``, and ``vmsa-reg-prot``), which other
+  models can be given by hand. RMPQUERY is #UD without its bit, as on
+  ``EPYC-Milan``.
 * ``implicit-conversion=off`` on the ``sev-guest`` and ``sev-snp-guest``
   objects stops a guest that uses a page as private or shared without having
   asked for it, where KVM's host converts the page, and refuses requests with
@@ -381,6 +382,7 @@ Confidential guests, on any Linux host, without any protection
   and SNP Run VMPL.
 * Alternate Injection at VMPL1 to VMPL3 of such guests, by
   ``alternate-injection=on``.
+* VMSA register protection for SEV-SNP guests, by ``vmsa-reg-prot=on``.
 * Secure AVIC for SEV-SNP guests, by ``secure-avic=on`` on a processor that has
   it (``secure-avic``), as ``EPYC-Venice``.
 * A SEV-SNP guest is not launched on the models of Family 17h, which have no

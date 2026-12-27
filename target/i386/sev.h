@@ -52,6 +52,7 @@ bool sev_snp_enabled(void);
 #define SVM_SEV_FEAT_ALTERNATE_INJ  BIT(4)
 #define SVM_SEV_FEAT_DEBUG_SWAP     BIT(5)
 #define SVM_SEV_FEAT_SECURE_TSC     BIT(9)
+#define SVM_SEV_FEAT_VMSA_REG_PROT  BIT(14)
 #define SVM_SEV_FEAT_SECURE_AVIC    BIT(16)
 
 typedef struct SevKernelLoaderContext {

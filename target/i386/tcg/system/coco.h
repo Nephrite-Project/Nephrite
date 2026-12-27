@@ -175,6 +175,9 @@ const char *x86_vmsa_illegal(CPUX86State *env,
 void x86_vmsa_load(CPUX86State *env, const struct sev_es_save_area *v);
 void x86_vmsa_save(CPUX86State *env, struct sev_es_save_area *v,
                    uint64_t exit_code);
+/* Applies or removes VMSA register protection, where V has it. */
+void x86_vmsa_tweak(struct sev_es_save_area *v);
+void x86_vmsa_tweak_bitmap(uint8_t bitmap[64]);
 
 /*
  * SEV-SNP's Restricted Injection: restricted.c. The hypervisor looks at what

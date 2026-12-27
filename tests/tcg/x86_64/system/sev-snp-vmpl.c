@@ -37,13 +37,17 @@
 #define GDT_PAGE            0xfffff000ULL
 #define CPUID_RMPQUERY      (1 << 6)
 
+#define STATUS_REG_PROT     (1 << 16)
 #define STATUS_SAVIC        (1 << 18)
 #define FEAT_SAVIC          (1 << 16)
 #define MSR_SAVIC           0xc0010138
 #define MSR_X2APIC_ID       0x802
+#define VMSA_NONCE          (0x300 / 8)
+/* The secrets page's VMSA_TWEAK_BITMAP (56860 rev. 1.60, Table 77). */
+#define TWEAK_BITMAP        ((const uint64_t *)(SEV_SECRETS + 0x100))
 
 static uint64_t vmsa[512] __attribute__((aligned(4096)));
-static bool savic;
+static bool reg_prot, savic;
 /* VMPL0's Secure AVIC backing page, where it has one. */
 static uint32_t apic[1024] __attribute__((aligned(4096)));
 static uint64_t ap_vmsa[512] __attribute__((aligned(4096)));
@@ -52,6 +56,21 @@ static uint8_t stack[8192] __attribute__((aligned(16)));
 static uint8_t ap_stack[4096] __attribute__((aligned(16)));
 /* volatile, as the AP sets it */
 static volatile uint32_t ap_ran;
+
+/*
+ * A field of VMPL1's VMSA under VMSA register protection: XORed with the nonce
+ * where the bitmap has it.
+ */
+static uint64_t vmsa_tweak(int field)
+{
+    return reg_prot && (TWEAK_BITMAP[field / 64] >> (field % 64) & 1) ?
+           vmsa[VMSA_NONCE] : 0;
+}
+
+static uint64_t vmsa_get(int field)
+{
+    return vmsa[field] ^ vmsa_tweak(field);
+}
 
 static uint32_t run_vmpl(uint32_t vmpl)
 {
@@ -129,9 +148,10 @@ static void create_ap(unsigned int vmpl)
 
 int main(void)
 {
-    uint64_t features;
+    uint64_t features, nonce;
 
     sev_init();
+    reg_prot = sev_rdmsr(MSR_SEV_STATUS) & STATUS_REG_PROT;
     sev_event(EXIT_FEATURES, 0, 0, 0);
     features = sev_event_info2();
     sev_vmsa_init(vmsa, vmpl1_main, stack + sizeof(stack));
@@ -142,6 +162,15 @@ int main(void)
         apic[0x20 / 4] = 0x1234;
         sev_wrmsr(MSR_SAVIC, (uintptr_t)apic | 1);
     }
+    if (reg_prot) {
+        vmsa[VMSA_NONCE] = 0x5a5a123456789abcULL;
+        for (int i = 0; i < 512; i++) {
+            vmsa[i] ^= vmsa_tweak(i);
+        }
+        sev_check("the nonce is not XORed", vmsa[VMSA_NONCE],
+                  0x5a5a123456789abcULL);
+    }
+    nonce = vmsa[VMSA_NONCE];
     sev_check("RMPADJUST for the VMSA",
               sev_rmpadjust((uintptr_t)vmsa, 1, RMP_VMSA), 0);
 
@@ -181,13 +210,15 @@ int main(void)
     /* It runs until it calls, and this goes on after the VMGEXIT. */
     sev_check("running VMPL1", (run_vmpl(1), sev_ghcb = SEV_GHCB,
                                 sev_event_info2()), 0);
-    sev_check("RAX in its VMSA", vmsa[VMSA_RAX], CALL);
+    sev_check("RAX in its VMSA", vmsa_get(VMSA_RAX), CALL);
+    sev_check("RAX as it is there", vmsa[VMSA_RAX] == CALL, !reg_prot);
+    sev_check("a new nonce", vmsa[VMSA_NONCE] != nonce, reg_prot);
     sev_check("the exit code there", vmsa[VMSA_EXITCODE], 0x403);
     sev_check("the CPL there", vmsa[VMSA_VMPL] >> 24 & 0xff, 0);
     sev_check("RIP after a VMGEXIT there",
-              *(uint32_t *)(vmsa[VMSA_RIP] - 4), 0xd9010ff3);
+              *(uint32_t *)(vmsa_get(VMSA_RIP) - 4), 0xd9010ff3);
     sev_check("PCPU_ID there", vmsa[0x3d8 / 8] != 0, true);
-    vmsa[VMSA_RAX] = ANSWER;
+    vmsa[VMSA_RAX] = ANSWER ^ vmsa_tweak(VMSA_RAX);
     run_vmpl(1);
     sev_ghcb = SEV_GHCB;
     if (savic) {
