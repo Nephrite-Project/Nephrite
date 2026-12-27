@@ -87,11 +87,32 @@ static void test_machine_cpu_cli(void)
     qtest_quit(qts);
 }
 
+/* A reset leaves alone an object for guests that the machine does not use. */
+static void test_machine_unused_tdx_guest(void)
+{
+    QTestState *qts = qtest_init("-machine none");
+    QDict *response;
+
+    response = qtest_qmp(qts, "{ 'execute': 'object-add', 'arguments':"
+                              "  { 'qom-type': 'tdx-guest', 'id': 'tdx0' } }");
+    if (qdict_haskey(response, "error")) {
+        g_test_skip("No tdx-guest object in this build");
+    } else {
+        qtest_system_reset(qts);
+    }
+    qobject_unref(response);
+    qtest_quit(qts);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
 
     qtest_add_func("machine/none/cpu_option", test_machine_cpu_cli);
+    if (g_str_equal(qtest_get_arch(), "x86_64")) {
+        qtest_add_func("machine/none/unused_tdx_guest",
+                       test_machine_unused_tdx_guest);
+    }
 
     return g_test_run();
 }

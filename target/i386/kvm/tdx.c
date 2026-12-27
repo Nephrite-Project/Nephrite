@@ -409,6 +409,11 @@ static void tdx_finalize_vm(Notifier *notifier, void *unused)
 
 static void tdx_handle_reset(Object *obj, ResetType type)
 {
+    /* An object that the machine does not use has no TD to set up. */
+    if (TDX_GUEST(obj) != tdx_guest) {
+        return;
+    }
+
     if (!runstate_is_running() && !phase_check(PHASE_MACHINE_READY)) {
         return;
     }
