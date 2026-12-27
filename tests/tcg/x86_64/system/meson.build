@@ -168,11 +168,15 @@ sev_tests += [
   ['sev-insn.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-insn.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev-es'],
   ['sev-string.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev'],
+  ['sev-modes.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev'],
+  ['sev-modes.c', '', [], 'EPYC-Milan', '', '^PASS', 'sev-es'],
 ]
 
 # Secure AVIC, which takes a processor that has it.
 sev_tests += [
   ['sev-snp-savic.c', '', [], 'EPYC-Venice', ',secure-avic=on', '^PASS'],
+  ['sev-snp-savic-level.c', '', [], 'EPYC-Venice', ',secure-avic=on',
+   '^PASS'],
   ['sev-snp-savic.c', '', [], 'EPYC-Turin', ',secure-avic=on',
    'needs a processor with Secure AVIC'],
   ['sev-snp-savic.c', '', [], 'EPYC-Turin,+secure-avic', ',secure-avic=on',
