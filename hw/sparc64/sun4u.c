@@ -473,7 +473,8 @@ static void prom_init(hwaddr addr, const char *bios_name)
     s = SYS_BUS_DEVICE(dev);
     sysbus_realize_and_unref(s, &error_fatal);
 
-    sysbus_mmio_map(s, 0, addr);
+    /* It is within the PCI memory space, which completes what no one decodes. */
+    sysbus_mmio_map_overlap(s, 0, addr, 1);
 
     /* load boot prom */
     if (bios_name == NULL) {
