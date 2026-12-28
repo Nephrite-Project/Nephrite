@@ -148,6 +148,8 @@ typedef struct DisasContext {
     int cpuid_7_1_edx_features;
     int cpuid_xsave_features;
     int cpuid_8000_0008_ebx_features;
+    /* The processor has INVLPGB and TLBSYNC, whatever CPUID says. */
+    bool invlpgb;
 
     /* TCG local temps */
     TCGv cc_srcT;
@@ -2567,6 +2569,16 @@ static bool gen_snp(DisasContext *s, int prefix, void (*helper)(TCGv_env))
     return true;
 }
 
+/*
+ * INVLPGB and TLBSYNC, whose opcodes are SEV-SNP's instructions with F2 or F3:
+ * all that gen_snp() has not taken of those are #UD in a guest.
+ */
+static bool invlpgb_valid(DisasContext *s)
+{
+    return s->invlpgb && PE(s) && !VM86(s) &&
+           !(SEV_ES(s) && (s->prefix & (PREFIX_REPZ | PREFIX_REPNZ)));
+}
+
 static void gen_svm_check_intercept(DisasContext *s, uint32_t type)
 {
     /* no SVM activated; fast case */
@@ -4397,8 +4409,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             if (gen_snp(s, PREFIX_REPZ, gen_helper_rmpadjust)) {
                 break;
             }
-            if (!(s->cpuid_8000_0008_ebx_features &
-                  CPUID_8000_0008_EBX_INVLPGB) || !PE(s) || VM86(s)) {
+            if (!invlpgb_valid(s)) {
                 goto illegal_op;
             }
             if (!check_cpl0(s)) {
@@ -4417,8 +4428,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
             if (gen_snp(s, PREFIX_REPNZ, gen_helper_pvalidate)) {
                 break;
             }
-            if (!(s->cpuid_8000_0008_ebx_features &
-                  CPUID_8000_0008_EBX_INVLPGB) || !PE(s) || VM86(s)) {
+            if (!invlpgb_valid(s)) {
                 goto illegal_op;
             }
             if (!check_cpl0(s)) {
@@ -4812,6 +4822,16 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
     dc->cpuid_7_1_edx_features = env->features[FEAT_7_1_EDX];
     dc->cpuid_xsave_features = env->features[FEAT_XSAVE];
     dc->cpuid_8000_0008_ebx_features = env->features[FEAT_8000_0008_EBX];
+    dc->invlpgb = dc->cpuid_8000_0008_ebx_features &
+                  CPUID_8000_0008_EBX_INVLPGB;
+#ifndef CONFIG_USER_ONLY
+    /*
+     * The hypervisor cannot turn them off for a guest whose registers it does
+     * not see (AMD64 Architecture Programmer's Manual Volume 2, 24593 rev.
+     * 3.46, Table B-1, offset 090h).
+     */
+    dc->invlpgb |= dc->sev_es && x86_cpu_family(env->cpuid_version) >= 0x19;
+#endif
     dc->jmp_opt = !((cflags & CF_NO_GOTO_TB) ||
                     (flags & (HF_RF_MASK | HF_TF_MASK | HF_INHIBIT_IRQ_MASK |
                               HF_BTF_MASK)));

@@ -56,5 +56,21 @@ int main(void)
     CHECK("MOV to DR7", 0x37, "movq %0, %%dr7", : "r"(0x400ULL));
     CHECK("MOV to DR0", NONE, "movq %0, %%dr0", : "r"(0ULL));
     CHECK("MOV to CR3", NONE, "movq %%cr3, %0; movq %0, %%cr3", "=r"(rax));
+
+    /*
+     * INVLPGB and TLBSYNC are the guest's whatever CPUID says (Table B-1), up
+     * to the 8 pages that the processor takes (PPR 55898 rev. 0.50). With F2
+     * and F3, their opcodes are those of SEV-SNP's instructions (24594 rev.
+     * 3.39), of which RMPUPDATE and PSMASH are the hypervisor's.
+     */
+    sev_check("CPUID's INVLPGB", sev_cpuid(0x80000008, 1) & 1 << 3, 0);
+    CHECK("INVLPGB", NONE, "invlpgb", : "a"(0), "c"(7), "d"(0));
+    CHECK("TLBSYNC", NONE, "tlbsync", : : "memory");
+    SEV_TRY("invlpgb", : "a"(0), "c"(8), "d"(0));
+    sev_check("INVLPGB of 9 pages", sev_exc.vector, EXC_GP);
+    SEV_TRY(".byte 0xf2, 0x0f, 0x01, 0xfe", : "a"(0), "c"(0), "d"(0));
+    sev_check("RMPUPDATE", sev_exc.vector, EXC_UD);
+    SEV_TRY(".byte 0xf3, 0x0f, 0x01, 0xff", : "a"(0) : "memory");
+    sev_check("PSMASH", sev_exc.vector, EXC_UD);
     return sev_errors != 0;
 }

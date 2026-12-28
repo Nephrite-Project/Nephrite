@@ -396,7 +396,8 @@ Confidential guests, on any Linux host, without any protection
 * INS and OUTS are #UD in a SEV guest, and repeated string instructions and
   MOVS that access a device end in #PF, as KVM cannot emulate them there.
 * MONITOR, MWAIT, MONITORX, MWAITX, RDPRU, and SVM's instructions are #VC in
-  SEV-ES and SEV-SNP guests, although CPUID does not have them.
+  SEV-ES and SEV-SNP guests, although CPUID does not have them, and INVLPGB and
+  TLBSYNC work there on processors that have them, whatever CPUID says.
 * A SEV-SNP guest is stopped at every VMSA that VMRUN refuses, with the
   reason in the message, and a vCPU that starts from one has all of its
   registers from there: also the CPL, whatever SS says, RFLAGS's status flags,

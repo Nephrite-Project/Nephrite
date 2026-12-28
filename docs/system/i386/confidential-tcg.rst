@@ -105,7 +105,9 @@ SEV-ES
     raise #VC. The hypervisor answers VMGEXIT by protocol version 2 of the
     Guest-Hypervisor Communication Block, through the MSR and the page, holds
     APs for their reset, and starts them from the VMSA they were launched
-    with. The DebugSwap feature can be set.
+    with. The DebugSwap feature can be set. INVLPGB and TLBSYNC work on
+    processors of Family 19h and later although CPUID does not have them, as no
+    hypervisor can turn them off there.
 
 SEV-SNP
     Pages are private or shared, and private ones are used only once validated.
