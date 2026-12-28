@@ -165,7 +165,10 @@ SEV-SNP
     has shadow stacks. RMPADJUST knows the permission without the feature too,
     but not on ``EPYC-Milan``.
     An IGVM file (``igvm-cfg``) can have the firmware, its pages, and the vCPUs'
-    registers, as with KVM.
+    registers, as with KVM. It can also have a vCPU's VMSA in a page of the
+    guest's memory, which KVM does not take: the guest is then launched with
+    the VMSAs of the file and no others, each measured at its place in it, and
+    the other vCPUs wait for AP creation.
 
 TDX
     A TDX module 1.5 that supports L2 VMs, on a host that gives the TD none, as

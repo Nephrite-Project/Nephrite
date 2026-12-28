@@ -23,6 +23,7 @@
 #include "qapi/qapi-type-infos-common.h"
 #include "qom/object_interfaces.h"
 #include "qemu/base64.h"
+#include "qemu/memalign.h"
 #include "qemu/module.h"
 #include "qemu/uuid.h"
 #include "qemu/error-report.h"
@@ -119,6 +120,8 @@ typedef struct SevLaunchVmsa {
     uint16_t cpu_index;
     uint64_t gpa;
     struct sev_es_save_area vmsa;
+    /* The page that SNP_LAUNCH_UPDATE takes, where it does. */
+    void *page;
 } SevLaunchVmsa;
 
 struct SevCommonState {
@@ -592,6 +595,23 @@ static int check_sev_features(SevCommonState *sev_common, uint64_t sev_features,
     return 0;
 }
 
+bool sev_launch_vmsa_gpa(int cpu_index, hwaddr *gpa)
+{
+    SevCommonState *sev_common = SEV_COMMON(MACHINE(qdev_get_machine())->cgs);
+    SevLaunchVmsa *launch_vmsa;
+    bool any = false;
+
+    QTAILQ_FOREACH(launch_vmsa, &sev_common->launch_vmsa, next) {
+        if (launch_vmsa->cpu_index == cpu_index) {
+            *gpa = launch_vmsa->gpa;
+            return launch_vmsa->gpa != KVM_VMSA_GPA;
+        }
+        any |= launch_vmsa->gpa != KVM_VMSA_GPA;
+    }
+    *gpa = 0;
+    return any;
+}
+
 static int check_vmsa_supported(SevCommonState *sev_common, hwaddr gpa,
                                 const struct sev_es_save_area *vmsa,
                                 Error **errp)
@@ -603,9 +623,10 @@ static int check_vmsa_supported(SevCommonState *sev_common, hwaddr gpa,
      * from userspace. Specifying a different GPA will not prevent the guest
      * from starting but will cause the launch measurement to be different
      * from expected. Therefore check that the provided GPA matches the KVM
-     * hardcoded value.
+     * hardcoded value. The launch of a SEV-SNP guest under TCG takes it to
+     * any page.
      */
-    if (gpa != KVM_VMSA_GPA) {
+    if (gpa != KVM_VMSA_GPA && !(tcg_enabled() && sev_snp_enabled())) {
         error_setg(errp,
                 "SEV: The VMSA GPA must be %lX but is specified as %lX",
                 KVM_VMSA_GPA, gpa);
@@ -1279,6 +1300,7 @@ snp_page_type_to_str(int type)
     case KVM_SEV_SNP_PAGE_TYPE_UNMEASURED: return "Unmeasured";
     case KVM_SEV_SNP_PAGE_TYPE_SECRETS: return "Secrets";
     case KVM_SEV_SNP_PAGE_TYPE_CPUID: return "Cpuid";
+    case SNP_PAGE_TYPE_VMSA: return "VMSA";
     default: return "unknown";
     }
 }
@@ -1558,6 +1580,30 @@ static int snp_launch_update_data(uint64_t gpa, void *hva, size_t len,
     QTAILQ_INSERT_TAIL(&launch_update, data, next);
 
     return 0;
+}
+
+/*
+ * A VMSA in a page of the guest's, which the launch takes at its place in the
+ * IGVM file, so that the guest has the measurement that the file is to have.
+ */
+static int snp_launch_update_vmsa(SevCommonState *sev_common, int cpu_index,
+                                  hwaddr gpa, Error **errp)
+{
+    SevLaunchVmsa *launch_vmsa;
+
+    QTAILQ_FOREACH(launch_vmsa, &sev_common->launch_vmsa, next) {
+        if (launch_vmsa->cpu_index == cpu_index) {
+            break;
+        }
+    }
+    assert(launch_vmsa);
+    if (!launch_vmsa->page) {
+        launch_vmsa->page = qemu_memalign(TARGET_PAGE_SIZE, TARGET_PAGE_SIZE);
+    }
+    memset(launch_vmsa->page, 0, TARGET_PAGE_SIZE);
+    memcpy(launch_vmsa->page, &launch_vmsa->vmsa, sizeof(launch_vmsa->vmsa));
+    return snp_launch_update_data(gpa, launch_vmsa->page, TARGET_PAGE_SIZE,
+                                  SNP_PAGE_TYPE_VMSA, errp);
 }
 
 static int sev_snp_launch_update_data(SevCommonState *sev_common, hwaddr gpa,
@@ -2061,9 +2107,11 @@ static int sev_common_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
         if (x86machine->igvm) {
             /*
              * Test only the user-set SEV features by masking out
-             * SVM_SEV_FEAT_SNP_ACTIVE which is set by default.
+             * SVM_SEV_FEAT_SNP_ACTIVE which is set by default. At a reset, they
+             * are those that the file set before.
              */
-            if (sev_common->sev_features & ~SVM_SEV_FEAT_SNP_ACTIVE) {
+            if (!cgs->ready &&
+                (sev_common->sev_features & ~SVM_SEV_FEAT_SNP_ACTIVE)) {
                 error_setg(errp,
                            "SEV: SEV features can't be specified when using IGVM files");
                 return -1;
@@ -2491,7 +2539,7 @@ static void sev_es_set_ap_context(uint32_t reset_addr)
         vmsa.rip = reset_addr & 0x0000ffff;
         sev_set_cpu_context(cpu->cpu_index, &vmsa,
                             sizeof(struct sev_es_save_area),
-                            0, &error_fatal);
+                            KVM_VMSA_GPA, &error_fatal);
     }
 }
 
@@ -2784,7 +2832,11 @@ static int cgs_set_guest_state(hwaddr gpa, uint8_t *ptr, uint64_t len,
                                  errp) < 0) {
             return -1;
         }
-        return sev_set_cpu_context(cpu_index, ptr, len, gpa, errp);
+        if (sev_set_cpu_context(cpu_index, ptr, len, gpa, errp) < 0) {
+            return -1;
+        }
+        return gpa == KVM_VMSA_GPA ? 0 :
+               snp_launch_update_vmsa(sev_common, cpu_index, gpa, errp);
 
     case CGS_PAGE_TYPE_UNMEASURED:
         if (sev_snp_enabled()) {

@@ -286,6 +286,15 @@ foreach n: range(sev_strict.length())
                  'EPYC-Milan', ',implicit-conversion=off', sev_strict[n]]]
 endforeach
 
+# A guest from an IGVM file, with a VMSA in its memory.
+sev_wrappers = {}
+if igvm.found()
+  sev_tests += [
+    ['sev-snp-igvm.c', '', [], 'EPYC-Milan', ',multi-vmpl=on', '^PASS'],
+  ]
+  sev_wrappers += {'sev-snp-igvm': [find_program('./igvm-guest.py')]}
+endif
+
 sev_built = []
 foreach t: sev_tests
   exe = fs.stem(t[0]) + t[1]
@@ -297,7 +306,7 @@ foreach t: sev_tests
                              '-cpu', t[3], '-object', sev_guests[kind] +
                              ',id=sev0,cbitpos=51,reduced-phys-bits=1' + t[4],
                              '-bios'],
-    'wrapper': [expect_output, t[5]]
+    'wrapper': sev_wrappers.get(exe, []) + [expect_output, t[5]]
   }
   if t[1] != ''
     setup += {'exe_name': exe}

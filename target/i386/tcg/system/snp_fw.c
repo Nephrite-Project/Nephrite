@@ -47,8 +47,6 @@
 #define SNP_POLICY_ONE      (1ULL << 17)
 #define SNP_POLICY_RESERVED (~0ULL << 26)
 
-/* PAGE_TYPE_VMSA (Table 68), which KVM inserts by itself. */
-#define SNP_PAGE_TYPE_VMSA  2
 /* Where KVM has the VMSAs that it launches a guest with. */
 #define SNP_VMSA_GPA        0xfffffffff000ULL
 
@@ -304,6 +302,16 @@ static void snp_secrets(uint8_t *page)
     stl_le_p(page + 0x160, factor);
 }
 
+/* VMSA register protection: after the measurement (rev. 1.60, 8.18.2.2). */
+static void snp_protect_vmsa(struct sev_es_save_area *v)
+{
+    if (le64_to_cpu(v->sev_features) & SVM_SEV_FEAT_VMSA_REG_PROT) {
+        qemu_guest_getrandom_nofail(&v->reg_prot_nonce,
+                                    sizeof(v->reg_prot_nonce));
+        x86_vmsa_tweak(v);
+    }
+}
+
 static int snp_launch_update(struct kvm_sev_snp_launch_update *u, int *error)
 {
     if (((u->uaddr | u->len) & ~TARGET_PAGE_MASK) || u->flags) {
@@ -344,11 +352,19 @@ static int snp_launch_update(struct kvm_sev_snp_launch_update *u, int *error)
             snp_measure(u->type, gpa, NULL);
             snp_secrets(page);
             break;
+        case SNP_PAGE_TYPE_VMSA:
+            snp_measure(u->type, gpa, src);
+            memmove(page, src, TARGET_PAGE_SIZE);
+            snp_protect_vmsa((struct sev_es_save_area *)page);
+            break;
         default:
             return -EINVAL;
         }
         ram_block_written(rb, offset, TARGET_PAGE_SIZE);
         *flags = COCO_PAGE_VALIDATED;
+        if (u->type == SNP_PAGE_TYPE_VMSA) {
+            *flags |= COCO_PAGE_VMSA;
+        }
         u->gfn_start++;
         u->uaddr += TARGET_PAGE_SIZE;
         u->len -= TARGET_PAGE_SIZE;
@@ -428,8 +444,15 @@ static int snp_launch_finish(struct kvm_sev_snp_launch_finish *f, int *error)
         return -EINVAL;
     }
     CPU_FOREACH(cs) {
-        g_autofree uint8_t *page = g_malloc0(TARGET_PAGE_SIZE);
+        g_autofree uint8_t *page = NULL;
+        hwaddr gpa;
 
+        if (sev_launch_vmsa_gpa(cs->cpu_index, &gpa)) {
+            /* The launch had those that there are, and no others. */
+            x86_snp_launch(cpu_env(cs), gpa);
+            continue;
+        }
+        page = g_malloc0(TARGET_PAGE_SIZE);
         sev_fw_build_vmsa(cpu_env(cs), (struct sev_es_save_area *)page);
         snp_measure(SNP_PAGE_TYPE_VMSA, SNP_VMSA_GPA, page);
     }

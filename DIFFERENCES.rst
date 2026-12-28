@@ -395,6 +395,8 @@ Confidential guests, on any Linux host, without any protection
   reserved bits or undefined operations, which KVM ignores.
 * Restricted Injection for SEV-SNP guests, by ``restricted-injection=on``, with
   the GHCB's events for the #HV doorbell page, IPIs, the timer, and APIC IDs.
+* A SEV-SNP guest's IGVM file can have the VMSA of a vCPU in a page of the
+  guest's memory, as that of the COCONUT-SVSM has.
 * Alternate Injection at VMPL1 to VMPL3 of such guests, by
   ``alternate-injection=on``.
 * VMSA register protection for SEV-SNP guests, by ``vmsa-reg-prot=on``.
@@ -791,6 +793,8 @@ Memory and KVM:
   than with 0, also in the launch measurement.
 * A ``tdx-guest`` object that no machine uses no longer crashes the emulator
   at a reset.
+* A SEV-SNP guest whose IGVM file sets SEV features beyond SNPActive starts anew
+  at a reset, where it stopped for good.
 
 Tools:
 
