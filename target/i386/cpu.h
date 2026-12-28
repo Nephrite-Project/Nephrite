@@ -2833,7 +2833,6 @@ typedef struct X86CocoVMPL {
     X86CocoHold hold;
     bool wait_sipi;
     bool started;
-    bool sipi_early;
     bool halted;
     bool savic;
     bool nmi_masked;
@@ -2879,8 +2878,6 @@ typedef struct X86CocoVCPU {
     bool wait_sipi;
     bool started;
     X86CocoHold hold;
-    /* A SIPI came before the AP reset hold that it is to end. */
-    bool sipi_early;
     /* SEV-SNP: no VMSA is there to run. */
     bool offline;
     /*

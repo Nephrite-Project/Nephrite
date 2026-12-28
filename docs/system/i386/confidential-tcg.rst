@@ -221,15 +221,10 @@ platform gives.
 SMM, nested virtualization, MONITOR and MWAIT, migration, and snapshots are
 absent, as on the real platforms. A reset launches the guest anew.
 
-What a guest may get away with here, but not on a real host, is this. Under
-``-d guest_errors``, a message says that it happened, but for the caches.
-
-* A SIPI that comes just before the AP asks for its reset hold starts it, where
-  KVM loses the SIPI: edk2 leaves that gap, which is wider here.
-* There are no caches, and so no stale lines of a page that is accessed both
-  with the C-bit and without it. Processors without the coherency that CPUID
-  Fn8000_001F_EAX bit 10 has, those before ``EPYC-Milan`` among them, need them
-  flushed when a page changes.
+There are no caches either, and so no stale lines of a page that is accessed
+both with the C-bit and without it. Processors without the coherency that CPUID
+Fn8000_001F_EAX bit 10 has, those before ``EPYC-Milan`` among them, need them
+flushed when a page changes, which a guest may get away without here.
 
 Several VMPLs
 -------------

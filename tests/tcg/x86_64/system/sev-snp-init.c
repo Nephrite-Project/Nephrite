@@ -25,12 +25,17 @@ static uint64_t vmsa[512] __attribute__((aligned(4096)));
 static uint8_t ap_stack[4096] __attribute__((aligned(16)));
 /* volatile, as the AP sets it */
 static volatile uint32_t ap_state;
+/* volatile, as the AP waits for it */
+static volatile uint32_t ap_hold;
 uint64_t ap_flags;
 static uint64_t ap_held;
 
 static void __attribute__((used, noreturn)) ap_main(void)
 {
     ap_state = 1;
+    while (!ap_hold) {
+        asm volatile("pause");
+    }
     ap_held = sev_msr_protocol(GHCB_MSR_HOLD);
     ap_state = 2;
     /* Flags that the next VMSA does not have. */
@@ -75,7 +80,11 @@ int main(void)
     sev_check("it runs", sev_wait(&ap_state, 1), true);
     sev_check("its flags", ap_flags, FLAGS);
 
-    /* Its hold needs a SIPI of its own. */
+    /* Its hold needs a SIPI of its own, and no hold keeps one for later. */
+    ipi(ICR_INIT);
+    ipi(ICR_SIPI);
+    sev_check("a SIPI while it runs", sev_wait(&ap_state, 2), false);
+    ap_hold = 1;
     sev_check("it holds", sev_wait(&ap_state, 2), false);
     ipi(ICR_INIT);
     ipi(ICR_SIPI);

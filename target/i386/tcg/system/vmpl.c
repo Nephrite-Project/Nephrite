@@ -133,7 +133,6 @@ static void vmpl_park(CPUState *cs)
     v->hold = env->coco.hold;
     v->wait_sipi = env->coco.wait_sipi;
     v->started = env->coco.started;
-    v->sipi_early = env->coco.sipi_early;
     v->savic = env->coco.savic;
     v->halted = cs->halted;
     v->nmi_masked = env->hflags2 & HF2_NMI_MASK;
@@ -160,7 +159,6 @@ static void vmpl_unpark(CPUState *cs, unsigned int vmpl)
     env->coco.hold = v->hold;
     env->coco.wait_sipi = v->wait_sipi;
     env->coco.started = v->started;
-    env->coco.sipi_early = v->sipi_early;
     env->hflags2 |= v->nmi_masked ? HF2_NMI_MASK : 0;
     env->nmi_second = v->nmi_second;
     qatomic_set(&env->nmi_source, v->nmi_source);
@@ -212,7 +210,6 @@ static void vmpl_take(X86CocoVMPL *v, uint64_t vmsa, uint64_t features)
     v->hold = X86_COCO_HOLD_NONE;
     v->wait_sipi = false;
     v->started = true;
-    v->sipi_early = false;
     v->halted = false;
     v->nmi_masked = false;
     v->nmi_second = false;
