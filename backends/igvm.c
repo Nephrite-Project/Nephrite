@@ -1186,6 +1186,14 @@ int qigvm_process_file(IgvmCfg *cfg, MachineState *machine_state,
         IgvmVariableHeaderType raw_type = igvm_get_header_type(
             ctx.cfg->file, IGVM_HEADER_SECTION_DIRECTIVE,
             ctx.current_header_index);
+        /*
+         * The pages gathered so far go before what another directive adds, as
+         * the launch measurement goes by the file's order.
+         */
+        if (igvm_vht_type(raw_type) != IGVM_VHT_PAGE_DATA &&
+            qigvm_process_mem_page(&ctx, NULL, errp) < 0) {
+            goto cleanup_parameters;
+        }
         if (!onlyVpContext || igvm_vht_type(raw_type) == IGVM_VHT_VP_CONTEXT) {
             if (qigvm_handler(&ctx, raw_type, errp) < 0) {
                 goto cleanup_parameters;

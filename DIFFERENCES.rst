@@ -793,6 +793,9 @@ Memory and KVM:
   than with 0, also in the launch measurement.
 * A ``tdx-guest`` object that no machine uses no longer crashes the emulator
   at a reset.
+* The pages of an IGVM file are launched in the file's order also where other
+  directives are between them, so that a confidential guest has the measurement
+  that the file is to have.
 * A SEV-SNP guest whose IGVM file sets SEV features beyond SNPActive starts anew
   at a reset, where it stopped for good.
 

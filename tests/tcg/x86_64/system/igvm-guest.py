@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
 #
-# igvm-guest.py COMMAND... -bios IMAGE runs the command with an IGVM file in the
-# place of the firmware: the bare SEV-SNP guest's 64 KiB image, the pages that
-# its metadata asks for, and a VMSA in the guest's memory for the first vCPU,
-# which starts at the reset vector.
+# igvm-guest.py [--measure] COMMAND... -bios IMAGE runs the command with an IGVM
+# file in the place of the firmware: the bare SEV-SNP guest's 64 KiB image, the
+# pages that its metadata asks for, and a VMSA in the guest's memory for the
+# first vCPU, which starts at the reset vector. A reset launches it again, even
+# where the command has -no-reboot.
+#
+# With --measure, the guest object has an ID block with the measurement that the
+# launch is to have, by the order of the file, and a policy that no guest has,
+# which the firmware looks at next (SEV Secure Nested Paging Firmware ABI, 56860
+# rev. 1.60, 8.19): where the measurement is right, the launch fails for the
+# policy.
 #
 # The format is that of https://github.com/microsoft/igvm, igvm_defs/src/lib.rs.
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+import base64
+import hashlib
 import os
 import struct
 import subprocess
@@ -34,6 +43,10 @@ PAGE_SECRETS = 1
 PAGE_CPUID = 2
 VP_CONTEXT = 0x304
 MASK = 1
+
+# PAGE_TYPE of SNP_LAUNCH_UPDATE (56860 rev. 1.60, Table 74).
+PAGE_TYPES = {(PAGE_DATA, PAGE_NORMAL): 1, (PAGE_DATA, PAGE_SECRETS): 5,
+              (PAGE_DATA, PAGE_CPUID): 6, (VP_CONTEXT, 0): 2}
 
 
 def reset_vmsa():
@@ -69,7 +82,7 @@ def reset_vmsa():
 
 
 def make_directives(image):
-    """What the launch adds to the guest."""
+    """What the launch adds to the guest: the VMSA is amid other pages."""
     assert len(image) == IMAGE_SIZE
     pages = [(PAGE_DATA, (4 << 30) - IMAGE_SIZE + offset, PAGE_NORMAL,
               image[offset:offset + PAGE])
@@ -77,7 +90,20 @@ def make_directives(image):
     return ([(PAGE_DATA, gpa, PAGE_NORMAL, None) for gpa in RAM] +
             [(PAGE_DATA, SECRETS_GPA, PAGE_SECRETS, None),
              (PAGE_DATA, CPUID_GPA, PAGE_CPUID, None)] +
-            pages + [(VP_CONTEXT, VMSA_GPA, 0, reset_vmsa())])
+            pages[:8] + [(VP_CONTEXT, VMSA_GPA, 0, reset_vmsa())] + pages[8:])
+
+
+def measure(directives):
+    """The launch digest, by PAGE_INFO (56860 rev. 1.60, 8.18.2, Table 76)."""
+    digest = bytes(48)
+    for kind, gpa, page_type, page in directives:
+        contents = bytes(48)
+        if page_type == PAGE_NORMAL:
+            contents = hashlib.sha384(page or bytes(PAGE)).digest()
+        info = digest + contents + struct.pack(
+            '<HBBIQ', 112, PAGE_TYPES[kind, page_type], 0, 0, gpa)
+        digest = hashlib.sha384(info).digest()
+    return digest
 
 
 def igvm_file(directives):
@@ -106,11 +132,23 @@ def igvm_file(directives):
     return fixed(zlib.crc32(fixed(0) + headers)) + headers + data
 
 
+def id_block(digest):
+    """The options for an ID block, version 1 with policy 0, and its keys."""
+    block = digest + bytes(32) + struct.pack('<IIQ', 1, 0, 0)
+    auth = struct.pack('<II', 1, 0) + bytes(PAGE - 8)
+    return (f',id-block={base64.b64encode(block).decode()}'
+            f',id-auth={base64.b64encode(auth).decode()}')
+
+
 def main():
     *command, option, path = sys.argv[1:]
     assert option == '-bios'
     with open(path, 'rb') as f:
         directives = make_directives(f.read())
+    if command[0] == '--measure':
+        command = [arg + id_block(measure(directives))
+                   if arg.startswith('sev-snp-guest,') else arg
+                   for arg in command[1:]]
     contents = igvm_file(directives)
     with tempfile.TemporaryDirectory() as directory:
         name = os.path.join(directory, 'guest.igvm')
