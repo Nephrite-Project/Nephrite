@@ -174,6 +174,11 @@ void sev_fw_set_implicit_conversion(bool on)
     x86_coco.strict = !on;
 }
 
+void sev_fw_set_page_state_debug(bool on)
+{
+    x86_coco.page_state_debug = on;
+}
+
 int sev_fw_get_cpuid(CPUState *cs, struct kvm_cpuid2 *cpuid)
 {
     g_autofree struct kvm_cpuid_entry2 *entries =

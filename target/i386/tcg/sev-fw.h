@@ -40,6 +40,8 @@ void sev_fw_set_virtual_tom(uint64_t vtom);
 void sev_fw_set_multi_vmpl(bool on, uint64_t features, int device_vmpl);
 /* After sev_fw_init(): whether pages change hands without a request. */
 void sev_fw_set_implicit_conversion(bool on);
+/* Whether the hypervisor does page state changes as if it debugged them. */
+void sev_fw_set_page_state_debug(bool on);
 /*
  * As KVM_GET_CPUID2: the CPUID leaves of a vCPU, or -E2BIG where they are
  * more than the entries given.

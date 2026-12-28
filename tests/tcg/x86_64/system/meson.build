@@ -334,6 +334,16 @@ foreach n: range(sev_strict.length())
                  'EPYC-Milan', ',implicit-conversion=off', sev_strict[n]]]
 endforeach
 
+# Page state changes, by a hypervisor that does them at once, and by one that
+# does not.
+sev_tests += [
+  ['sev-snp-psc.c', '', ['-DPSC_DEBUG=0'], 'EPYC-Milan', '', '^PASS'],
+  ['sev-snp-psc.c', '-debug', ['-DPSC_DEBUG=1'], 'EPYC-Milan',
+   ',implicit-conversion=off,page-state-debug=on', '^PASS'],
+  ['sev-snp-psc.c', '', [], 'EPYC-Milan', ',page-state-debug=on',
+   'page-state-debug=on needs implicit-conversion=off'],
+]
+
 # A guest from an IGVM file, with a VMSA in its memory.
 sev_wrappers = {}
 if igvm.found()

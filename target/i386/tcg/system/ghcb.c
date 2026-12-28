@@ -109,6 +109,7 @@
 /* A Page State Change's failures (4.1.6). */
 #define PSC_ERR_HEADER              (1ULL << 32 | 1)
 #define PSC_ERR_ENTRY               (1ULL << 32 | 2)
+#define PSC_ERR_UNCHANGED           (3ULL << 32 | 1)
 #define PSC_ERR_GENERIC             (0x100ULL << 32)
 #define PSC_MAX_ENTRIES             253
 #define PSC_PRIVATE                 1
@@ -479,6 +480,30 @@ static void ghcb_guest_request(GHCB *g)
     ghcb_result(g, 0, x86_snp_guest_request(g->info1, g->info2));
 }
 
+/*
+ * How many of the COUNT pages from GPA on are not in the requested state yet,
+ * up to the first that is. Only memory has a state.
+ */
+static unsigned int psc_unlike(hwaddr gpa, unsigned int count, bool private)
+{
+    unsigned int i;
+
+    for (i = 0; i < count; i++) {
+        hwaddr page = x86_coco_vtom_gpa(gpa + (uint64_t)i * TARGET_PAGE_SIZE);
+
+        if (coco_page_flags(page, NULL, NULL) &&
+            coco_page_private(page) == private) {
+            break;
+        }
+    }
+    return i;
+}
+
+/*
+ * With page-state-debug=on, a request comes back unfinished, as it may at any
+ * point (4.1.6): in the middle of each 2 MiB and after each entry, and with an
+ * error for a page that is in the requested state already.
+ */
 static void ghcb_psc(GHCB *g)
 {
     uint8_t *h = ghcb_scratch(g, 8);
@@ -516,15 +541,31 @@ static void ghcb_psc(GHCB *g)
         }
         /* The hypervisor need not follow the hints about page sizes. */
         if ((op == PSC_PRIVATE || op == PSC_SHARED) && page < pages) {
-            uint64_t len = (uint64_t)(pages - page) * TARGET_PAGE_SIZE;
+            hwaddr start = gpa + (uint64_t)page * TARGET_PAGE_SIZE;
+            unsigned int stop = pages, count = pages - page;
 
-            if (!psc_one(g->env, gpa + (uint64_t)page * TARGET_PAGE_SIZE, len,
-                         op == PSC_PRIVATE)) {
+            if (x86_coco.page_state_debug) {
+                stop = page < pages / 2 ? pages / 2 : pages;
+                count = psc_unlike(start, stop - page, op == PSC_PRIVATE);
+            }
+            if (count && !psc_one(g->env, start,
+                                  (uint64_t)count * TARGET_PAGE_SIZE,
+                                  op == PSC_PRIVATE)) {
                 ghcb_result(g, 0, PSC_ERR_GENERIC);
+                return;
+            }
+            page += count;
+            if (page < pages) {
+                stq_le_p(e, (entry & ~0xfffULL) | page);
+                ghcb_result(g, 0, page < stop ? PSC_ERR_UNCHANGED : 0);
                 return;
             }
         }
         stq_le_p(e, (entry & ~0xfffULL) | pages);
+        if (x86_coco.page_state_debug) {
+            cur++;
+            break;
+        }
     }
     stw_le_p(h, cur);
 }

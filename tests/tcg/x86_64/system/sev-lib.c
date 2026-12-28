@@ -156,15 +156,29 @@ void sev_msr_event(uint32_t msr, uint64_t val)
     vmgexit();
 }
 
-uint64_t sev_page_state_entry(uint64_t entry)
+uint64_t sev_page_state_entries(uint64_t *entries, unsigned int count,
+                                uint16_t *cur)
 {
     ghcb_begin(EXIT_PSC, 0, 0);
     ghcb_put(GHCB_SCRATCH, (sev_ghcb | ghcb_mark) + GHCB_BUFFER);
-    /* The first and last entry, both 0, and the entry (4.1.6). */
-    ghcb()[GHCB_BUFFER / 8] = 0;
-    ghcb()[GHCB_BUFFER / 8 + 1] = entry;
+    /* The first and last entry, and the entries (4.1.6). */
+    ghcb()[GHCB_BUFFER / 8] = *cur | (uint64_t)(count - 1) << 16;
+    for (unsigned int i = 0; i < count; i++) {
+        ghcb()[GHCB_BUFFER / 8 + 1 + i] = entries[i];
+    }
     vmgexit();
+    *cur = ghcb()[GHCB_BUFFER / 8];
+    for (unsigned int i = 0; i < count; i++) {
+        entries[i] = ghcb()[GHCB_BUFFER / 8 + 1 + i];
+    }
     return ghcb()[GHCB_EXITINFO2];
+}
+
+uint64_t sev_page_state_entry(uint64_t entry)
+{
+    uint16_t cur = 0;
+
+    return sev_page_state_entries(&entry, 1, &cur);
 }
 
 uint64_t sev_page_state(uint64_t gpa, bool huge, bool private)

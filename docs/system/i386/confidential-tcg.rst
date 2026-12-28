@@ -82,6 +82,13 @@ done, and stops a guest whose request by the GHCB's MSR has reserved bits set.
 The AP Jump Table event, which the specification does not have for SEV-SNP
 guests, but KVM serves, is an unsupported one there.
 
+With ``page-state-debug=on`` on the ``sev-snp-guest`` object as well, the
+hypervisor does what the GHCB's specification lets it do with a page state
+change, and KVM does not: it comes back in the middle of each 2 MiB and after
+each entry, for the guest to go on from there, and with the error 0x3_00000001
+where a page is in the requested state already. The pages of 2 MiB that it takes
+in halves are pages of 4 KiB from then on.
+
 SEV and SEV-ES have no state of a page that the host could convert: all that
 the option finds there is a GHCB without a valid usage, as one that was not
 shared looks to the hypervisor.
