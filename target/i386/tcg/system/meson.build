@@ -15,6 +15,7 @@ i386_system_ss.add(when: ['CONFIG_TCG', 'CONFIG_SYSTEM_ONLY'], if_true: files(
   'seg_helper.c',
   'coco.c',
   'coco_mem.c',
+  'paravisor.c',
   'savic.c',
   'restricted.c',
   'alternate.c',

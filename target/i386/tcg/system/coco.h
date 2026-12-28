@@ -228,6 +228,16 @@ G_NORETURN void x86_savic_exit(CPUX86State *env, uint64_t code, bool trap,
 void x86_savic_enter(CPUX86State *env);
 bool x86_savic_take_nmi(CPUX86State *env);
 
+/*
+ * paravisor.c: the paravisor's answer to a read of an MSR, whether it ignores
+ * a write, and where the guest-physical address GPA leads, which has the bit
+ * that marks shared memory or not.
+ */
+bool x86_paravisor_rdmsr(uint32_t msr, uint64_t *val);
+bool x86_paravisor_ignores_wrmsr(uint32_t msr);
+hwaddr x86_paravisor_gpa(CPUX86State *env, hwaddr gpa, bool probe,
+                         uintptr_t ra);
+
 /* coco_mem.c */
 void coco_mem_init(void);
 /* The memory of a new guest in the place of the last one, all as at first. */

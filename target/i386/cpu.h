@@ -4298,6 +4298,20 @@ uint64_t x86_coco_supported_features(FeatureWord w, uint64_t features);
  * one of the memory that the guest names by it.
  */
 hwaddr x86_coco_vtom_gpa(hwaddr gpa);
+/*
+ * Guests under a paravisor (tcg/system/paravisor.c), which are of no
+ * X86CocoType: SHARED is the bit of an address that what is shared with the
+ * host has, or 0 where there is no paravisor.
+ */
+typedef struct X86Paravisor {
+    uint64_t shared;
+    bool tdx;
+} X86Paravisor;
+
+extern X86Paravisor x86_paravisor;
+/* Whether the CPUID leaf is the paravisor's, with what it gives. */
+bool x86_paravisor_cpuid(uint32_t leaf, uint32_t *eax, uint32_t *ebx,
+                         uint32_t *ecx, uint32_t *edx);
 /* A debugger's access to the view PRIV of the page at GPA. */
 MemTxAttrs x86_coco_debug_attrs(hwaddr gpa, bool priv);
 #endif

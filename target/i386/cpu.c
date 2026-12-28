@@ -9452,6 +9452,12 @@ void cpu_x86_cpuid(CPUX86State *env, uint32_t index, uint32_t count,
 
     threads_per_pkg = x86_threads_per_pkg(topo_info);
 
+#ifndef CONFIG_USER_ONLY
+    if (tcg_enabled() && x86_paravisor_cpuid(index, eax, ebx, ecx, edx)) {
+        return;
+    }
+#endif
+
     /* Calculate & apply limits for different index ranges */
     if (index >= 0xC0000000) {
         limit = env->cpuid_xlevel2;

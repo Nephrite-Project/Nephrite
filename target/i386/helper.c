@@ -349,6 +349,9 @@ static MemTxAttrs x86_debug_attrs(CPUX86State *env, uint64_t *pa, bool priv)
         priv = priv || bit;
         attrs = x86_coco_debug_attrs(*pa, priv);
     }
+    if (tcg_enabled()) {
+        *pa &= ~x86_paravisor.shared;
+    }
     attrs.debug = 1;
     return attrs;
 }

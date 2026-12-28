@@ -276,6 +276,43 @@ operating system at VMPL2, in a Nephrite built with IGVM support:
         -object sev-snp-guest,id=snp0,cbitpos=51,reduced-phys-bits=1,multi-vmpl=on \\
         -object igvm-cfg,id=igvm0,file=coconut-qemu.igvm
 
+A guest under a paravisor
+-------------------------
+
+Hyper-V puts software of its own into its confidential VMs, the paravisor,
+which handles what the operating system would otherwise have to, at VMPL0 of a
+SEV-SNP guest or as the L1 VMM of a TD. What is left for the firmware, the boot
+loader, and the operating system to meet is what the ``paravisor-guest`` object
+gives them:
+
+.. parsed-literal::
+
+    |qemu_system_x86| \\
+        -accel tcg -cpu SapphireRapids \\
+        -machine q35,confidential-guest-support=pv0 \\
+        -object paravisor-guest,id=pv0,isolation=tdx \\
+        -drive if=pflash,format=raw,unit=0,readonly=on,file=OVMF_CODE.fd \\
+        -drive if=pflash,format=raw,unit=1,file=OVMF_VARS.fd
+
+* An ordinary machine, with emulated devices as any other, whose CPUID has
+  neither Fn8000_001F nor leaf 21h of the processors' own confidential guests,
+  but Hyper-V's leaves from 40000000h to 4000000Ch. The last says that there is
+  a paravisor, what isolates the guest (``isolation=sev-snp`` or
+  ``isolation=tdx``), and which address bit marks shared memory.
+* Shared memory at addresses with that bit (``shared-bit``, 47 by default), the
+  highest that the processor has. Devices are there and without the bit, but
+  for the local APIC, the I/O APIC, and the TPM, which are the paravisor's. The
+  guest's memory is all private, and the VM stops where it is accessed as shared
+  memory.
+* EFER.NXE that is set from the start with ``isolation=tdx``, and #GP for a
+  write that would clear it, as in every L2 VM of a TD. With
+  ``isolation=sev-snp``, EFER.SVME reads as 1.
+* No MTRRs: IA32_MTRRCAP says so, and writes of the others do nothing.
+
+Hyper-V's hypercalls, synthetic MSRs, and VMBus are not there, and the features
+in leaf 40000003h say so, but Linux and Windows take them for granted on
+Hyper-V. The object is for work on what runs before them.
+
 Checking what the firmware signs
 --------------------------------
 
