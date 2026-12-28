@@ -53,7 +53,8 @@ DECLARE_INSTANCE_CHECKER(APICCommonState, APIC,
 
 static void apic_set_irq(APICCommonState *s, int vector_num, int trigger_mode);
 static void apic_update_irq(APICCommonState *s);
-static void apic_get_delivery_bitmask(uint32_t *deliver_bitmask,
+static void apic_get_delivery_bitmask(APICCommonState **apics,
+                                      uint32_t *deliver_bitmask,
                                       uint32_t dest, uint8_t dest_mode);
 
 void apic_set_max_apic_id(uint32_t max_apic_id)
@@ -306,7 +307,7 @@ static void apic_external_nmi(APICCommonState *s)
     apic_local_deliver(s, APIC_LVT_LINT1);
 }
 
-#define foreach_apic(apic, deliver_bitmask, code) \
+#define foreach_apic(apics, apic, deliver_bitmask, code) \
 {\
     int __i, __j;\
     for (__i = 0; __i < max_apic_words; __i++) {\
@@ -314,7 +315,7 @@ static void apic_external_nmi(APICCommonState *s)
         if (__mask) {\
             for (__j = 0; __j < 32; __j++) {\
                 if (__mask & (1U << __j)) {\
-                    apic = local_apics[__i * 32 + __j];\
+                    apic = (apics)[__i * 32 + __j];\
                     if (apic) {\
                         code;\
                     }\
@@ -324,7 +325,9 @@ static void apic_external_nmi(APICCommonState *s)
     }\
 }
 
-static void apic_bus_deliver(const uint32_t *deliver_bitmask,
+/* To those of APICS that the bitmask has. */
+static void apic_bus_deliver(APICCommonState **apics,
+                             const uint32_t *deliver_bitmask,
                              uint8_t delivery_mode, uint8_t vector_num,
                              uint8_t trigger_mode)
 {
@@ -343,7 +346,7 @@ static void apic_bus_deliver(const uint32_t *deliver_bitmask,
                     }
                 }
                 if (d >= 0) {
-                    apic_iter = local_apics[d];
+                    apic_iter = apics[d];
                     if (apic_iter) {
                         apic_set_irq(apic_iter, vector_num, trigger_mode);
                     }
@@ -355,20 +358,20 @@ static void apic_bus_deliver(const uint32_t *deliver_bitmask,
             break;
 
         case APIC_DM_SMI:
-            foreach_apic(apic_iter, deliver_bitmask,
+            foreach_apic(apics, apic_iter, deliver_bitmask,
                 cpu_interrupt(CPU(apic_iter->cpu), CPU_INTERRUPT_SMI)
             );
             return;
 
         case APIC_DM_NMI:
-            foreach_apic(apic_iter, deliver_bitmask,
+            foreach_apic(apics, apic_iter, deliver_bitmask,
                 apic_raise_nmi(apic_iter->cpu, vector_num)
             );
             return;
 
         case APIC_DM_INIT:
             /* normal INIT IPI sent to processors */
-            foreach_apic(apic_iter, deliver_bitmask,
+            foreach_apic(apics, apic_iter, deliver_bitmask,
                          cpu_interrupt(CPU(apic_iter->cpu),
                                        CPU_INTERRUPT_INIT)
             );
@@ -382,7 +385,7 @@ static void apic_bus_deliver(const uint32_t *deliver_bitmask,
             return;
     }
 
-    foreach_apic(apic_iter, deliver_bitmask,
+    foreach_apic(apics, apic_iter, deliver_bitmask,
                  apic_set_irq(apic_iter, vector_num, trigger_mode) );
 }
 
@@ -390,13 +393,15 @@ static void apic_deliver_irq(uint32_t dest, uint8_t dest_mode,
                              uint8_t delivery_mode, uint8_t vector_num,
                              uint8_t trigger_mode)
 {
+    APICCommonState **apics = local_apics;
     g_autofree uint32_t *deliver_bitmask = g_new(uint32_t, max_apic_words);
 
     trace_apic_deliver_irq(dest, dest_mode, delivery_mode, vector_num,
                            trigger_mode);
 
-    apic_get_delivery_bitmask(deliver_bitmask, dest, dest_mode);
-    apic_bus_deliver(deliver_bitmask, delivery_mode, vector_num, trigger_mode);
+    apic_get_delivery_bitmask(apics, deliver_bitmask, dest, dest_mode);
+    apic_bus_deliver(apics, deliver_bitmask, delivery_mode, vector_num,
+                     trigger_mode);
 }
 
 bool is_x2apic_mode(APICCommonState *s)
@@ -774,13 +779,14 @@ static bool apic_match_dest(APICCommonState *apic, uint32_t dest)
     }
 }
 
-static void apic_find_dest(uint32_t *deliver_bitmask, uint32_t dest)
+static void apic_find_dest(APICCommonState **apics, uint32_t *deliver_bitmask,
+                           uint32_t dest)
 {
     APICCommonState *apic = NULL;
     int i;
 
     for (i = 0; i < max_apics; i++) {
-        apic = local_apics[i];
+        apic = apics[i];
         if (apic && apic_match_dest(apic, dest)) {
             apic_set_bit(deliver_bitmask, i);
         }
@@ -792,14 +798,15 @@ static void apic_find_dest(uint32_t *deliver_bitmask, uint32_t dest)
  * Otherwise, deliver interrupt to xAPIC CPUs if it is xAPIC
  * broadcast.
  */
-static void apic_get_broadcast_bitmask(uint32_t *deliver_bitmask,
+static void apic_get_broadcast_bitmask(APICCommonState **apics,
+                                       uint32_t *deliver_bitmask,
                                        bool is_x2apic_broadcast)
 {
     int i;
     APICCommonState *apic_iter;
 
     for (i = 0; i < max_apics; i++) {
-        apic_iter = local_apics[i];
+        apic_iter = apics[i];
         if (apic_iter) {
             bool apic_in_x2apic = is_x2apic_mode(apic_iter);
 
@@ -812,7 +819,8 @@ static void apic_get_broadcast_bitmask(uint32_t *deliver_bitmask,
     }
 }
 
-static void apic_get_delivery_bitmask(uint32_t *deliver_bitmask,
+static void apic_get_delivery_bitmask(APICCommonState **apics,
+                                      uint32_t *deliver_bitmask,
                                       uint32_t dest, uint8_t dest_mode)
 {
     APICCommonState *apic;
@@ -832,20 +840,20 @@ static void apic_get_delivery_bitmask(uint32_t *deliver_bitmask,
             memset(deliver_bitmask, 0xff, max_apic_words * sizeof(uint32_t));
             return;
         } else {
-            apic_get_broadcast_bitmask(deliver_bitmask, true);
+            apic_get_broadcast_bitmask(apics, deliver_bitmask, true);
         }
     }
 
     if (dest_mode == APIC_DESTMODE_PHYSICAL) {
-        apic_find_dest(deliver_bitmask, dest);
+        apic_find_dest(apics, deliver_bitmask, dest);
         /* Any APIC in xAPIC mode will interpret 0xFF as broadcast */
         if (dest == 0xff) {
-            apic_get_broadcast_bitmask(deliver_bitmask, false);
+            apic_get_broadcast_bitmask(apics, deliver_bitmask, false);
         }
     } else {
         /* XXX: logical mode */
         for (i = 0; i < max_apics; i++) {
-            apic = local_apics[i];
+            apic = apics[i];
             if (apic) {
                 /* x2APIC logical mode */
                 if (apic->apicbase & MSR_IA32_APICBASE_EXTD) {
@@ -905,6 +913,7 @@ static void apic_deliver(APICCommonState *s, uint32_t dest, uint8_t dest_mode,
                          uint8_t delivery_mode, uint8_t vector_num,
                          uint8_t trigger_mode, uint8_t dest_shorthand)
 {
+    APICCommonState **apics = local_apics;
     APICCommonState *apic_iter;
     uint32_t deliver_bitmask_size = max_apic_words * sizeof(uint32_t);
     g_autofree uint32_t *deliver_bitmask = g_new(uint32_t, max_apic_words);
@@ -920,7 +929,7 @@ static void apic_deliver(APICCommonState *s, uint32_t dest, uint8_t dest_mode,
 
     switch (dest_shorthand) {
     case 0:
-        apic_get_delivery_bitmask(deliver_bitmask, dest, dest_mode);
+        apic_get_delivery_bitmask(apics, deliver_bitmask, dest, dest_mode);
         break;
     case 1:
         memset(deliver_bitmask, 0x00, deliver_bitmask_size);
@@ -947,7 +956,7 @@ static void apic_deliver(APICCommonState *s, uint32_t dest, uint8_t dest_mode,
                 int trig_mode = (s->icr[0] >> 15) & 1;
                 int level = (s->icr[0] >> 14) & 1;
                 if (level == 0 && trig_mode == 1) {
-                    foreach_apic(apic_iter, deliver_bitmask,
+                    foreach_apic(apics, apic_iter, deliver_bitmask,
                                  apic_iter->arb_id = apic_iter->id );
                     return;
                 }
@@ -955,12 +964,13 @@ static void apic_deliver(APICCommonState *s, uint32_t dest, uint8_t dest_mode,
             break;
 
         case APIC_DM_SIPI:
-            foreach_apic(apic_iter, deliver_bitmask,
+            foreach_apic(apics, apic_iter, deliver_bitmask,
                          apic_startup(apic_iter, vector_num) );
             return;
     }
 
-    apic_bus_deliver(deliver_bitmask, delivery_mode, vector_num, trigger_mode);
+    apic_bus_deliver(apics, deliver_bitmask, delivery_mode, vector_num,
+                     trigger_mode);
 }
 
 static bool apic_check_pic(APICCommonState *s)
