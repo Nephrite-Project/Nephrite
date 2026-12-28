@@ -725,6 +725,11 @@ static const MemoryRegionOps master_abort_ops = {
     .impl = { .min_access_size = 1, .max_access_size = 8, .unaligned = true },
 };
 
+bool pci_is_master_abort_region(const MemoryRegion *mr)
+{
+    return mr->ops == &master_abort_ops;
+}
+
 static void pci_root_bus_internal_init(PCIBus *bus, DeviceState *parent,
                                        MemoryRegion *mem, MemoryRegion *io,
                                        uint8_t devfn_min)
