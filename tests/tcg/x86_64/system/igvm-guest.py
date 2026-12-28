@@ -3,7 +3,8 @@
 # igvm-guest.py [--measure] COMMAND... -bios IMAGE runs the command with an IGVM
 # file in the place of the firmware: the bare SEV-SNP guest's 64 KiB image, the
 # pages that its metadata asks for, and a VMSA in the guest's memory for the
-# first vCPU, which starts at the reset vector.
+# first vCPU, which starts at the reset vector. A reset launches it again, even
+# where the command has -no-reboot.
 #
 # With --measure, the guest object has an ID block with the measurement that the
 # launch is to have, by the order of the file, and a policy that no guest has,
@@ -73,7 +74,7 @@ def reset_vmsa():
     quad(0x170, 2)              # RFLAGS
     quad(0x178, 0xfff0)         # RIP
     quad(0x268, 0x0007040600070406)     # G_PAT
-    quad(0x3b0, 1)              # SEV_FEATURES: SNPActive
+    quad(0x3b0, 1 | 1 << 5)     # SEV_FEATURES: SNPActive and DebugSwap
     quad(0x3e8, 1)              # XCR0
     struct.pack_into('<I', vmsa, 0x408, 0x1f80)     # MXCSR
     struct.pack_into('<H', vmsa, 0x410, 0x37f)      # the x87 control word
@@ -154,7 +155,7 @@ def main():
         with open(name, 'wb') as f:
             f.write(contents)
         command += ['-object', f'igvm-cfg,id=igvm0,file={name}',
-                    '-machine', 'igvm-cfg=igvm0']
+                    '-machine', 'igvm-cfg=igvm0', '-action', 'reboot=reset']
         return subprocess.run(command, check=False).returncode
 
 

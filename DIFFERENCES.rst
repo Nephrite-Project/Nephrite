@@ -779,6 +779,8 @@ Memory and KVM:
 * The pages of an IGVM file are launched in the file's order also where other
   directives are between them, so that a confidential guest has the measurement
   that the file is to have.
+* A SEV-SNP guest whose IGVM file sets SEV features beyond SNPActive starts anew
+  at a reset, where it stopped for good.
 
 Tools:
 

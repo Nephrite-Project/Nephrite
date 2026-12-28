@@ -2107,9 +2107,11 @@ static int sev_common_kvm_init(ConfidentialGuestSupport *cgs, Error **errp)
         if (x86machine->igvm) {
             /*
              * Test only the user-set SEV features by masking out
-             * SVM_SEV_FEAT_SNP_ACTIVE which is set by default.
+             * SVM_SEV_FEAT_SNP_ACTIVE which is set by default. At a reset, they
+             * are those that the file set before.
              */
-            if (sev_common->sev_features & ~SVM_SEV_FEAT_SNP_ACTIVE) {
+            if (!cgs->ready &&
+                (sev_common->sev_features & ~SVM_SEV_FEAT_SNP_ACTIVE)) {
                 error_setg(errp,
                            "SEV: SEV features can't be specified when using IGVM files");
                 return -1;
