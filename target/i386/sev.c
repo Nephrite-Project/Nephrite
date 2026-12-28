@@ -198,6 +198,7 @@ struct SevSnpGuestState {
     uint64_t virtual_tom;
     bool multi_vmpl;
     bool alternate_injection;
+    bool page_state_debug;
 
     struct kvm_sev_snp_launch_start kvm_start_conf;
     struct kvm_sev_snp_launch_finish kvm_finish_conf;
@@ -1193,10 +1194,19 @@ sev_snp_launch_start(SevCommonState *sev_common)
                               sev_snp_guest->alternate_injection ?
                               SVM_SEV_FEAT_ALTERNATE_INJ : 0,
                               x86ms->device_plane);
+        if (sev_snp_guest->page_state_debug &&
+            sev_common->implicit_conversion) {
+            /* All of the guest's memory is private before it asks for that. */
+            error_report("SEV-SNP: page-state-debug=on needs "
+                         "implicit-conversion=off");
+            return 1;
+        }
+        sev_fw_set_page_state_debug(sev_snp_guest->page_state_debug);
     } else if (sev_snp_guest->multi_vmpl ||
-               sev_snp_guest->alternate_injection) {
-        error_report("SEV-SNP: multi-vmpl=on and alternate-injection=on need "
-                     "TCG");
+               sev_snp_guest->alternate_injection ||
+               sev_snp_guest->page_state_debug) {
+        error_report("SEV-SNP: multi-vmpl=on, alternate-injection=on, and "
+                     "page-state-debug=on need TCG");
         return 1;
     }
     if (is_sev_feature_set(sev_common, SVM_SEV_FEAT_VTOM)) {
@@ -3562,6 +3572,17 @@ static void sev_snp_guest_set_multi_vmpl(Object *obj, bool value, Error **errp)
     SEV_SNP_GUEST(obj)->multi_vmpl = value;
 }
 
+static bool sev_snp_guest_get_page_state_debug(Object *obj, Error **errp)
+{
+    return SEV_SNP_GUEST(obj)->page_state_debug;
+}
+
+static void sev_snp_guest_set_page_state_debug(Object *obj, bool value,
+                                               Error **errp)
+{
+    SEV_SNP_GUEST(obj)->page_state_debug = value;
+}
+
 static bool sev_snp_guest_get_alternate_injection(Object *obj, Error **errp)
 {
     return SEV_SNP_GUEST(obj)->alternate_injection;
@@ -3676,6 +3697,11 @@ sev_snp_guest_class_init(ObjectClass *oc, const void *data)
     object_class_property_add_bool(oc, "alternate-injection",
                                    sev_snp_guest_get_alternate_injection,
                                    sev_snp_guest_set_alternate_injection);
+    object_class_property_add_bool(oc, "page-state-debug",
+                                   sev_snp_guest_get_page_state_debug,
+                                   sev_snp_guest_set_page_state_debug);
+    object_class_property_set_description(oc, "page-state-debug",
+            "do page state changes bit by bit, and refuse needless ones");
     object_class_property_add(oc, "virtual-tom", "uint64", &uint64_type_info,
                               sev_snp_guest_get_virtual_tom,
                               sev_snp_guest_set_virtual_tom, NULL, NULL);

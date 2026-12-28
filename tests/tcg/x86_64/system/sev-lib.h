@@ -113,6 +113,12 @@ uint64_t sev_event_info2(void);
 uint64_t sev_page_state(uint64_t gpa, bool huge, bool private);
 /* The same for an entry of the caller's. */
 uint64_t sev_page_state_entry(uint64_t entry);
+/*
+ * One request for the page state changes of COUNT entries, from *CUR on. The
+ * hypervisor updates all of them: its SW_EXITINFO2.
+ */
+uint64_t sev_page_state_entries(uint64_t *entries, unsigned int count,
+                                uint16_t *cur);
 
 /*
  * Register REG, 0 to 3 for EAX to EDX, of a CPUID leaf without subleaves:

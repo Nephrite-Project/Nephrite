@@ -376,6 +376,9 @@ Confidential guests, on any Linux host, without any protection
   objects stops a guest that uses a page as private or shared without having
   asked for it, where KVM's host converts the page, and refuses requests with
   reserved bits or undefined operations, which KVM ignores.
+* ``page-state-debug=on`` on the ``sev-snp-guest`` object, together with that,
+  returns from page state changes before they are done, and tells of pages that
+  are in the requested state already.
 * Virtual top of memory for SEV-SNP guests, by ``virtual-tom=ADDRESS``: a power
   of two above all of the guest's memory has that memory again, as shared, as
   Hyper-V does it.

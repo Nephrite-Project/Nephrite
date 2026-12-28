@@ -1172,6 +1172,13 @@
 #     them for a page, and all shadow stacks are in private memory.
 #     Only TCG has it.  (default: false) (since 11.2)
 #
+# @page-state-debug: whether the hypervisor helps to debug how the
+#     guest keeps track of its pages: it does page state changes bit
+#     by bit, for the guest to ask again, and answers with an error
+#     where a page is in the requested state already.  It needs
+#     implicit-conversion to be false.  Only TCG has it.
+#     (default: false) (since 11.2)
+#
 # Features:
 #
 # @confidential-guest-reset: If present, the hypervisor supports
@@ -1197,7 +1204,8 @@
             '*multi-vmpl': 'bool',
             '*alternate-injection': 'bool',
             '*vmsa-reg-prot': 'bool',
-            '*vmpl-sss': 'bool' },
+            '*vmpl-sss': 'bool',
+            '*page-state-debug': 'bool' },
   'features': [ 'confidential-guest-reset' ] }
 
 ##

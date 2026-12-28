@@ -67,6 +67,8 @@ typedef struct X86CocoState {
     int device_vmpl;
     /* The host converts no page that the guest did not ask it to. */
     bool strict;
+    /* It does page state changes bit by bit, and tells of needless ones. */
+    bool page_state_debug;
 } X86CocoState;
 
 extern X86CocoState x86_coco;
