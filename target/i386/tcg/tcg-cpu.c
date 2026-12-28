@@ -21,6 +21,7 @@
 #include "cpu.h"
 #include "helper-tcg.h"
 #ifndef CONFIG_USER_ONLY
+#include "qemu/main-loop.h"
 #include "system/coco.h"
 #endif
 #include "qemu/accel.h"
@@ -64,6 +65,12 @@ static void x86_cpu_exec_exit(CPUState *cs)
      */
     if (cs->halted && !env->user_wait) {
         x86_eff_freq_halt(env, true);
+    }
+    if (cs->halted && x86_coco.multi_vmpl) {
+        /* Another VMPL may have waited for this one to halt. */
+        BQL_LOCK_GUARD();
+
+        x86_snp_poll(env);
     }
 #endif
 }

@@ -165,8 +165,12 @@ void x86_snp_init_ipi(CPUX86State *env);
 bool x86_snp_run_vmpl(CPUX86State *env, uint64_t vmpl);
 /* The other VMPL that takes the hypervisor's events, or -1. */
 int x86_snp_event_vmpl(const CPUX86State *env);
-/* An exit after which the hypervisor runs VMPL. */
-void x86_snp_leave(CPUX86State *env, unsigned int vmpl, uint64_t exit_code);
+/*
+ * Whether another VMPL has to run now, which the vCPU goes to at the next
+ * instruction boundary: for a guest with several, whenever the hypervisor may
+ * have something for one.
+ */
+void x86_snp_poll(CPUX86State *env);
 bool x86_snp_ap_creation(CPUX86State *env, uint64_t info1, hwaddr vmsa,
                          uint64_t features);
 
@@ -192,6 +196,8 @@ void x86_doorbell_sync(CPUX86State *env, bool eoi);
 bool x86_doorbell_ring(CPUX86State *env);
 bool x86_doorbell_waiting(CPUX86State *env);
 bool x86_doorbell_set(CPUX86State *env, hwaddr gpa);
+/* Whether it would ring for a VMPL that does not run. */
+bool x86_doorbell_event(CPUX86State *env, const X86CocoVMPL *v);
 
 /*
  * SEV-SNP's Alternate Injection: alternate.c. VMRUN and #VMEXIT by the VMSA,

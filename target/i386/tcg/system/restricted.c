@@ -32,9 +32,8 @@
                                  CPU_INTERRUPT_MCE)
 
 /* The page in the host's memory, within an RCU read-side critical section. */
-static uint8_t *doorbell_page(CPUX86State *env)
+static uint8_t *doorbell_page(CPUX86State *env, hwaddr gpa)
 {
-    hwaddr gpa = env->coco.doorbell.gpa;
     ram_addr_t offset;
     bool writable;
     RAMBlock *rb;
@@ -81,7 +80,7 @@ void x86_doorbell_sync(CPUX86State *env, bool eoi)
     }
     BQL_LOCK_GUARD();
     RCU_READ_LOCK_GUARD();
-    page = doorbell_page(env);
+    page = doorbell_page(env, env->coco.doorbell.gpa);
     if (page) {
         doorbell_sync(env, page);
         if (eoi && env->coco.doorbell.no_eoi) {
@@ -136,7 +135,7 @@ bool x86_doorbell_ring(CPUX86State *env)
 
     cpu_reset_interrupt(cs, DOORBELL_REQUESTS);
     WITH_RCU_READ_LOCK_GUARD() {
-        page = doorbell_page(env);
+        page = doorbell_page(env, env->coco.doorbell.gpa);
         if (!page) {
             return false;
         }
@@ -176,9 +175,30 @@ bool x86_doorbell_waiting(CPUX86State *env)
         return false;
     }
     RCU_READ_LOCK_GUARD();
-    page = doorbell_page(env);
+    page = doorbell_page(env, env->coco.doorbell.gpa);
     return page && (qatomic_read((uint16_t *)page) &
                     cpu_to_le16((uint16_t)~DOORBELL_NO_SIGNAL));
+}
+
+bool x86_doorbell_event(CPUX86State *env, const X86CocoVMPL *v)
+{
+    bool in_service;
+    uint16_t event;
+    uint8_t *page;
+    int waiting;
+
+    RCU_READ_LOCK_GUARD();
+    page = doorbell_page(env, v->doorbell.gpa);
+    if (!page) {
+        return false;
+    }
+    event = le16_to_cpu(qatomic_read((uint16_t *)page));
+    if (event & DOORBELL_NO_SIGNAL) {
+        return false;
+    }
+    return (v->pending & CPU_INTERRUPT_NMI) ||
+           (!(event & 0xff) &&
+            apic_next_vector(v->apic, &waiting, &in_service) >= 0);
 }
 
 /* 4.1.10: false where the hypervisor does not take the page. */

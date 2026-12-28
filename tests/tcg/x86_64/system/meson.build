@@ -213,6 +213,13 @@ sev_tests += [
    ',multi-vmpl=on,restricted-injection=on', '^PASS'],
 ]
 
+# The APIC of each of them.
+sev_apic = ',multi-vmpl=on,restricted-injection=on'
+sev_tests += [
+  ['sev-snp-apic.c', '', [], 'EPYC-Milan', sev_apic, '^PASS'],
+  ['sev-snp-apic.c', '', [], 'EPYC-Milan', ',multi-vmpl=on', '^PASS'],
+]
+
 # VMPL supervisor shadow stacks.
 sev_sss = ',multi-vmpl=on,vmpl-sss=on'
 sev_tests += [

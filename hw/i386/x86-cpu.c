@@ -80,17 +80,17 @@ int64_t cpu_tsc_ticks_ns(CPUX86State *env, uint64_t ticks)
 static void pic_irq_request(void *opaque, int irq, int level)
 {
     CPUState *cs = first_cpu;
-    X86CPU *cpu = X86_CPU(cs);
+    APICCommonState *apic = apic_for_devices(X86_CPU(cs)->apic_state);
 
     trace_x86_pic_interrupt(irq, level);
 
-    if (cpu_is_apic_enabled(cpu->apic_state) && !kvm_irqchip_in_kernel() &&
+    if (cpu_is_apic_enabled(apic) && !kvm_irqchip_in_kernel() &&
         !mshv_irqchip_in_kernel() && !whpx_irqchip_in_kernel() &&
         !bhyve_apic_in_platform()) {
         CPU_FOREACH(cs) {
-            cpu = X86_CPU(cs);
-            if (apic_accept_pic_intr(cpu->apic_state)) {
-                apic_deliver_pic_intr(cpu->apic_state, level);
+            apic = apic_for_devices(X86_CPU(cs)->apic_state);
+            if (apic_accept_pic_intr(apic)) {
+                apic_deliver_pic_intr(apic, level);
             }
         }
     } else {

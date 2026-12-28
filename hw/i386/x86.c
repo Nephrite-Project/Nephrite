@@ -153,10 +153,10 @@ static void x86_nmi(NMIState *ns)
     CPUState *cs;
 
     CPU_FOREACH(cs) {
-        X86CPU *cpu = X86_CPU(cs);
+        APICCommonState *apic = apic_for_devices(X86_CPU(cs)->apic_state);
 
-        if (cpu_is_apic_enabled(cpu->apic_state)) {
-            apic_deliver_nmi(cpu->apic_state);
+        if (cpu_is_apic_enabled(apic)) {
+            apic_deliver_nmi(apic);
         } else {
             cpu_interrupt(cs, CPU_INTERRUPT_NMI);
         }

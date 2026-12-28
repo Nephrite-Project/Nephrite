@@ -20,6 +20,7 @@
 #include "confidential-guest.h"
 #include "cpu-internal.h"
 #include "hw/core/boards.h"
+#include "hw/core/qdev-properties.h"
 #include "hw/i386/apic.h"
 #include "hw/i386/apic_internal.h"
 #include "kvm/tdx.h"
@@ -120,7 +121,6 @@ void x86_coco_cpu_reset(X86CPU *cpu)
     env->coco.sipi_early = false;
     env->coco.ghcb_registered = -1;
     env->coco.offline = false;
-    env->coco.vmsa_pending = false;
     env->coco.leaving = false;
     env->coco.alternate = false;
     env->coco.vmpl = 0;
@@ -159,6 +159,18 @@ void x86_coco_cpu_reset(X86CPU *cpu)
  */
 void x86_coco_cpu_after_reset(X86CPU *cpu)
 {
+    for (int i = 1; i < APIC_VMPL_NB; i++) {
+        APICCommonState *s = cpu->env.coco.vmpls[i].apic;
+
+        if (s) {
+            apic_designate_bsp(s, cpu_is_bsp(cpu));
+            device_cold_reset(DEVICE(s));
+        }
+    }
+    if (x86_coco.multi_vmpl) {
+        /* CPUID is as this one has it, not as that of the last VMPL. */
+        apic_select(cpu->apic_state);
+    }
     if ((x86_coco.features & (SVM_SEV_FEAT_SECURE_AVIC |
                               SVM_SEV_FEAT_RESTRICTED_INJ)) &&
         cpu->apic_state) {
@@ -176,6 +188,47 @@ void x86_coco_cpu_after_reset(X86CPU *cpu)
         cpu->apic_state->cycle_ns = TDX_APIC_BUS_CYCLES_NS;
     }
 #endif
+}
+
+bool x86_coco_apic_realize(X86CPU *cpu, Error **errp)
+{
+    X86CocoVMPL *vmpls = cpu->env.coco.vmpls;
+
+    vmpls[0].apic = cpu->apic_state;
+    if (!x86_coco.multi_vmpl) {
+        return true;
+    }
+    for (int i = 1; i < APIC_VMPL_NB; i++) {
+        g_autofree char *name = g_strdup_printf("lapic-vmpl%d", i);
+        APICCommonState *s = APIC_COMMON(
+            object_new_with_class(object_get_class(OBJECT(cpu->apic_state))));
+
+        object_property_add_child(OBJECT(cpu), name, OBJECT(s));
+        object_unref(OBJECT(s));
+        s->cpu = cpu;
+        s->vmpl = i;
+        qdev_prop_set_uint32(DEVICE(s), "id", cpu->apic_id);
+        vmpls[i].apic = s;
+        if (!qdev_realize(DEVICE(s), NULL, errp)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void x86_coco_apic_unrealize(X86CPU *cpu)
+{
+    X86CocoVMPL *vmpls = cpu->env.coco.vmpls;
+
+    if (vmpls[0].apic) {
+        cpu->apic_state = vmpls[0].apic;
+    }
+    for (int i = 1; i < APIC_VMPL_NB; i++) {
+        if (vmpls[i].apic) {
+            object_unparent(OBJECT(vmpls[i].apic));
+            vmpls[i].apic = NULL;
+        }
+    }
 }
 
 /*
@@ -629,7 +682,7 @@ void x86_coco_init_ipi(X86CPU *cpu)
                       "Restricted Injection, does nothing\n", cs->cpu_index);
         return;
     }
-    if (env->coco.offline && !env->coco.vmsa_pending) {
+    if (env->coco.offline && !env->coco.vmpls[env->coco.slot].init_vmsa) {
         return;
     }
     apic_init_reset(cpu->apic_state);

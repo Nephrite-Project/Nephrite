@@ -42,7 +42,17 @@
 #define SYNC_TO_VAPIC                   0x2
 #define SYNC_ISR_IRR_TO_VAPIC           0x4
 
-static APICCommonState **local_apics;
+/*
+ * The local APICs by APIC ID, and for a SEV-SNP guest whose vCPUs run at
+ * several VMPLs, by VMPL first: each has an APIC of its own there.
+ */
+static APICCommonState **local_apics[APIC_VMPL_NB];
+/*
+ * The VMPL whose APICs take the interrupts of devices, and whether the user
+ * chose it.
+ */
+static unsigned int device_vmpl;
+static bool device_vmpl_fixed;
 static uint32_t max_apics;
 static uint32_t max_apic_words;
 
@@ -64,7 +74,9 @@ void apic_set_max_apic_id(uint32_t max_apic_id)
     /* round up the max apic id to next multiple of words */
     max_apics = (max_apic_id + word_size - 1) & ~(word_size - 1);
 
-    local_apics = g_malloc0(sizeof(*local_apics) * max_apics);
+    for (int i = 0; i < APIC_VMPL_NB; i++) {
+        local_apics[i] = g_new0(APICCommonState *, max_apics);
+    }
     max_apic_words = max_apics >> 5;
 }
 
@@ -200,15 +212,53 @@ static void apic_vapic_base_update(APICCommonState *s)
     apic_sync_vapic(s, SYNC_TO_VAPIC);
 }
 
+/* Whether the CPU runs at the APIC's VMPL, as it always does without VMPLs. */
+static bool apic_running(APICCommonState *s)
+{
+    return s->cpu->apic_state == s;
+}
+
+/*
+ * A request to the APIC's CPU. Where that runs at another VMPL, the request
+ * waits, and the CPU sees whether it has to go to the APIC's VMPL for it.
+ */
+static void apic_interrupt(APICCommonState *s, int mask)
+{
+    if (!apic_running(s)) {
+        X86CocoVMPL *v = &s->cpu->env.coco.vmpls[s->vmpl];
+
+        if (mask == CPU_INTERRUPT_INIT) {
+            v->pending &= ~CPU_INTERRUPT_SIPI;
+        } else if (mask == CPU_INTERRUPT_SIPI && !v->wait_sipi &&
+                   !(v->pending & CPU_INTERRUPT_INIT)) {
+            return;
+        }
+        v->pending |= mask;
+        mask = CPU_INTERRUPT_POLL;
+    }
+    cpu_interrupt(CPU(s->cpu), mask);
+}
+
 /*
  * Delivery of an NMI is not immediate here, so, as Linux 7.3's KVM does,
  * two may be pending while NMIs are not blocked: one taken at once, the
  * other latched behind it.
  */
-static void apic_raise_nmi(X86CPU *cpu, int vector)
+static void apic_raise_nmi(APICCommonState *s, int vector)
 {
+    X86CPU *cpu = s->cpu;
     CPUState *cs = CPU(cpu);
 
+    if (!apic_running(s)) {
+        X86CocoVMPL *v = &cpu->env.coco.vmpls[s->vmpl];
+
+        v->nmi_source |= x86_nmi_source_bit(vector);
+        if ((v->pending & CPU_INTERRUPT_NMI) && !v->nmi_masked) {
+            v->nmi_second = true;
+        }
+        apic_interrupt(s, CPU_INTERRUPT_NMI);
+        return;
+    }
     x86_cpu_nmi_source(cpu, vector);
     if ((cs->interrupt_request & CPU_INTERRUPT_NMI) &&
         !(cpu->env.hflags2 & HF2_NMI_MASK)) {
@@ -245,15 +295,15 @@ static void apic_local_deliver(APICCommonState *s, int vector)
 
     switch ((lvt >> 8) & 7) {
     case APIC_DM_SMI:
-        cpu_interrupt(CPU(s->cpu), CPU_INTERRUPT_SMI);
+        apic_interrupt(s, CPU_INTERRUPT_SMI);
         break;
 
     case APIC_DM_NMI:
-        apic_raise_nmi(s->cpu, lvt & 0xff);
+        apic_raise_nmi(s, lvt & 0xff);
         break;
 
     case APIC_DM_EXTINT:
-        cpu_interrupt(CPU(s->cpu), CPU_INTERRUPT_HARD);
+        apic_interrupt(s, CPU_INTERRUPT_HARD);
         break;
 
     case APIC_DM_FIXED:
@@ -325,7 +375,7 @@ static void apic_external_nmi(APICCommonState *s)
     }\
 }
 
-/* To those of APICS that the bitmask has. */
+/* To those of APICS, a VMPL's, that the bitmask has. */
 static void apic_bus_deliver(APICCommonState **apics,
                              const uint32_t *deliver_bitmask,
                              uint8_t delivery_mode, uint8_t vector_num,
@@ -359,21 +409,20 @@ static void apic_bus_deliver(APICCommonState **apics,
 
         case APIC_DM_SMI:
             foreach_apic(apics, apic_iter, deliver_bitmask,
-                cpu_interrupt(CPU(apic_iter->cpu), CPU_INTERRUPT_SMI)
+                apic_interrupt(apic_iter, CPU_INTERRUPT_SMI)
             );
             return;
 
         case APIC_DM_NMI:
             foreach_apic(apics, apic_iter, deliver_bitmask,
-                apic_raise_nmi(apic_iter->cpu, vector_num)
+                apic_raise_nmi(apic_iter, vector_num)
             );
             return;
 
         case APIC_DM_INIT:
             /* normal INIT IPI sent to processors */
             foreach_apic(apics, apic_iter, deliver_bitmask,
-                         cpu_interrupt(CPU(apic_iter->cpu),
-                                       CPU_INTERRUPT_INIT)
+                         apic_interrupt(apic_iter, CPU_INTERRUPT_INIT)
             );
             return;
 
@@ -389,11 +438,11 @@ static void apic_bus_deliver(APICCommonState **apics,
                  apic_set_irq(apic_iter, vector_num, trigger_mode) );
 }
 
-static void apic_deliver_irq(uint32_t dest, uint8_t dest_mode,
-                             uint8_t delivery_mode, uint8_t vector_num,
-                             uint8_t trigger_mode)
+static void apic_deliver_irq(unsigned int vmpl, uint32_t dest,
+                             uint8_t dest_mode, uint8_t delivery_mode,
+                             uint8_t vector_num, uint8_t trigger_mode)
 {
-    APICCommonState **apics = local_apics;
+    APICCommonState **apics = local_apics[vmpl];
     g_autofree uint32_t *deliver_bitmask = g_new(uint32_t, max_apic_words);
 
     trace_apic_deliver_irq(dest, dest_mode, delivery_mode, vector_num,
@@ -468,13 +517,26 @@ static void apic_moved_update(APICCommonState *s)
                  !(s->apicbase & MSR_IA32_APICBASE_EXTD) &&
                  base != APIC_DEFAULT_ADDRESS;
 
-    if (!tcg_enabled() ||
+    if (!tcg_enabled() || !apic_running(s) ||
         (moved == env->apic_moved && base == env->apic_moved_base)) {
         return;
     }
     env->apic_moved = moved;
     env->apic_moved_base = base;
     tlb_flush(CPU(s->cpu));
+}
+
+/* CPUID has the APIC while it is enabled. */
+static void apic_feature_update(APICCommonState *s)
+{
+    if (!apic_running(s)) {
+        return;
+    }
+    if (s->apicbase & MSR_IA32_APICBASE_ENABLE) {
+        cpu_set_apic_feature(&s->cpu->env);
+    } else {
+        cpu_clear_apic_feature(&s->cpu->env);
+    }
 }
 
 static int apic_set_base(APICCommonState *s, uint64_t val)
@@ -487,7 +549,7 @@ static int apic_set_base(APICCommonState *s, uint64_t val)
         (s->apicbase & (MSR_IA32_APICBASE_BSP | MSR_IA32_APICBASE_ENABLE));
     if (!(val & MSR_IA32_APICBASE_ENABLE)) {
         s->apicbase &= ~MSR_IA32_APICBASE_ENABLE;
-        cpu_clear_apic_feature(&s->cpu->env);
+        apic_feature_update(s);
         s->spurious_vec &= ~APIC_SV_ENABLE;
     }
 
@@ -495,7 +557,7 @@ static int apic_set_base(APICCommonState *s, uint64_t val)
     if (!(s->apicbase & MSR_IA32_APICBASE_ENABLE) &&
         (val & MSR_IA32_APICBASE_ENABLE)) {
         s->apicbase |= MSR_IA32_APICBASE_ENABLE;
-        cpu_set_apic_feature(&s->cpu->env);
+        apic_feature_update(s);
     }
 
     /* Transition from xAPIC to x2APIC */
@@ -599,7 +661,7 @@ static void apic_update_irq(APICCommonState *s)
     CPUState *cpu;
 
     cpu = CPU(s->cpu);
-    if (!qemu_cpu_is_self(cpu)) {
+    if (!qemu_cpu_is_self(cpu) || !apic_running(s)) {
         cpu_interrupt(cpu, CPU_INTERRUPT_POLL);
     } else if (apic_irq_pending(s) > 0 ||
                (s->cpu->env.coco.doorbell.gpa && apic_highest_irr(s) >= 0)) {
@@ -613,6 +675,52 @@ void apic_poll_irq(APICCommonState *s)
 {
     apic_sync_vapic(s, SYNC_FROM_VAPIC);
     apic_update_irq(s);
+}
+
+bool apic_has_interrupt(APICCommonState *s)
+{
+    return apic_irq_pending(s) > 0 ||
+           (apic_extint_open(s) && pic_get_output(isa_pic));
+}
+
+void apic_select(APICCommonState *s)
+{
+    s->cpu->apic_state = s;
+    apic_feature_update(s);
+    apic_moved_update(s);
+    apic_poll_irq(s);
+    if (apic_has_interrupt(s)) {
+        /* The 8259's may have come for another VMPL first. */
+        cpu_interrupt(CPU(s->cpu), CPU_INTERRUPT_HARD);
+    }
+}
+
+void apic_set_device_vmpl(int vmpl)
+{
+    device_vmpl = MAX(vmpl, 0);
+    device_vmpl_fixed = vmpl >= 0;
+}
+
+/*
+ * The software at S's VMPL enables its APIC. Devices know no VMPL, but they are
+ * an operating system's as a rule, which is less privileged than an SVSM that
+ * has an APIC as well. With Alternate Injection, it is not this APIC that
+ * interrupts it.
+ */
+static void apic_guess_device_vmpl(APICCommonState *s)
+{
+    if (!device_vmpl_fixed && s->vmpl > device_vmpl &&
+        !s->cpu->env.coco.alternate) {
+        device_vmpl = s->vmpl;
+    }
+}
+
+APICCommonState *apic_for_devices(APICCommonState *s)
+{
+    if (!s || s->vmpl == device_vmpl) {
+        return s;
+    }
+    return local_apics[device_vmpl][s->initial_apic_id];
 }
 
 static void apic_set_irq(APICCommonState *s, int vector_num, int trigger_mode)
@@ -766,7 +874,7 @@ int apic_get_sipi_vector(APICCommonState *s)
  */
 void apic_send_fixed_ipi(uint32_t dest, uint8_t vector)
 {
-    apic_deliver_irq(dest, APIC_DESTMODE_PHYSICAL, APIC_DM_FIXED, vector,
+    apic_deliver_irq(0, dest, APIC_DESTMODE_PHYSICAL, APIC_DM_FIXED, vector,
                      APIC_TRIGGER_EDGE);
 }
 
@@ -898,7 +1006,7 @@ static void apic_get_delivery_bitmask(APICCommonState **apics,
 static void apic_startup(APICCommonState *s, int vector_num)
 {
     s->sipi_vector = vector_num;
-    cpu_interrupt(CPU(s->cpu), CPU_INTERRUPT_SIPI);
+    apic_interrupt(s, CPU_INTERRUPT_SIPI);
 }
 
 void apic_sipi(APICCommonState *s)
@@ -913,7 +1021,8 @@ static void apic_deliver(APICCommonState *s, uint32_t dest, uint8_t dest_mode,
                          uint8_t delivery_mode, uint8_t vector_num,
                          uint8_t trigger_mode, uint8_t dest_shorthand)
 {
-    APICCommonState **apics = local_apics;
+    /* Those of the sender's VMPL, if there are several. */
+    APICCommonState **apics = local_apics[s->vmpl];
     APICCommonState *apic_iter;
     uint32_t deliver_bitmask_size = max_apic_words * sizeof(uint32_t);
     g_autofree uint32_t *deliver_bitmask = g_new(uint32_t, max_apic_words);
@@ -1022,6 +1131,9 @@ int apic_accept_pic_intr(APICCommonState *s)
 
     if (!s)
         return -1;
+    if (s->vmpl != device_vmpl) {
+        return 0;
+    }
 
     lvt0 = s->lvt[APIC_LVT_LINT0];
 
@@ -1045,6 +1157,9 @@ bool apic_extint_open(APICCommonState *s)
     if (!s) {
         return true;
     }
+    if (s->vmpl != device_vmpl) {
+        return false;
+    }
     lvt0 = s->lvt[APIC_LVT_LINT0];
     if ((s->apicbase & MSR_IA32_APICBASE_ENABLE) == 0) {
         return isa_pic != NULL;
@@ -1066,6 +1181,12 @@ static bool apic_lvtt_tsc_deadline(APICCommonState *s)
            (s->cpu->env.features[FEAT_1_ECX] & CPUID_EXT_TSC_DEADLINE_TIMER);
 }
 
+/* The CPU's IA32_TSC_DEADLINE, of which each VMPL above 0 has its own. */
+static uint64_t *apic_deadline(APICCommonState *s)
+{
+    return s->vmpl ? &s->tsc_deadline : &s->cpu->env.tsc_deadline;
+}
+
 /* The processor's TSC, not the one an SVM guest sees. */
 static uint64_t apic_tsc(APICCommonState *s)
 {
@@ -1074,7 +1195,7 @@ static uint64_t apic_tsc(APICCommonState *s)
 
 static void apic_tsc_deadline_update(APICCommonState *s)
 {
-    uint64_t deadline = s->cpu->env.tsc_deadline;
+    uint64_t deadline = *apic_deadline(s);
     uint64_t tsc;
 
     s->timer_expiry = -1;
@@ -1105,12 +1226,12 @@ static void apic_timer(void *opaque)
     APICCommonState *s = opaque;
 
     if (apic_lvtt_tsc_deadline(s)) {
-        if (!s->cpu->env.tsc_deadline ||
-            apic_tsc(s) < s->cpu->env.tsc_deadline) {
+        if (!*apic_deadline(s) ||
+            apic_tsc(s) < *apic_deadline(s)) {
             apic_tsc_deadline_update(s);
             return;
         }
-        s->cpu->env.tsc_deadline = 0;
+        *apic_deadline(s) = 0;
         s->timer_expiry = -1;
         apic_local_deliver(s, APIC_LVT_TIMER);
         return;
@@ -1121,7 +1242,7 @@ static void apic_timer(void *opaque)
 
 uint64_t apic_get_tsc_deadline(APICCommonState *s)
 {
-    return apic_lvtt_tsc_deadline(s) ? s->cpu->env.tsc_deadline : 0;
+    return apic_lvtt_tsc_deadline(s) ? *apic_deadline(s) : 0;
 }
 
 void apic_set_tsc_deadline(APICCommonState *s, uint64_t deadline)
@@ -1131,21 +1252,26 @@ void apic_set_tsc_deadline(APICCommonState *s, uint64_t deadline)
     }
     /* A deadline the TSC has reached fires as the write completes. */
     if (deadline && apic_tsc(s) >= deadline) {
-        s->cpu->env.tsc_deadline = 0;
+        *apic_deadline(s) = 0;
         s->timer_expiry = -1;
         timer_del(s->timer);
         apic_local_deliver(s, APIC_LVT_TIMER);
         return;
     }
-    s->cpu->env.tsc_deadline = deadline;
+    *apic_deadline(s) = deadline;
     apic_tsc_deadline_update(s);
 }
 
 /* A write of the TSC moves the time a deadline comes at. */
 void apic_tsc_changed(APICCommonState *s)
 {
-    if (apic_lvtt_tsc_deadline(s)) {
-        apic_tsc_deadline_update(s);
+    uint32_t id = s->initial_apic_id;
+
+    for (int i = 0; i < APIC_VMPL_NB; i++) {
+        s = local_apics[i][id];
+        if (s && apic_lvtt_tsc_deadline(s)) {
+            apic_tsc_deadline_update(s);
+        }
     }
 }
 
@@ -1386,7 +1512,8 @@ static void apic_send_msi(MSIMessage *msi)
         return;
     }
 #endif
-    apic_deliver_irq(dest, dest_mode, delivery, vector, trigger_mode);
+    apic_deliver_irq(device_vmpl, dest, dest_mode, delivery, vector,
+                     trigger_mode);
 }
 
 static int apic_register_write(APICCommonState *s, int index, uint64_t val)
@@ -1433,6 +1560,9 @@ static int apic_register_write(APICCommonState *s, int index, uint64_t val)
         break;
     case 0x0f:
         s->spurious_vec = val & 0x1ff;
+        if (s->spurious_vec & APIC_SV_ENABLE) {
+            apic_guess_device_vmpl(s);
+        }
         apic_update_irq(s);
         break;
     case 0x10 ... 0x17:
@@ -1496,7 +1626,7 @@ static int apic_register_write(APICCommonState *s, int index, uint64_t val)
 
                 if (deadline != apic_lvtt_tsc_deadline(s)) {
                     s->initial_count = 0;
-                    s->cpu->env.tsc_deadline = 0;
+                    *apic_deadline(s) = 0;
                 } else if (mode_change) {
                     /*
                      * A change between one-shot and periodic does not start
@@ -1734,10 +1864,10 @@ static void apic_realize(DeviceState *dev, Error **errp)
      * apic, so we need to call it here and set it to 1 which is the max cpus
      * in machine none.
      */
-    if (!local_apics) {
+    if (!local_apics[0]) {
         apic_set_max_apic_id(1);
     }
-    local_apics[s->initial_apic_id] = s;
+    local_apics[s->vmpl][s->initial_apic_id] = s;
 
     msi_nonbroken = true;
 }
@@ -1747,7 +1877,7 @@ static void apic_unrealize(DeviceState *dev)
     APICCommonState *s = APIC(dev);
 
     timer_free(s->timer);
-    local_apics[s->initial_apic_id] = NULL;
+    local_apics[s->vmpl][s->initial_apic_id] = NULL;
 }
 
 static void apic_class_init(ObjectClass *klass, const void *data)

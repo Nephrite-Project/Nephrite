@@ -308,8 +308,11 @@ static void apic_common_realize(DeviceState *dev, Error **errp)
         info->enable_tpr_reporting(s, true);
     }
 
-    vmstate_register_with_alias_id(NULL, instance_id, &vmstate_apic_common,
-                                   s, -1, 0, NULL);
+    /* No guest with several VMPLs migrates. */
+    if (!s->vmpl) {
+        vmstate_register_with_alias_id(NULL, instance_id, &vmstate_apic_common,
+                                       s, -1, 0, NULL);
+    }
 
     /* APIC LDR in x2APIC mode */
     s->extended_log_dest = ((s->initial_apic_id >> 4) << 16) |

@@ -2807,16 +2807,40 @@ typedef struct X86CocoDoorbell {
 
 /*
  * What the hypervisor has of a VMPL of a SEV-SNP guest's vCPU: where its VMSA
- * is, 0 for none, and what SEV_FEATURES that has to have; and for one that does
- * not run now, its GHCB, its doorbell page, and whether an NMI is handled.
+ * is, 0 for none, and what SEV_FEATURES that has to have, and the same of the
+ * one that the next INIT brings; and its local APIC.
  */
 typedef struct X86CocoVMPL {
     uint64_t vmsa;
     uint64_t features;
+    uint64_t init_vmsa;
+    uint64_t init_features;
+    APICCommonState *apic;
+    /*
+     * It got the VMSA from another vCPU, and is to run even if no other VMPL
+     * asks for it; and a more privileged one that halts has been woken to.
+     */
+    bool start;
+    bool announced;
+    /*
+     * For one that does not run now, what X86CocoVCPU and CPUState have for the
+     * one that does, whether it could take an NMI or an interrupt when it was
+     * left, and the bits of interrupt_request that wait for it.
+     */
     uint64_t ghcb;
     uint64_t ghcb_registered;
     X86CocoDoorbell doorbell;
+    X86CocoHold hold;
+    bool wait_sipi;
+    bool started;
+    bool sipi_early;
+    bool halted;
+    bool savic;
     bool nmi_masked;
+    bool irq_masked;
+    bool nmi_second;
+    uint32_t nmi_source;
+    uint32_t pending;
 } X86CocoVMPL;
 
 typedef struct X86CocoVCPU {
@@ -2857,15 +2881,8 @@ typedef struct X86CocoVCPU {
     X86CocoHold hold;
     /* A SIPI came before the AP reset hold that it is to end. */
     bool sipi_early;
-    /*
-     * SEV-SNP: no VMSA is there to run, and the one that the next INIT
-     * brings.
-     */
+    /* SEV-SNP: no VMSA is there to run. */
     bool offline;
-    bool vmsa_pending;
-    uint8_t vmsa_vmpl;
-    uint64_t vmsa_gpa;
-    uint64_t vmsa_features;
     /*
      * The VMPLs, the VMSA of the launch where it does not run now, and what
      * MSR C001_0130h starts with at each.
@@ -4056,10 +4073,14 @@ int64_t cpu_tsc_ticks_ns(CPUX86State *env, uint64_t ticks);
  * for an NMI without a vector or past 15 (Intel SDM 325462-093 Vol. 3A,
  * 7.7.3).
  */
+static inline uint32_t x86_nmi_source_bit(int vector)
+{
+    return vector > 0 && vector < 16 ? 1u << vector : 1u;
+}
+
 static inline void x86_cpu_nmi_source(X86CPU *cpu, int vector)
 {
-    qatomic_or(&cpu->env.nmi_source,
-               vector > 0 && vector < 16 ? 1u << vector : 1u);
+    qatomic_or(&cpu->env.nmi_source, x86_nmi_source_bit(vector));
 }
 
 #ifdef TARGET_X86_64
@@ -4270,6 +4291,9 @@ static inline MemTxAttrs cpu_get_mem_attrs(CPUX86State *env)
 void x86_coco_cpu_reset(X86CPU *cpu);
 /* And its local APIC, which the machine resets last. */
 void x86_coco_cpu_after_reset(X86CPU *cpu);
+/* A SEV-SNP guest's vCPU has an APIC for each VMPL that it runs at. */
+bool x86_coco_apic_realize(X86CPU *cpu, Error **errp);
+void x86_coco_apic_unrealize(X86CPU *cpu);
 /* Those of the features that TCG has that the machine's guest can have. */
 uint64_t x86_coco_supported_features(FeatureWord w, uint64_t features);
 /* A debugger's access to the view PRIV of the page at GPA. */
