@@ -172,6 +172,8 @@ void x86_snp_reset(CPUX86State *env);
 void x86_snp_launch(CPUX86State *env, hwaddr gpa);
 void x86_snp_init_ipi(CPUX86State *env);
 bool x86_snp_run_vmpl(CPUX86State *env, uint64_t vmpl);
+/* Whether a vCPU runs from a VMSA in this memory right now, under RCU. */
+bool x86_snp_vmsa_in_use(hwaddr gpa, hwaddr size);
 /* The other VMPL that takes the hypervisor's events, or -1. */
 int x86_snp_event_vmpl(const CPUX86State *env);
 /*

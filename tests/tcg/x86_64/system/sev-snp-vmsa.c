@@ -26,6 +26,8 @@ static uint64_t vmsa[512] __attribute__((aligned(4096)));
 static uint8_t ap_stack[4096] __attribute__((aligned(16)));
 /* volatile, as the AP sets it */
 static volatile uint32_t ap_ran;
+/* volatile, as the AP waits for it */
+static volatile uint32_t ap_halt;
 
 /* What the AP starts with, and what it reads then. */
 uint64_t ap_flags;
@@ -43,6 +45,9 @@ static void __attribute__((used)) ap_main(void)
     ap_lbr_from = sev_rdmsr(MSR_LBR_FROM);
     asm volatile("movq %%dr0, %0" : "=r"(ap_dr0));
     ap_ran = 1;
+    while (!ap_halt) {
+        asm volatile("pause");
+    }
     for (;;) {
         asm volatile("hlt");
     }
@@ -55,6 +60,17 @@ static void __attribute__((naked)) ap_entry(void)
                  "cld\n\t"
                  "fxsave64 ap_fxsave\n\t"
                  "call ap_main");
+}
+
+/* RMPADJUST of the VMSA, until it returns WANT, or has not for long. */
+static uint32_t adjust_until(uint32_t perm, uint32_t want)
+{
+    uint32_t ret = -1;
+
+    for (int i = 0; i < 1000000 && ret != want; i++) {
+        ret = sev_rmpadjust((uintptr_t)vmsa, 1, perm);
+    }
+    return ret;
 }
 
 int main(void)
@@ -100,6 +116,11 @@ int main(void)
     sev_check("its ST(0)'s exponent", (uint16_t)fx[5], 0x4000);
     sev_check("its ST(1)", fx[6], 0x8000000000001111);
     sev_check("its XMM1", fx[22], 0x5555666677778888);
+
+    /* It is in use while the AP runs, but not while that is in HLT (15.36.12). */
+    sev_check("RMPADJUST while the AP runs", adjust_until(RMP_VMSA, 3), 3);
+    ap_halt = 1;
+    sev_check("RMPADJUST once it halts", adjust_until(0, 0), 0);
 
     /*
      * KVM takes no VMSA that a 2 MiB page starts with, for AMD's erratum

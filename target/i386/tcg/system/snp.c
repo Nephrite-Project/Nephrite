@@ -23,6 +23,8 @@
 #define RMP_SUCCESS             0
 #define RMP_FAIL_INPUT          1
 #define RMP_FAIL_PERMISSION     2
+/* That of RMPUPDATE, which 24593 rev. 3.46, 15.36.12 has for its like too. */
+#define RMP_FAIL_INUSE          3
 #define RMP_FAIL_SIZEMISMATCH   6
 
 /* EAX, and OF, SF, ZF, AF, and PF by it. */
@@ -179,6 +181,10 @@ void HELPER(rmpadjust)(CPUX86State *env)
                          : COCO_PERM_ALL;
     if (perm & ~own) {
         rmp_result(env, RMP_FAIL_PERMISSION, -1);
+        return;
+    }
+    if (x86_snp_vmsa_in_use(gpa, huge ? 2 * MiB : TARGET_PAGE_SIZE)) {
+        rmp_result(env, RMP_FAIL_INUSE, -1);
         return;
     }
     for (int i = 0; i < (huge ? 512 : 1); i++) {

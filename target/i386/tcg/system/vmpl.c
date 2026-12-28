@@ -75,6 +75,26 @@ static const char *vmsa_access(CPUX86State *env, unsigned int vmpl,
     return NULL;
 }
 
+/*
+ * The processor marks the VMSA as in use between VMRUN and #VMEXIT (15.36.12),
+ * which is while a vCPU is in cpu_exec() here. The answer can be outdated at
+ * once, as there.
+ */
+bool x86_snp_vmsa_in_use(hwaddr gpa, hwaddr size)
+{
+    CPUState *cs;
+
+    CPU_FOREACH(cs) {
+        const X86CocoVCPU *c = &cpu_env(cs)->coco;
+
+        if (qatomic_read(&cs->running) && !c->offline &&
+            c->vmpls[c->slot].vmsa - gpa < size) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* The vCPU has nothing to run until the guest gives it a VMSA. */
 static void vmpl_offline(CPUState *cs)
 {
