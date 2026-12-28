@@ -781,6 +781,9 @@ Memory and KVM:
   than with 0, also in the launch measurement.
 * A ``tdx-guest`` object that no machine uses no longer crashes the emulator
   at a reset.
+* A TD's firmware whose descriptor has a section end after the image, as in one
+  that is cut short, is refused with a message, where memory after the image
+  was read, or the emulator crashed.
 * The pages of an IGVM file are launched in the file's order also where other
   directives are between them, so that a confidential guest has the measurement
   that the file is to have.
