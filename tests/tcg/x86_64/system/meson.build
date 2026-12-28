@@ -58,7 +58,7 @@ if 'CONFIG_TDX' in config_all_devices
       '-huge': ['', ',huge-pages=on', '-DHUGE_PAGES'],
     },
     'tdx-msr.c': {'': []},
-    'tdx-reset.c': {'': []},
+    'tdx-reset.c': {'': [], '-short-image': ['', '', '-DIMAGE_OFFSET=PAGE']},
     'tdx-strict.c': {'': ['', ',implicit-conversion=off']},
     'tdx-tdcall.c': {'': [], '-52': [',phys-bits=52']},
     'tdx-vmcall.c': {'': []},
@@ -84,6 +84,9 @@ if 'CONFIG_TDX' in config_all_devices
       if src == 'tdx-strict.c'
         setup += {'wrapper': [find_program('./expect-stop.py'),
                               'a write as shared memory at 0x2000000']}
+      elif suffix == '-short-image'
+        setup += {'wrapper': [find_program('./expect-output.py'),
+                              '0 section .* ends after the image']}
       endif
       tests += {src: setup}
     endforeach

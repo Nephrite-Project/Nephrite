@@ -90,7 +90,8 @@ static TdvfMetadata *tdvf_get_metadata(void *flash_ptr, int size)
 }
 
 static int tdvf_parse_and_check_section_entry(const TdvfSectionEntry *src,
-                                              TdxFirmwareEntry *entry)
+                                              TdxFirmwareEntry *entry,
+                                              int image_size)
 {
     entry->data_offset = le32_to_cpu(src->DataOffset);
     entry->data_len = le32_to_cpu(src->RawDataSize);
@@ -120,6 +121,14 @@ static int tdvf_parse_and_check_section_entry(const TdvfSectionEntry *src,
         /* The sections that must be copied from firmware image to TD memory */
         if (entry->data_len == 0) {
             error_report("%d section with RawDataSize == 0", entry->type);
+            return -1;
+        }
+        if (entry->data_offset > image_size ||
+            entry->size > image_size - entry->data_offset) {
+            error_report("%d section with 0x%" PRIx64 " bytes at offset 0x%x "
+                         "ends after the image, which has 0x%x bytes",
+                         entry->type, entry->size, entry->data_offset,
+                         image_size);
             return -1;
         }
         break;
@@ -174,7 +183,8 @@ int tdvf_parse_metadata(TdxFirmware *fw, void *flash_ptr, int size)
     memcpy(sections, (void *)metadata + sizeof(*metadata), entries_size);
 
     for (i = 0; i < fw->nr_entries; i++) {
-        if (tdvf_parse_and_check_section_entry(&sections[i], &fw->entries[i])) {
+        if (tdvf_parse_and_check_section_entry(&sections[i], &fw->entries[i],
+                                               size)) {
             goto err;
         }
     }

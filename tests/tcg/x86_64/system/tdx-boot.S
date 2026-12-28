@@ -17,6 +17,11 @@
 #define DS              0x10
 #define CS64            0x18
 
+/* Where the descriptor has the image start in the file. */
+#ifndef IMAGE_OFFSET
+#define IMAGE_OFFSET    0
+#endif
+
         .code32
         .section .text
         .global start
@@ -250,7 +255,7 @@ tdvf:
         .long   1                       /* version */
         .long   3                       /* sections */
         /* The image, measured. */
-        .long   0
+        .long   IMAGE_OFFSET
         .long   image_size
         .quad   image
         .quad   image_size
