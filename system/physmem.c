@@ -3724,7 +3724,9 @@ typedef struct {
     MemoryRegion *mr;
     hwaddr addr;
     size_t len;
-    uint8_t buffer[];
+    /* It counts towards the address space's limit. */
+    bool limited;
+    uint8_t buffer[] QEMU_ALIGNED(16);
 } BounceBuffer;
 
 static void
@@ -3881,6 +3883,7 @@ void *address_space_map(AddressSpace *as,
     hwaddr l, xlat;
     MemoryRegion *mr;
     FlatView *fv;
+    bool guarded;
 
     trace_address_space_map(as, addr, len, is_write, *(uint32_t *) &attrs);
 
@@ -3893,10 +3896,15 @@ void *address_space_map(AddressSpace *as,
     fv = address_space_to_flatview(as);
     mr = flatview_translate_access(fv, addr, &xlat, &l, is_write, attrs);
 
-    if (!memory_access_is_direct(mr, is_write, attrs) ||
-        memory_region_guarded(mr, xlat, l, attrs, &l)) {
+    /*
+     * The limit is for what is no memory. A device reaches guarded pages as
+     * any others, and gets as many of them at once.
+     */
+    guarded = memory_access_is_direct(mr, is_write, attrs) &&
+              memory_region_guarded(mr, xlat, l, attrs, &l);
+    if (guarded || !memory_access_is_direct(mr, is_write, attrs)) {
         size_t used = qatomic_read(&as->bounce_buffer_size);
-        for (;;) {
+        while (!guarded) {
             hwaddr alloc = MIN(as->max_bounce_buffer_size - used, l);
             size_t new_size = used + alloc;
             size_t actual =
@@ -3919,6 +3927,7 @@ void *address_space_map(AddressSpace *as,
         bounce->mr = mr;
         bounce->addr = addr;
         bounce->len = l;
+        bounce->limited = !guarded;
 
         if (!is_write) {
             flatview_read(fv, addr, attrs,
@@ -3968,7 +3977,9 @@ void address_space_unmap(AddressSpace *as, void *buffer, hwaddr len,
                             bounce->buffer, access_len);
     }
 
-    qatomic_sub(&as->bounce_buffer_size, bounce->len);
+    if (bounce->limited) {
+        qatomic_sub(&as->bounce_buffer_size, bounce->len);
+    }
     bounce->magic = ~BOUNCE_BUFFER_MAGIC;
     memory_region_unref(bounce->mr);
     g_free(bounce);
