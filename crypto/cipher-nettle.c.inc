@@ -28,6 +28,7 @@
 #include <nettle/ctr.h>
 #include <nettle/xts.h>
 #include <nettle/gcm.h>
+#include <nettle/version.h>
 #ifdef CONFIG_CRYPTO_SM4
 #include <nettle/sm4.h>
 #endif
@@ -477,8 +478,18 @@ static int qcrypto_nettle_aes_gcm_gettag(QCryptoCipher *cipher,
 {
     QCryptoNettleAESGCM *ctx = container_of(cipher, QCryptoNettleAESGCM, base);
 
+#if NETTLE_VERSION_MAJOR >= 4
+    /* It takes no length any more: it always gives the whole tag. */
+    uint8_t digest[GCM_DIGEST_SIZE];
+
+    g_assert(len <= sizeof(digest));
+    gcm_digest(&ctx->gcm_ctx, &ctx->gcm_key, &ctx->cipher, ctx->encrypt,
+               digest);
+    memcpy(tag, digest, len);
+#else
     gcm_digest(&ctx->gcm_ctx, &ctx->gcm_key, &ctx->cipher, ctx->encrypt,
                len, tag);
+#endif
     return 0;
 }
 
