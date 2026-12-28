@@ -15,6 +15,12 @@ struct sev_es_save_area;
 #define SEV_FW_API_MINOR 58
 #define SEV_FW_API_BUILD 1
 
+/*
+ * PAGE_TYPE_VMSA (SEV Secure Nested Paging Firmware ABI, 56860 rev. 1.60, Table
+ * 74), which KVM_SEV_SNP_LAUNCH_UPDATE only takes here.
+ */
+#define SNP_PAGE_TYPE_VMSA  2
+
 /* The C-bit's position on Zen 3 and later. */
 #define SEV_FW_CBITPOS 51
 

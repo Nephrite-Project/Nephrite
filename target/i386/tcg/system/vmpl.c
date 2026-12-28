@@ -22,7 +22,10 @@
 #include "sev.h"
 #include "svm.h"
 
-/* The VMSA that the guest was launched with, which no page of its has. */
+/*
+ * The VMSA that the guest was launched with, where no page of its has it: KVM
+ * has it outside of the guest's memory.
+ */
 #define VMSA_LAUNCHED   (-1ULL)
 /*
  * VINTR_CTRL's BUSY, which holds VMRUN off: under Alternate Injection, and on a
@@ -245,6 +248,14 @@ void x86_snp_reset(CPUX86State *env)
     env->coco.launched = NULL;
     env->coco.vmpls[0].vmsa = VMSA_LAUNCHED;
     env->coco.vmpls[0].features = x86_coco.features;
+}
+
+void x86_snp_launch(CPUX86State *env, hwaddr gpa)
+{
+    env->coco.vmpls[0].vmsa = gpa;
+    if (!gpa) {
+        vmpl_offline(env_cpu(env));
+    }
 }
 
 /* The vCPU takes the VMSA, and runs it unless it is at another VMPL. */

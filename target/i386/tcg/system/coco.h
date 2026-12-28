@@ -159,6 +159,8 @@ G_NORETURN void x86_tdx_vmcall(CPUX86State *env, uintptr_t ra);
 /* SEV-SNP: snp_fw.c, and vmpl.c for the vCPUs' VMSAs. */
 uint64_t x86_snp_guest_request(hwaddr req, hwaddr resp);
 void x86_snp_reset(CPUX86State *env);
+/* The vCPU is launched with a VMSA in the guest's memory, or, for 0, none. */
+void x86_snp_launch(CPUX86State *env, hwaddr gpa);
 void x86_snp_init_ipi(CPUX86State *env);
 bool x86_snp_run_vmpl(CPUX86State *env, uint64_t vmpl);
 /* The other VMPL that takes the hypervisor's events, or -1. */
