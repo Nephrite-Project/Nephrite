@@ -82,10 +82,6 @@ done, and stops a guest whose request by the GHCB's MSR has reserved bits set.
 The AP Jump Table event, which the specification does not have for SEV-SNP
 guests, but KVM serves, is an unsupported one there.
 
-The exception is the firmware's own image, which the host has as private and
-edk2 looks for flash in by shared accesses: these convert it, with a message
-under ``-d guest_errors``.
-
 SEV and SEV-ES have no state of a page that the host could convert: all that
 the option finds there is a GHCB without a valid usage, as one that was not
 shared looks to the hypervisor.
@@ -213,9 +209,7 @@ TDX
     converts no page by itself: where the TD accesses a private page as a shared
     one, or the other way around, the VM stops with a message that names the
     address, the kind of access, and the instruction, and only the conversions
-    that the TD asks for by MapGPA are left. The exception is the firmware's own
-    image, where a shared access converts the page, with a message under
-    ``-d guest_errors``.
+    that the TD asks for by MapGPA are left.
 
 Shared memory that devices reach, the monitor's physical memory commands, and
 dumps never show private memory: SEV's reads as ciphertext, and SEV-SNP's and a

@@ -11,6 +11,9 @@
 #define GHCB_MSR_HV_FT      0x080
 #define GHCB_EXIT_JUMP_TABLE 0x80000005
 
+/* The last page of the image, which ends at 4 GiB. */
+#define IMAGE               0xfffff000
+
 /* A page that the guest is launched with, so that it is private. */
 static uint8_t own[4096] __attribute__((aligned(4096)));
 
@@ -62,6 +65,11 @@ int main(void)
 #elif STRICT_CASE == 2
     sev_map((uintptr_t)own, false);
     *at((uintptr_t)own) = 1;
+#elif STRICT_CASE == 9
+    /* The image that the guest is launched with is no exception. */
+    sev_pt[SEV_FREE >> 12] = IMAGE | 3;
+    asm volatile("invlpg (%0)" : : "r"((uint64_t)SEV_FREE) : "memory");
+    (void)*at(SEV_FREE);
 #elif STRICT_CASE == 3
     (void)*at(SEV_GHCB + 0x1000);
 #elif STRICT_CASE == 4
