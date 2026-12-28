@@ -73,6 +73,41 @@ static uint32_t adjust_until(uint32_t perm, uint32_t want)
     return ret;
 }
 
+/*
+ * Whether the vCPU has left the VMSA it ran from as soon as the hypervisor has
+ * said that it took it away (4.1.9), or gave it another, time and again.
+ */
+static bool stops_at_once(void)
+{
+    static uint64_t vmsas[2][512] __attribute__((aligned(4096)));
+    bool ok = true;
+
+    ap_halt = 0;
+    for (int i = 0; i < 4000 && ok; i++) {
+        uint64_t *old = vmsas[i & 1], *new = vmsas[~i & 1];
+
+        if (!i) {
+            sev_vmsa_init(old, ap_entry, ap_stack + sizeof(ap_stack));
+            ap_ran = 0;
+            ok = !sev_rmpadjust((uintptr_t)old, 1, RMP_VMSA) &&
+                 !sev_ap_create(old, 1, 0) && sev_wait(&ap_ran, 1);
+        }
+        sev_vmsa_init(new, ap_entry, ap_stack + sizeof(ap_stack));
+        ok = ok && !sev_rmpadjust((uintptr_t)new, 1, RMP_VMSA);
+        if (i & 2) {
+            ok = ok && !sev_ap_destroy(1, 0) &&
+                 !sev_rmpadjust((uintptr_t)old, 1, 0);
+        }
+        ap_ran = 0;
+        ok = ok && !sev_ap_create(new, 1, 0);
+        if (!(i & 2)) {
+            ok = ok && !sev_rmpadjust((uintptr_t)old, 1, 0);
+        }
+        ok = ok && sev_wait(&ap_ran, 1);
+    }
+    return ok;
+}
+
 int main(void)
 {
     /* volatile, to be read as the AP wrote it */
@@ -121,6 +156,7 @@ int main(void)
     sev_check("RMPADJUST while the AP runs", adjust_until(RMP_VMSA, 3), 3);
     ap_halt = 1;
     sev_check("RMPADJUST once it halts", adjust_until(0, 0), 0);
+    sev_check("RMPADJUST once it is stopped", stops_at_once(), true);
 
     /*
      * KVM takes no VMSA that a 2 MiB page starts with, for AMD's erratum

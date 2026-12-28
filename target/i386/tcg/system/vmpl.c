@@ -41,6 +41,7 @@
 
 /* A request for a vCPU, which that one carries out: to run the VMSA, or not. */
 typedef struct APCreation {
+    CPUState *cs;
     bool create;
     uint8_t vmpl;
     uint64_t vmsa;
@@ -584,6 +585,24 @@ static void vmpl_request_self(CPUState *cs, run_on_cpu_data data)
     vmpl_request(cs, c, true);
 }
 
+/*
+ * While no vCPU runs, on the one that asks: once that goes on, the other one
+ * must not run from the VMSA that it had any more (56421 rev. 2.04, 4.1.9),
+ * and the guest can change the page.
+ */
+static void vmpl_request_stop(CPUState *cs, run_on_cpu_data data)
+{
+    APCreation *c = data.host_ptr;
+    X86CocoVCPU *coco = &cpu_env(c->cs)->coco;
+
+    BQL_LOCK_GUARD();
+    coco->vmpls[c->vmpl].vmsa = 0;
+    if (coco->slot == c->vmpl) {
+        vmpl_offline(c->cs);
+    }
+    async_run_on_cpu(c->cs, vmpl_request_other, data);
+}
+
 /* INIT, which an AP that was created for it waits for. */
 void x86_snp_init_ipi(CPUX86State *env)
 {
@@ -651,13 +670,18 @@ bool x86_snp_ap_creation(CPUX86State *env, uint64_t info1, hwaddr vmsa,
     }
     c = g_new(APCreation, 1);
     *c = (APCreation) {
+        .cs = cs,
         .create = request == 1,
         .vmpl = vmpl,
         .vmsa = vmsa,
         .features = features,
     };
-    async_run_on_cpu(cs, cs == env_cpu(env) ? vmpl_request_self
-                                            : vmpl_request_other,
-                     RUN_ON_CPU_HOST_PTR(c));
+    if (cs == env_cpu(env)) {
+        async_run_on_cpu(cs, vmpl_request_self, RUN_ON_CPU_HOST_PTR(c));
+    } else {
+        env->coco.leaving = true;
+        async_safe_run_on_cpu(env_cpu(env), vmpl_request_stop,
+                              RUN_ON_CPU_HOST_PTR(c));
+    }
     return true;
 }

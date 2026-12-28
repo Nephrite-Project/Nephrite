@@ -184,6 +184,8 @@ uint32_t sev_pvalidate(uint64_t addr, bool huge, bool validate);
  * APIC ID and its VMPL, right now: SW_EXITINFO1, 0 for success.
  */
 uint32_t sev_ap_create(uint64_t *vmsa, uint32_t apic_id, unsigned int vmpl);
+/* The same for the vCPU to run from no VMSA at VMPL any more. */
+uint32_t sev_ap_destroy(uint32_t apic_id, unsigned int vmpl);
 /* Waits for a while for *FLAG to be VAL. */
 /* volatile, as another vCPU writes it */
 bool sev_wait(const volatile uint32_t *flag, uint32_t val);

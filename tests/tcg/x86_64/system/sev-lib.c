@@ -34,6 +34,7 @@
 #define EXIT_PSC            0x80000010
 #define EXIT_AP_CREATION    0x80000013
 #define AP_CREATE           1
+#define AP_DESTROY          2
 
 int sev_errors;
 uint64_t sev_ghcb = SEV_GHCB;
@@ -353,6 +354,12 @@ uint32_t sev_ap_create(uint64_t *vmsa, uint32_t apic_id, unsigned int vmpl)
     return sev_event(EXIT_AP_CREATION,
                      (uint64_t)apic_id << 32 | vmpl << 16 | AP_CREATE,
                      (uintptr_t)vmsa, vmsa[VMSA_FEATURES]);
+}
+
+uint32_t sev_ap_destroy(uint32_t apic_id, unsigned int vmpl)
+{
+    return sev_event(EXIT_AP_CREATION,
+                     (uint64_t)apic_id << 32 | vmpl << 16 | AP_DESTROY, 0, 0);
 }
 
 /* volatile, as another vCPU writes it */

@@ -2891,7 +2891,7 @@ typedef struct X86CocoVCPU {
     /* Which of them the hypervisor runs: VMPL is what the VMSA says. */
     uint8_t slot;
     uint8_t *launched;
-    /* The VMGEXIT asked for another VMPL. */
+    /* The VMGEXIT asked for what is done once the vCPU has left it. */
     bool leaving;
     /*
      * Alternate Injection: the vCPU takes events from its VMSA, whose EVENTINJ
