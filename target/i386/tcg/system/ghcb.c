@@ -869,9 +869,11 @@ static void ghcb_event(GHCB *g)
     case GHCB_EXIT_JUMP_TABLE:
         /*
          * Table 7 has it unsupported for SEV-SNP guests, but KVM serves it,
-         * and edk2, which asks for it there too, ends at an error.
+         * and edk2 asks for it there too.
          */
-        if (g->info1 == 0) {
+        if (snp && x86_coco.strict) {
+            ghcb_malformed(g, GHCB_ERR_EVENT);
+        } else if (g->info1 == 0) {
             ap_jump_table = g->info2;
         } else if (g->info1 == 1) {
             ghcb_result(g, 0, ap_jump_table);

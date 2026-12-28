@@ -296,7 +296,8 @@ sev_strict = ['^PASS',
               'GHCB to register .* is private',
               'was not registered',
               '^PASS',
-              'MSR protocol request 0x1080 .* reserved bits']
+              'MSR protocol request 0x1080 .* reserved bits',
+              '^PASS']
 foreach n: range(sev_strict.length())
   sev_tests += [['sev-snp-strict.c', '-' + n.to_string(),
                  ['-DSTRICT_CASE=' + n.to_string()],

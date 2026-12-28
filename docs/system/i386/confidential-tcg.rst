@@ -78,6 +78,8 @@ kind of access, and the instruction. For SEV-SNP guests, that is
 It also answers a page state change with an error that has reserved bits set or
 an operation that the GHCB's specification does not define, which KVM takes for
 done, and stops a guest whose request by the GHCB's MSR has reserved bits set.
+The AP Jump Table event, which the specification does not have for SEV-SNP
+guests, but KVM serves, is an unsupported one there.
 
 The exception is the firmware's own image, which the host has as private and
 edk2 looks for flash in by shared accesses: these convert it, with a message
