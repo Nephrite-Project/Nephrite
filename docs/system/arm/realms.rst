@@ -30,7 +30,7 @@ The ``virt`` machine runs one with the ``rme-guest`` object::
         -machine virt,confidential-guest-support=realm0 \
         -object rme-guest,id=realm0 \
         -kernel Image -append "console=ttyAMA0" \
-        -device virtio-blk-pci,drive=disk0,iommu_platform=on ...
+        -device virtio-blk-pci,drive=disk0 ...
 
 The object's ``measurement-algorithm``, ``sha512`` or ``sha256``, is that of the
 Realm's measurements, and its ``personalization-value``, up to 64 bytes encoded
@@ -57,7 +57,8 @@ prints none of these; ``-cpu max`` and the default memory map make it bit 40.
   address has to say so, such as ``earlycon=pl011,mmio32,0x10009000000``.
 * Devices reach only the memory that the Realm shares, by either address. Their
   DMA to its own memory reads zeroes and writes nothing, with a message under
-  ``-d guest_errors``; virtio devices need ``iommu_platform=on``.
+  ``-d guest_errors``. Virtio devices have ``iommu_platform=on`` by default
+  there, by which they use the memory that is shared with them.
 * ID_AA64PFR0_EL1 has the Realm Management Extension, by which edk2 tells that
   it may be in a Realm before it asks the RSI.
 * PSCI and the RSI are there by SMC. HVC is undefined, and the host call has no

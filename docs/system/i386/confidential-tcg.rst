@@ -57,7 +57,8 @@ A TD, whose processor has to be an Intel one:
         -vga none -bios OVMF.fd
 
 As on the real platforms, devices that use DMA have to go by the guest's shared
-memory: virtio devices need ``iommu_platform=on,disable-legacy=on``.
+memory. Virtio devices do so with ``iommu_platform=on,disable-legacy=on``, which
+is what they have by default in such a machine.
 
 A strict host
 -------------
@@ -107,9 +108,8 @@ SEV-ES
     raise #VC. The hypervisor answers VMGEXIT by protocol version 2 of the
     Guest-Hypervisor Communication Block, through the MSR and the page, holds
     APs for their reset, and starts them from the VMSA they were launched
-    with. The DebugSwap feature can be set. INVLPGB and TLBSYNC work on
-    processors of Family 19h and later although CPUID does not have them, as no
-    hypervisor can turn them off there.
+    with. INVLPGB and TLBSYNC work on processors of Family 19h and later although
+    CPUID does not have them, as no hypervisor can turn them off there.
 
 SEV-SNP
     Pages are private or shared, and private ones are used only once validated.
@@ -122,7 +122,8 @@ SEV-SNP
     messages to the firmware: attestation reports (version 5), derived keys,
     the CPUID check, and the TSC's parameters, with Secure TSC (``secure-tsc``,
     ``tsc-frequency``). The extended guest request comes with an empty
-    certificate table.
+    certificate table. With ``debug-swap=on``, the guest has the DebugSwap
+    feature.
     With ``secure-avic=on``, which takes ``-cpu EPYC-Venice``, the guest has
     its local APIC in a page of its own memory, by the x2APIC's MSRs alone, and
     says which interrupts the hypervisor can ask for. Until it enables that
