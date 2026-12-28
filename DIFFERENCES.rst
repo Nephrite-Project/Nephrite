@@ -798,6 +798,8 @@ Memory and KVM:
   that the file is to have.
 * A SEV-SNP guest whose IGVM file sets SEV features beyond SNPActive starts anew
   at a reset, where it stopped for good.
+* The memory that an IGVM file brings goes at a reset, so that another file,
+  from the ``vm-launch-update`` device, can be loaded; that aborted.
 
 Tools:
 
