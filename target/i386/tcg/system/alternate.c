@@ -121,13 +121,15 @@ static bool alternate_virq(const CPUX86State *env)
     return ctl_has_irq((CPUX86State *)env) && x86_cpu_interrupts_enabled(env);
 }
 
-/* Whether something waits for the vCPU: REQUEST has the hypervisor's part. */
+/*
+ * Whether something waits for the vCPU: REQUEST has the hypervisor's part, of
+ * which a machine check is the vCPU's rather than one VMPL's.
+ */
 bool x86_alternate_pending(const CPUX86State *env, int request)
 {
     return (env->coco.inject & EVENTINJ_V) || alternate_vnmi(env) ||
            alternate_virq(env) ||
-           ((request & (CPU_INTERRUPT_HARD | CPU_INTERRUPT_NMI |
-                        CPU_INTERRUPT_MCE)) && x86_snp_event_vmpl(env) >= 0);
+           ((request & CPU_INTERRUPT_MCE) && x86_snp_event_vmpl(env) >= 0);
 }
 
 /* EVENTINJ, before the first instruction and whatever blocks events (15.20). */
@@ -164,18 +166,13 @@ bool x86_alternate_event(CPUX86State *env, int request)
         alternate_inject(env);
         return true;
     }
-    if (request & (CPU_INTERRUPT_HARD | CPU_INTERRUPT_NMI |
-                   CPU_INTERRUPT_MCE)) {
-        int vmpl = x86_snp_event_vmpl(env);
-
-        if (vmpl >= 0) {
-            /*
-             * The hypervisor runs the VMPL that can take it, which goes on
-             * from where it asked for this one.
-             */
-            x86_snp_leave(env, vmpl, SVM_EXIT_INTR);
-            return false;
-        }
+    if ((request & CPU_INTERRUPT_MCE) && x86_snp_event_vmpl(env) >= 0) {
+        /*
+         * The hypervisor runs the VMPL that can take it, which goes on from
+         * where it asked for this one.
+         */
+        x86_snp_poll(env);
+        return false;
     }
     if (alternate_vnmi(env)) {
         env->int_ctl = (env->int_ctl & ~V_NMI_PENDING_MASK) |

@@ -208,6 +208,9 @@ void x86_cpu_poll_during_halt(CPUState *cpu)
         bql_lock();
         apic_poll_irq(x86_cpu->apic_state);
         cpu_reset_interrupt(cpu, CPU_INTERRUPT_POLL);
+        if (x86_coco.multi_vmpl) {
+            x86_snp_poll(env);
+        }
         bql_unlock();
     }
     /*
@@ -296,6 +299,9 @@ bool x86_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
     case CPU_INTERRUPT_POLL:
         cpu_reset_interrupt(cs, CPU_INTERRUPT_POLL);
         apic_poll_irq(cpu->apic_state);
+        if (x86_coco.multi_vmpl) {
+            x86_snp_poll(env);
+        }
         break;
     case CPU_INTERRUPT_SIPI:
         cpu_reset_interrupt(cs, CPU_INTERRUPT_SIPI);

@@ -99,7 +99,10 @@ void x86_cpu_apic_realize(X86CPU *cpu, Error **errp)
     if (cpu->apic_state == NULL) {
         return;
     }
-    qdev_realize(DEVICE(cpu->apic_state), NULL, errp);
+    if (!qdev_realize(DEVICE(cpu->apic_state), NULL, errp) ||
+        (tcg_enabled() && !x86_coco_apic_realize(cpu, errp))) {
+        return;
+    }
 
     /* TCG: the registers for this CPU's accesses wherever it moves them. */
     if (tcg_enabled() && cpu->own_pages) {

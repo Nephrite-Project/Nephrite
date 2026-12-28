@@ -19,6 +19,18 @@ uint8_t cpu_get_apic_tpr(APICCommonState *s);
 void apic_init_reset(APICCommonState *s);
 void apic_sipi(APICCommonState *s);
 void apic_poll_irq(APICCommonState *s);
+/* Whether it has an interrupt that the CPU's RFLAGS.IF alone can block. */
+bool apic_has_interrupt(APICCommonState *s);
+/*
+ * A SEV-SNP guest's vCPU that runs at several VMPLs has an APIC for each: S,
+ * one of them, is that of the VMPL that it runs at from now on. IPIs stay
+ * within a VMPL, and one VMPL gets what devices send: VMPL, or, where that is
+ * negative, the least privileged one that has enabled an APIC so far.
+ */
+void apic_select(APICCommonState *s);
+void apic_set_device_vmpl(int vmpl);
+/* The APIC of S's CPU that the pins and the messages of devices reach. */
+APICCommonState *apic_for_devices(APICCommonState *s);
 void apic_write_eoi(APICCommonState *s);
 /*
  * Moves all vectors that wait to IRR, for a guest whose APIC is not this one;

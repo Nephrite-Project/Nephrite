@@ -134,6 +134,9 @@
 #define APIC_SV_DIRECTED_IO             (1 << 12)
 #define APIC_SV_ENABLE                  (1 << 8)
 
+/* The VMPLs that SEV-SNP has. */
+#define APIC_VMPL_NB                    4
+
 #define VAPIC_ENABLE_BIT                0
 #define VAPIC_ENABLE_MASK               (1 << VAPIC_ENABLE_BIT)
 
@@ -169,6 +172,11 @@ struct APICCommonState {
 
     MemoryRegion io_memory;
     X86CPU *cpu;
+    /*
+     * The VMPL that it is for, where a SEV-SNP guest's vCPU runs at several: 0
+     * for all others.
+     */
+    uint8_t vmpl;
     uint64_t apicbase;
     /* Its halves, for migration alone, the high one in a subsection */
     uint32_t apicbase_low;
@@ -212,6 +220,8 @@ struct APICCommonState {
     int64_t initial_count_load_time;
     bool timer_stopped; /* the count reached 0 and no mode change restarts it */
     int64_t next_time;
+    /* IA32_TSC_DEADLINE, which for VMPL 0 is in the CPU's state. */
+    uint64_t tsc_deadline;
     QEMUTimer *timer;
     int64_t timer_expiry;
     int sipi_vector;

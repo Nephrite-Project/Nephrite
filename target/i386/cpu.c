@@ -11511,6 +11511,11 @@ static void x86_cpu_unrealizefn(DeviceState *dev)
     qemu_unregister_reset(x86_cpu_machine_reset_cb, dev);
 #endif
 
+#ifndef CONFIG_USER_ONLY
+    if (tcg_enabled()) {
+        x86_coco_apic_unrealize(cpu);
+    }
+#endif
     if (cpu->apic_state) {
         object_unparent(OBJECT(cpu->apic_state));
         cpu->apic_state = NULL;

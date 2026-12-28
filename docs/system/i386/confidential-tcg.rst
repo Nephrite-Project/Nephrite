@@ -144,16 +144,14 @@ SEV-SNP
     guest gives it a VMSA for by AP creation, one at a time, as software at
     VMPL0 like an SVSM needs. SNP Run VMPL switches, by the GHCB or its MSR,
     and the VMSA of the VMPL that is left has its registers and the exit code
-    in the guest's memory. Each VMPL has a GHCB and a doorbell page of its own.
-    A vCPU that gets a VMSA for another VMPL from another vCPU runs that one at
-    once; one that makes it for itself goes on until it asks. The guest can
-    also ask for the APIC IDs and unregister its GHCB.
+    in the guest's memory. Each VMPL has a GHCB, a doorbell page, and a local
+    APIC of its own. The guest can also ask for the APIC IDs and unregister its
+    GHCB. `Several VMPLs`_ says what the hypervisor does by itself.
     With ``alternate-injection=on``, which goes with ``multi-vmpl=on``, those
     VMSAs can have Alternate Injection: a vCPU then takes the events that the
     software at VMPL0 leaves in EVENTINJ and VINTR_CTRL, and none from the
-    hypervisor, which goes back to the VMPL that asked for this one when it has
-    any. A VMSA that VINTR_CTRL has as busy is not run, and the VMPL that asked
-    for it goes on.
+    hypervisor: what the APIC of that VMPL gets stays there. A VMSA that
+    VINTR_CTRL has as busy is not run, and the VMPL that asked for it goes on.
     With ``vmsa-reg-prot=on``, the guest has VMSA register protection: the
     quadwords of a VMSA that the secrets page's bitmap names are XORed with the
     nonce there, which is another one at each exit. The bitmap differs between
@@ -225,6 +223,54 @@ both with the C-bit and without it. Processors without the coherency that CPUID
 Fn8000_001F_EAX bit 10 has, those before ``EPYC-Milan`` among them, need them
 flushed when a page changes, which a guest may get away without here.
 
+Several VMPLs
+-------------
+
+The documents say how a SEV-SNP guest asks for another VMPL of a vCPU, but not
+what a hypervisor does with interrupts and with a vCPU that has several VMPLs to
+run, and Linux 7.3's KVM runs only one. With ``multi-vmpl=on``, Nephrite's does
+what the COCONUT-SVSM needs of its hosts:
+
+* Each VMPL of a vCPU has a local APIC, with its registers, mode, timer, and
+  interrupts, which goes on while another VMPL runs. TPR and CR8 are those of
+  the VMPL. It is as after a reset at first, but in x2APIC mode where the VMSA
+  has Restricted Injection or Secure AVIC. IPIs, among them NMI, INIT, and SIPI,
+  reach the APICs of the same VMPL on other vCPUs.
+* The interrupts of devices, which are MSIs and those of the I/O APIC and the
+  PIC, and the NMIs of the monitor's ``nmi`` go to the APICs of one VMPL: the
+  least privileged one that has enabled its APIC on any vCPU so far, by the
+  spurious interrupt vector register, but for those with Alternate Injection.
+  That is an SVSM's until the guest that it starts enables one, and then that
+  guest's.
+* A VMPL runs until it asks for another one, or until there is an event for a
+  more privileged one that it could take right away: an interrupt that its APIC
+  would deliver and RFLAGS.IF, as it left it, allows, an NMI that is not
+  blocked, or a reason for #HV where its doorbell page has NoFurtherSignal
+  clear. The VMPL that is left then has the exit code of an interrupt in its
+  VMSA, or that of HLT where it halted, and goes on from there once it is asked
+  for. What comes for a less privileged VMPL waits until that one runs.
+* A VMPL that halts, holds for a SIPI, or waits for one does so until it has
+  what it waits for, however often other VMPLs run in between: the vCPU sleeps
+  when it is asked for meanwhile. Only the call of a less privileged VMPL ends
+  such a wait by itself.
+* A VMPL that gets a VMSA from another vCPU, or a SIPI, runs without being asked
+  for. It takes the place of a less privileged one at once. A more privileged
+  one goes on, but its HLT ends, once, for the software there to ask for the new
+  one, as SVSMs do; when it halts again without having done so, or where nothing
+  has run there yet, the new one runs. A VMSA that a vCPU makes for itself
+  waits until that vCPU asks for it.
+
+The COCONUT-SVSM's IGVM file for QEMU runs so, with the firmware and the
+operating system at VMPL2, in a Nephrite built with IGVM support:
+
+.. parsed-literal::
+
+    |qemu_system_x86| \\
+        -accel tcg -cpu EPYC-Milan \\
+        -machine q35,confidential-guest-support=snp0,igvm-cfg=igvm0 \\
+        -object sev-snp-guest,id=snp0,cbitpos=51,reduced-phys-bits=1,multi-vmpl=on \\
+        -object igvm-cfg,id=igvm0,file=coconut-qemu.igvm
+
 Checking what the firmware signs
 --------------------------------
 
@@ -257,7 +303,11 @@ What is not emulated
   can have: ReflectVC, VmgexitParameter, PMC and IBS virtualization, Guest
   Intercept Control, SMT Protection, and those that nothing here would come of,
   PreventHostIBS, BTBIsolation, and IbpbOnEntry. Of the GHCB's events, SNP TIO
-  Guest Request, as there are no such devices.
+  Guest Request, as there are no such devices, and those from 8000_001Bh to
+  8000_001Dh, by which the COCONUT-SVSM has a hypervisor tell it of interrupts
+  for a VMPL with Alternate Injection, as no document of AMD's has them. An IGVM
+  file built for that (``--alt-injection``) ends at the start, as the
+  hypervisor's features do not have them either.
 * TDX: L2 VMs, as KVM starts no TD with any: NUM_L2_VMS is 0, and TDG.VP.ENTER
   and its like refuse every VM. Service TDs and migration, sealing, TD signing,
   TDX Connect, page release, and enhanced interrupt virtualization, whose bits
