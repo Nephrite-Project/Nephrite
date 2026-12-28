@@ -306,6 +306,32 @@ static void x86_machine_set_bus_lock_ratelimit(Object *obj, Visitor *v,
     visit_type_uint64(v, name, &x86ms->bus_lock_ratelimit, errp);
 }
 
+static void x86_machine_get_device_plane(Object *obj, Visitor *v,
+                                         const char *name, void *opaque,
+                                         Error **errp)
+{
+    int64_t plane = X86_MACHINE(obj)->device_plane;
+
+    visit_type_int(v, name, &plane, errp);
+}
+
+static void x86_machine_set_device_plane(Object *obj, Visitor *v,
+                                         const char *name, void *opaque,
+                                         Error **errp)
+{
+    int64_t plane;
+
+    if (!visit_type_int(v, name, &plane, errp)) {
+        return;
+    }
+    if (plane < 0 || plane > 3) {
+        error_setg(errp, "%s has to be a VMPL, 0 to 3",
+                   X86_MACHINE_DEVICE_PLANE);
+        return;
+    }
+    X86_MACHINE(obj)->device_plane = plane;
+}
+
 static void machine_get_sgx_epc(Object *obj, Visitor *v, const char *name,
                                 void *opaque, Error **errp)
 {
@@ -349,6 +375,7 @@ static void x86_machine_initfn(Object *obj)
     x86ms->oem_id = g_strndup(ACPI_BUILD_APPNAME6, 6);
     x86ms->oem_table_id = g_strndup(ACPI_BUILD_APPNAME8, 8);
     x86ms->bus_lock_ratelimit = 0;
+    x86ms->device_plane = -1;
     x86ms->above_4g_mem_start = 4 * GiB;
 }
 
@@ -418,6 +445,13 @@ static void x86_machine_class_init(ObjectClass *oc, const void *data)
                               x86_machine_set_bus_lock_ratelimit, NULL, NULL);
     object_class_property_set_description(oc, X86_MACHINE_BUS_LOCK_RATELIMIT,
             "Set the ratelimit for the bus locks acquired in VMs");
+
+    object_class_property_add(oc, X86_MACHINE_DEVICE_PLANE, "int",
+                              &int_type_info, x86_machine_get_device_plane,
+                              x86_machine_set_device_plane, NULL, NULL);
+    object_class_property_set_description(oc, X86_MACHINE_DEVICE_PLANE,
+            "The VMPL of a SEV-SNP guest with multi-vmpl=on that the "
+            "interrupts of devices go to");
 
     object_class_property_add(oc, "sgx-epc", "SgxEPC", &SgxEPCList_type_info,
                               machine_get_sgx_epc, machine_set_sgx_epc,

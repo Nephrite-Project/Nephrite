@@ -37,7 +37,7 @@ void sev_fw_set_virtual_tom(uint64_t vtom);
  * Whether the hypervisor runs vCPUs at several VMPLs, and which SEV_FEATURES
  * those beyond VMPL0 can have more than the launch's.
  */
-void sev_fw_set_multi_vmpl(bool on, uint64_t features);
+void sev_fw_set_multi_vmpl(bool on, uint64_t features, int device_vmpl);
 /* After sev_fw_init(): whether pages change hands without a request. */
 void sev_fw_set_implicit_conversion(bool on);
 /*

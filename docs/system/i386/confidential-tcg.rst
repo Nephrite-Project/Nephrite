@@ -237,11 +237,13 @@ what the COCONUT-SVSM needs of its hosts:
   has Restricted Injection or Secure AVIC. IPIs, among them NMI, INIT, and SIPI,
   reach the APICs of the same VMPL on other vCPUs.
 * The interrupts of devices, which are MSIs and those of the I/O APIC and the
-  PIC, and the NMIs of the monitor's ``nmi`` go to the APICs of one VMPL: the
-  least privileged one that has enabled its APIC on any vCPU so far, by the
-  spurious interrupt vector register, but for those with Alternate Injection.
-  That is an SVSM's until the guest that it starts enables one, and then that
-  guest's.
+  PIC, and the NMIs of the monitor's ``nmi`` go to the APICs of one VMPL, which
+  the machine's option ``device-plane`` names: ``-machine
+  q35,device-plane=2,...``. Without it, that is the least privileged VMPL that
+  has enabled its APIC on any vCPU so far, by the spurious interrupt vector
+  register, but for those with Alternate Injection: an SVSM's until the guest
+  that it starts enables one, and then that guest's. An SVSM that has devices of
+  its own interrupt it needs the option.
 * A VMPL runs until it asks for another one, or until there is an event for a
   more privileged one that it could take right away: an interrupt that its APIC
   would deliver and RFLAGS.IF, as it left it, allows, an NMI that is not

@@ -56,6 +56,11 @@ typedef struct X86CocoState {
      */
     bool multi_vmpl;
     uint64_t vmpl_features;
+    /*
+     * The VMPL whose APICs the interrupts of devices go to, as the user has it,
+     * or -1.
+     */
+    int device_vmpl;
     /* The host converts no page that the guest did not ask it to. */
     bool strict;
 } X86CocoState;

@@ -130,8 +130,7 @@ sev_guests = {
   'sev-es': 'sev-guest,policy=0x5',
   'sev-snp': 'sev-snp-guest',
 }
-sev_args = ['-machine', 'q35,confidential-guest-support=sev0',
-            '-smp', '2', '-display', 'none', '-vga', 'none',
+sev_args = ['-smp', '2', '-display', 'none', '-vga', 'none',
             '-nodefaults', '-no-reboot', '-d', 'guest_errors',
             '-device', 'isa-debugcon,chardev=stdio',
             '-chardev', 'stdio,id=stdio',
@@ -139,8 +138,8 @@ sev_args = ['-machine', 'q35,confidential-guest-support=sev0',
 expect_output = find_program('./expect-output.py')
 
 # The source, what its executable's name ends in with the flags that it takes,
-# the processor, the guest object's options, the line to wait for, and the kind
-# of guest where it is not SEV-SNP.
+# the processor, the guest object's options, the line to wait for, the kind of
+# guest where it is not SEV-SNP, and the machine's options.
 sev_tests = [
   ['sev-snp-rmp.c', '', [], 'EPYC-Milan', '', '^PASS'],
   ['sev-snp-rmp.c', '', [], 'EPYC-Genoa', '', '^PASS'],
@@ -217,11 +216,17 @@ sev_tests += [
    ',multi-vmpl=on,restricted-injection=on', '^PASS'],
 ]
 
-# The APIC of each of them.
+# The APIC of each of them, and which one a device's interrupt goes to.
 sev_apic = ',multi-vmpl=on,restricted-injection=on'
 sev_tests += [
   ['sev-snp-apic.c', '', [], 'EPYC-Milan', sev_apic, '^PASS'],
   ['sev-snp-apic.c', '', [], 'EPYC-Milan', ',multi-vmpl=on', '^PASS'],
+  ['sev-snp-apic.c', '-devices0', ['-DDEVICE_VMPL=0'], 'EPYC-Milan', sev_apic,
+   '^PASS', 'sev-snp', ',device-plane=0'],
+  ['sev-snp-apic.c', '-devices1', ['-DDEVICE_VMPL=1'], 'EPYC-Milan', sev_apic,
+   '^PASS', 'sev-snp', ',device-plane=1'],
+  ['sev-snp-apic.c', '', [], 'EPYC-Milan', '', 'needs a sev-snp-guest with',
+   'sev-snp', ',device-plane=1'],
 ]
 
 # VMPL supervisor shadow stacks.
@@ -315,11 +320,14 @@ endif
 sev_built = []
 foreach t: sev_tests
   exe = fs.stem(t[0]) + t[1]
-  kind = t.length() > 6 ? t[6] : 'sev-snp'
+  kind = t.get(6, 'sev-snp')
+  machine = t.get(7, '')
   setup = {
-    'test_name': '-'.join(exe, t[3] + t[4], kind).replace(',', '-')
-                                                 .replace('=', '-'),
-    'qemu_args': sev_args + ['-m', t[4].contains('virtual-tom') ? '4G' : '64',
+    'test_name': '-'.join(exe, t[3] + t[4] + machine, kind).replace(',', '-')
+                                                           .replace('=', '-'),
+    'qemu_args': sev_args + ['-machine',
+                             'q35,confidential-guest-support=sev0' + machine,
+                             '-m', t[4].contains('virtual-tom') ? '4G' : '64',
                              '-cpu', t[3], '-object', sev_guests[kind] +
                              ',id=sev0,cbitpos=51,reduced-phys-bits=1' + t[4],
                              '-bios'],
