@@ -893,8 +893,8 @@ static void ghcb_event(GHCB *g)
         break;
     case GHCB_EXIT_AP_CREATION:
         if (!snp || (!(uint16_t)g->info1 &&
-                     (env->coco.features & SVM_SEV_FEAT_RESTRICTED_INJ))) {
-            /* The INIT that a VMSA would wait for never comes then. */
+                     (g->rax & SVM_SEV_FEAT_RESTRICTED_INJ))) {
+            /* The INIT that the VMSA would wait for never comes to it. */
             ghcb_malformed(g, GHCB_ERR_EVENT);
         } else if (!x86_snp_ap_creation(env, g->info1, g->info2, g->rax)) {
             ghcb_malformed(g, GHCB_ERR_INPUT);

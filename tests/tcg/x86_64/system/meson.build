@@ -211,6 +211,12 @@ sev_tests += [
    ',multi-vmpl=on', 'the VMPL.s permissions do not allow .* never ends'],
 ]
 
+# An SVSM and its guest.
+sev_tests += [
+  ['sev-snp-svsm.c', '', [], 'EPYC-Milan',
+   ',multi-vmpl=on,restricted-injection=on', '^PASS'],
+]
+
 # VMPL supervisor shadow stacks.
 sev_sss = ',multi-vmpl=on,vmpl-sss=on'
 sev_tests += [

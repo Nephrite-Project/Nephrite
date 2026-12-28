@@ -232,6 +232,17 @@ int x86_snp_event_vmpl(const CPUX86State *env)
     return -1;
 }
 
+/* The VMSA that was to wait for an INIT is the one of its VMPL now. */
+static void vmpl_take_pending(CPUX86State *env)
+{
+    X86CocoVMPL *v = &env->coco.vmpls[env->coco.vmsa_vmpl];
+
+    env->coco.vmsa_pending = false;
+    v->vmsa = env->coco.vmsa_gpa;
+    v->features = env->coco.vmsa_features;
+    v->nmi_masked = false;
+}
+
 /*
  * SNP Run VMPL: false where the vCPU has no VMSA for VMPL. The vCPU goes on
  * there once it has left the VMGEXIT, before any interrupt, and comes back
@@ -239,7 +250,14 @@ int x86_snp_event_vmpl(const CPUX86State *env)
  */
 bool x86_snp_run_vmpl(CPUX86State *env, uint64_t vmpl)
 {
-    if (vmpl > 3 || !env->coco.vmpls[vmpl].vmsa) {
+    if (vmpl > 3) {
+        return false;
+    }
+    if (env->coco.vmsa_pending && env->coco.vmsa_vmpl == vmpl) {
+        /* It need not wait for the INIT that it was created for. */
+        vmpl_take_pending(env);
+    }
+    if (!env->coco.vmpls[vmpl].vmsa) {
         return false;
     }
     if (vmpl != env->coco.slot) {
