@@ -114,6 +114,28 @@ tests += {
   }
 }
 
+# Guests under a paravisor
+paravisor_tests = {
+  '-tdx': ['tdx', 'SapphireRapids', '-DTDX'],
+  '-sev-snp': ['sev-snp', 'EPYC-Milan', '-DSEV_SNP'],
+  '-private': ['tdx', 'SapphireRapids', '-DPRIVATE_ACCESS'],
+}
+foreach suffix, v: paravisor_tests
+  setup = {
+    'cflags': cflags + v[2],
+    'exe_name': 'paravisor' + suffix,
+    'qemu_args': ['-accel', 'tcg', '-cpu', v[1],
+                  '-machine', 'pc,confidential-guest-support=pv0',
+                  '-object', 'paravisor-guest,id=pv0,isolation=' + v[0]] +
+                 qemu_def_args
+  }
+  if suffix == '-private'
+    setup += {'wrapper': [find_program('./expect-stop.py'),
+                          'as shared memory']}
+  endif
+  tests += {'paravisor.c': setup}
+endforeach
+
 # Bare SEV, SEV-ES, and SEV-SNP guests, as firmware of their own.
 sev_cflags = ['-nostdlib',
               '-ffreestanding',

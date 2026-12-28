@@ -451,7 +451,7 @@ bool x86_mtrr_wb(CPUX86State *env, hwaddr pa)
     bool matched = false;
     int type;
 
-    if (!(env->features[FEAT_1_EDX] & CPUID_MTRR)) {
+    if (!(env->features[FEAT_1_EDX] & CPUID_MTRR) || x86_paravisor.shared) {
         return true;
     }
     if (!(env->mtrr_deftype & (1 << 11))) {
@@ -1788,6 +1788,9 @@ bool x86_cpu_tlb_fill(CPUState *cs, vaddr addr, int size,
             !coco_tlb_fill(env, &out, &attrs, addr, access_type, mmu_idx,
                            probe, translate, retaddr)) {
             return false;
+        }
+        if (unlikely(x86_paravisor.shared) && !out.avic) {
+            out.paddr = x86_paravisor_gpa(env, out.paddr, probe, retaddr);
         }
         /* Redirected pages keep the memory type of the address they had. */
         if (out.avic && out.mtrr) {

@@ -931,6 +931,9 @@ bool x86_cpu_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val)
     int pmu = x86_pmu_wrmsr(env, msr, val);
     int uintr;
 
+    if (x86_paravisor_ignores_wrmsr(msr)) {
+        return true;
+    }
     if (pmu >= 0) {
         return pmu;
     }
@@ -986,8 +989,13 @@ bool x86_cpu_wrmsr(CPUX86State *env, uint32_t msr, uint64_t val)
         uint64_t update_mask = x86_efer_writable(env);
         uint64_t old = env->efer;
 
-        if (x86_coco_is_sev_es(env)) {
+        if (x86_coco_is_sev_es(env) ||
+            (x86_paravisor.shared && !x86_paravisor.tdx)) {
             val &= ~MSR_EFER_SVME;
+        }
+        /* Table 23.2 of 354807-007US, which OpenHCL raises #GP for. */
+        if (x86_paravisor.tdx && !(val & MSR_EFER_NXE)) {
+            return false;
         }
 
         /*
@@ -1609,6 +1617,9 @@ bool x86_cpu_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *valp)
     int pmu = x86_pmu_rdmsr(env, msr, valp);
     int uintr;
 
+    if (x86_paravisor_rdmsr(msr, valp)) {
+        return true;
+    }
     if (pmu >= 0) {
         return pmu;
     }
@@ -1642,7 +1653,8 @@ bool x86_cpu_rdmsr(CPUX86State *env, uint32_t msr, uint64_t *valp)
     case MSR_EFER:
         val = env->efer;
         /* VMRUN takes a VMSA only with it (KVM's svm_set_efer()). */
-        if (x86_coco_is_sev_es(env)) {
+        if (x86_coco_is_sev_es(env) ||
+            (x86_paravisor.shared && !x86_paravisor.tdx)) {
             val |= MSR_EFER_SVME;
         }
         break;

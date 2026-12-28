@@ -7,6 +7,9 @@ i386_ss.add(files(
 ))
 i386_ss.add(when: 'CONFIG_SEV', if_true: files('host-cpu.c', 'confidential-guest.c'))
 i386_ss.add(when: 'CONFIG_TDX', if_true: files('host-cpu.c', 'confidential-guest.c'))
+# paravisor-guest, which needs neither
+i386_ss.add(when: ['CONFIG_TCG', 'CONFIG_SYSTEM_ONLY', 'TARGET_X86_64'],
+            if_true: files('confidential-guest.c'))
 
 # x86 cpu type
 i386_ss.add(when: 'CONFIG_KVM', if_true: files('xsave_helper.c', 'host-cpu.c'))

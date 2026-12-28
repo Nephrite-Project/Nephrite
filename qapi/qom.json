@@ -1261,6 +1261,37 @@
    'features': ['confidential-guest-reset']}
 
 ##
+# @ParavisorIsolation:
+#     What isolates a guest under a paravisor from the host.
+#
+# @sev-snp: AMD SEV-SNP
+#
+# @tdx: Intel TDX
+#
+# Since: 11.2
+##
+{ 'enum': 'ParavisorIsolation',
+  'data': [ 'sev-snp', 'tdx' ] }
+
+##
+# @ParavisorGuestProperties:
+#     Properties for paravisor-guest objects, which need TCG:
+#     confidential guests whose operating system runs under a
+#     paravisor, as Hyper-V's do, and finds little of what they are.
+#
+# @isolation: what the guest is told that it is
+#
+# @shared-bit: the bit of guest-physical addresses, from 39 to 51,
+#     that what the guest shares with the host has.  The processor's
+#     addresses end with that bit.  (default: 47)
+#
+# Since: 11.2
+##
+{ 'struct': 'ParavisorGuestProperties',
+  'data': { 'isolation': 'ParavisorIsolation',
+            '*shared-bit': 'uint8' } }
+
+##
 # @ThreadContextProperties:
 #     Properties for thread context objects.
 #
@@ -1387,6 +1418,7 @@
       'if': 'CONFIG_POSIX' },
     'monitor-hmp',
     'monitor-qmp',
+    'paravisor-guest',
     'pef-guest',
     'pkvm-guest',
     { 'name': 'pr-manager-helper',
@@ -1468,6 +1500,7 @@
                                       'if': 'CONFIG_POSIX' },
       'monitor-hmp':                'MonitorHMPProperties',
       'monitor-qmp':                'MonitorQMPProperties',
+      'paravisor-guest':            'ParavisorGuestProperties',
       'pr-manager-helper':          { 'type': 'PrManagerHelperProperties',
                                       'if': 'CONFIG_LINUX' },
       'qtest':                      'QtestProperties',

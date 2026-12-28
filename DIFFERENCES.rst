@@ -435,6 +435,9 @@ Confidential guests, on any Linux host, without any protection
   where a TD accesses private memory as shared memory or the other way around,
   instead of converting the page, and ``huge-pages=on``, for a host that maps
   private memory by 2 MiB.
+* Guests whose operating system runs under a paravisor, as those of Hyper-V, by
+  the ``paravisor-guest`` object: Hyper-V's CPUID leaves say what isolates the
+  guest, shared memory has one more address bit, and EFER.NXE stays set in a TD.
 
 
 New Arm features (TCG)

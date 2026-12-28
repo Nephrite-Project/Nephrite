@@ -74,25 +74,27 @@ void x86_coco_cpu_realize(X86CPU *cpu)
 uint64_t x86_coco_supported_features(FeatureWord w, uint64_t features)
 {
     FeatureWordInfo *wi = &feature_word_info[w];
+    bool protected = x86_coco.type >= X86_COCO_SEV_ES || x86_paravisor.shared;
 
-    if (x86_coco.type == X86_COCO_NONE || wi->type != CPUID_FEATURE_WORD) {
+    if ((x86_coco.type == X86_COCO_NONE && !x86_paravisor.shared) ||
+        wi->type != CPUID_FEATURE_WORD) {
         return features;
     }
     switch (w) {
     case FEAT_1_ECX:
         features &= ~(uint64_t)CPUID_EXT_VMX;
-        if (x86_coco.type >= X86_COCO_SEV_ES) {
+        if (protected) {
             features &= ~(uint64_t)CPUID_EXT_MONITOR;
         }
         break;
     case FEAT_8000_0001_ECX:
         features &= ~(uint64_t)(CPUID_EXT3_SVM | CPUID_EXT3_SKINIT);
-        if (x86_coco.type >= X86_COCO_SEV_ES) {
+        if (protected) {
             features &= ~(uint64_t)CPUID_EXT3_MWAITX;
         }
         break;
     case FEAT_8000_0008_EBX:
-        if (x86_coco.type >= X86_COCO_SEV_ES) {
+        if (protected) {
             features &= ~(uint64_t)CPUID_8000_0008_EBX_RDPRU;
         }
         break;
@@ -111,6 +113,13 @@ void x86_coco_cpu_reset(X86CPU *cpu)
 {
     CPUX86State *env = &cpu->env;
 
+    if (x86_paravisor.tdx) {
+        /*
+         * An L2 VM of a TD has EFER.NXE set for good (354807-007US, TD
+         * Partitioning, Table 23.2).
+         */
+        cpu_load_efer(env, MSR_EFER_NXE);
+    }
     if (x86_coco.type < X86_COCO_SEV_ES) {
         return;
     }
