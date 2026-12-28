@@ -488,7 +488,7 @@ void x86_snp_reset(CPUX86State *env)
     env_archcpu(env)->apic_state = env->coco.vmpls[0].apic;
     if (cpu_is_bsp(env_archcpu(env))) {
         /* Once for the guest, and not for a vCPU that is added later. */
-        apic_set_device_vmpl(-1);
+        apic_set_device_vmpl(x86_coco.device_vmpl);
     }
     env->coco.vmpls[0].vmsa = VMSA_LAUNCHED;
     env->coco.vmpls[0].features = x86_coco.features;

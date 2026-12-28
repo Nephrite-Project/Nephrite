@@ -4,9 +4,17 @@
  * The local APIC that each VMPL of a vCPU has, and what the hypervisor runs by
  * them, which the documents leave to it: docs/system/i386/confidential-tcg.rst
  * says what it does here. VMPL0 has Restricted Injection or not, and VMPL1 has
- * not. A device's interrupt goes to VMPL0 until VMPL1 enables its APIC.
+ * not. DEVICE_VMPL is the one that the user has a device's interrupt go to:
+ * without it, that is VMPL0 until VMPL1 enables its APIC.
  */
 #include "sev-lib.h"
+
+#ifdef DEVICE_VMPL
+#define FIRST_DEVICE_VMPL   DEVICE_VMPL
+#else
+#define FIRST_DEVICE_VMPL   0
+#define DEVICE_VMPL         1
+#endif
 
 #define EXIT_IOIO           0x7b
 #define EXIT_MSR            0x7c
@@ -253,7 +261,7 @@ static void __attribute__((noreturn)) vmpl1_main(void)
     call(DEVICE);
     apic_timer(VECTOR_A, 200 * MS);
     sev_check("VMPL1: a device's interrupt", INTERRUPT("hlt"),
-              VECTOR_B);
+              DEVICE_VMPL ? VECTOR_B : VECTOR_A);
     apic_write(APIC_TIMER_INITIAL, 0);
     apic_write(APIC_EOI, 0);
 
@@ -388,7 +396,7 @@ int main(void)
         sev_event(EXIT_DOORBELL, 1, DOORBELL, 0);
     }
     vmpl0_write(APIC_SVR, 0x1ff);
-    if (restricted) {
+    if (restricted && !FIRST_DEVICE_VMPL) {
         start_device();
         sev_check("a device's interrupt before VMPL1 has an APIC",
                   vmpl0_wait(), VECTOR_B);
@@ -440,7 +448,8 @@ int main(void)
     start_device();
     run_until("VMPL1 has an AP", DONE);
     if (restricted) {
-        sev_check("no device's interrupt at VMPL0", vmpl0_take(), 0);
+        sev_check("a device's interrupt at VMPL0", vmpl0_take(),
+                  DEVICE_VMPL ? 0 : VECTOR_B);
         sev_msr_event(MSR_X2APIC + (APIC_ICR >> 4), 1ULL << 32 | VECTOR_A);
         sev_check("no IPI from VMPL0 for it", sev_wait(&ap_state, VECTOR_A),
                   false);

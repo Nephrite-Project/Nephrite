@@ -92,6 +92,12 @@ struct X86MachineState {
     MemTxAttrs hpet_attrs;
 
     /*
+     * The VMPL of a SEV-SNP guest that takes the interrupts of devices, or -1
+     * for the least privileged one that has enabled an APIC.
+     */
+    int device_plane;
+
+    /*
      * Ratelimit enforced on detected bus locks in guest.
      * The default value of the bus_lock_ratelimit is 0 per second,
      * which means no limitation on the guest's bus locks.
@@ -108,6 +114,7 @@ struct X86MachineState {
 #define X86_MACHINE_OEM_ID           "x-oem-id"
 #define X86_MACHINE_OEM_TABLE_ID     "x-oem-table-id"
 #define X86_MACHINE_BUS_LOCK_RATELIMIT  "bus-lock-ratelimit"
+#define X86_MACHINE_DEVICE_PLANE        "device-plane"
 
 #define TYPE_X86_MACHINE   MACHINE_TYPE_NAME("x86")
 OBJECT_DECLARE_TYPE(X86MachineState, X86MachineClass, X86_MACHINE)

@@ -1187,9 +1187,12 @@ sev_snp_launch_start(SevCommonState *sev_common)
     }
 
     if (!kvm_enabled()) {
+        X86MachineState *x86ms = X86_MACHINE(qdev_get_machine());
+
         sev_fw_set_multi_vmpl(sev_snp_guest->multi_vmpl,
                               sev_snp_guest->alternate_injection ?
-                              SVM_SEV_FEAT_ALTERNATE_INJ : 0);
+                              SVM_SEV_FEAT_ALTERNATE_INJ : 0,
+                              x86ms->device_plane);
     } else if (sev_snp_guest->multi_vmpl ||
                sev_snp_guest->alternate_injection) {
         error_report("SEV-SNP: multi-vmpl=on and alternate-injection=on need "

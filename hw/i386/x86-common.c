@@ -104,6 +104,14 @@ void x86_cpus_init(X86MachineState *x86ms, int default_cpu_version)
         exit(EXIT_FAILURE);
     }
 
+    if (x86ms->device_plane > 0 &&
+        !(ms->cgs && object_dynamic_cast(OBJECT(ms->cgs), "sev-snp-guest") &&
+          object_property_get_bool(OBJECT(ms->cgs), "multi-vmpl", NULL))) {
+        error_report("%s=%d needs a sev-snp-guest with multi-vmpl=on",
+                     X86_MACHINE_DEVICE_PLANE, x86ms->device_plane);
+        exit(EXIT_FAILURE);
+    }
+
     if (kvm_enabled()) {
         kvm_set_max_apic_id(x86ms->apic_id_limit);
     }

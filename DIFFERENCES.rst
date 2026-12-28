@@ -381,7 +381,8 @@ Confidential guests, on any Linux host, without any protection
   the GHCB's events for the #HV doorbell page, IPIs, the timer, and APIC IDs.
 * SEV-SNP guests at several VMPLs, by ``multi-vmpl=on``: AP creation for each,
   SNP Run VMPL, and a local APIC for each, between which the vCPU goes as events
-  come, so that the COCONUT-SVSM runs with Linux as its guest.
+  come, so that the COCONUT-SVSM runs with Linux as its guest. The machine's
+  option ``device-plane=N`` says which one the interrupts of devices go to.
 * A SEV-SNP guest's IGVM file can have the VMSA of a vCPU in a page of the
   guest's memory, as that of the COCONUT-SVSM has.
 * Alternate Injection at VMPL1 to VMPL3 of such guests, by
