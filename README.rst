@@ -83,7 +83,8 @@ are unpacked:
 They are built on Arch Linux at the time of the release, and need its glibc
 and other libraries, such as GLib, pixman, GnuTLS, and libslirp, or later ones.
 Interfaces such as GTK, SDL, and SPICE are modules, which only need their
-libraries where they are used.
+libraries where they are used. The library that reads IGVM files is within the
+programs, and each release has its source as well.
 
 A release's files cannot change once it is out, which GitHub attests:
 
