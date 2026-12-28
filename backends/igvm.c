@@ -1241,25 +1241,20 @@ void qigvm_cleanup_memory(IgvmCfg *cfg)
     QTAILQ_FOREACH_SAFE(imr, &cfg->memory_regions, next, tmp) {
         trace_qigvm_cleanup_memory(imr->mr.name);
         QTAILQ_REMOVE(&cfg->memory_regions, imr, next);
+        /*
+         * The system's memory holds a reference as long as it has the region,
+         * and the next file may use its name and addresses at once.
+         */
+        memory_region_del_subregion(imr->mr.container, &imr->mr);
+        vmstate_unregister_ram(&imr->mr, NULL);
         object_unref(OBJECT(imr));
     }
-}
-
-static void qigvm_memory_region_finalize(Object *obj)
-{
-    IgvmMemoryRegion *imr = IGVM_MEMORY_REGION(obj);
-
-    if (imr->mr.container) {
-        memory_region_del_subregion(imr->mr.container, &imr->mr);
-    }
-    vmstate_unregister_ram(&imr->mr, NULL);
 }
 
 static const TypeInfo qigvm_memory_region_info = {
     .name = TYPE_IGVM_MEMORY_REGION,
     .parent = TYPE_OBJECT,
     .instance_size = sizeof(IgvmMemoryRegion),
-    .instance_finalize = qigvm_memory_region_finalize,
 };
 
 static void qigvm_register_types(void)
