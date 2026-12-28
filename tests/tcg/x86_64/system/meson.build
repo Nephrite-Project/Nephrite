@@ -285,8 +285,12 @@ sev_wrappers = {}
 if igvm.found()
   sev_tests += [
     ['sev-snp-igvm.c', '', [], 'EPYC-Milan', ',multi-vmpl=on', '^PASS'],
+    ['sev-snp-igvm.c', '-measure', [], 'EPYC-Milan', '',
+     'SNP_LAUNCH_FINISH .*Policy is not allowed'],
   ]
-  sev_wrappers += {'sev-snp-igvm': [find_program('./igvm-guest.py')]}
+  igvm_guest = find_program('./igvm-guest.py')
+  sev_wrappers += {'sev-snp-igvm': [igvm_guest],
+                   'sev-snp-igvm-measure': [igvm_guest, '--measure']}
 endif
 
 sev_built = []
