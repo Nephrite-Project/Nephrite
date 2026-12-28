@@ -15,6 +15,9 @@
 #define RSI_IPA_STATE_GET 0xc4000198
 #define RSI_VERSION_1_0   (1 << 16)
 
+#define PSCI_AFFINITY_INFO      0xc4000004
+#define PSCI_INVALID_PARAMETERS (-2)
+
 #define RIPAS_EMPTY 0
 #define RIPAS_RAM   1
 
@@ -72,6 +75,14 @@ int main(void)
           config[0] > 32 && config[0] <= 52);
     check("RAM", state((uint64_t)config) == RIPAS_RAM);
     check("no RAM at a device", state(UART) == RIPAS_EMPTY);
+
+    /* 0 says that the REC with this MPIDR is on. */
+    check("PSCI_AFFINITY_INFO of this REC",
+          rsi(PSCI_AFFINITY_INFO, 0, 0, 0) == 0);
+    check("PSCI_AFFINITY_INFO of a REC that does not exist",
+          rsi(PSCI_AFFINITY_INFO, 1, 0, 0) == PSCI_INVALID_PARAMETERS);
+    check("PSCI_AFFINITY_INFO of a cluster",
+          rsi(PSCI_AFFINITY_INFO, 0, 1, 0) == PSCI_INVALID_PARAMETERS);
 
     ml_printf("%d failures\n", failures);
     return failures;

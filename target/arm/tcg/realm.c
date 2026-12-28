@@ -771,6 +771,13 @@ bool arm_realm_smc(ARMCPU *cpu)
             return true;
         }
         return false;
+    case QEMU_PSCI_0_2_FN64_AFFINITY_INFO:
+        /* A Realm can only ask about one REC (B6.3.1.2). */
+        if ((uint32_t)x[2]) {
+            x[0] = QEMU_PSCI_RET_INVALID_PARAMS;
+            return true;
+        }
+        return false;
     default:
         if (realm_psci(x[0])) {
             return false;
