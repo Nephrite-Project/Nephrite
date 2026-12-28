@@ -488,6 +488,8 @@ static void elroy_pcihost_realize(DeviceState *dev, Error **errp)
                                      elroy_set_irq, elroy_pci_map_irq, s,
                                      &s->pci_mmio, &s->pci_io,
                                      PCI_DEVFN(0, 0), ELROY_IRQS, TYPE_PCI_BUS);
+    /* Astro's LMMIO and GMMIO windows, which this is seen through, do that. */
+    pci_bus_drop_master_abort(phb->bus);
 
     sysbus_init_mmio(sbd, &s->this_mem);
 

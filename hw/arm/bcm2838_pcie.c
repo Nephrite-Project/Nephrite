@@ -192,6 +192,7 @@ static void bcm2838_pcie_host_realize(DeviceState *dev, Error **errp)
                                      bcm2838_pcie_host_map_irq, s, &s->io_mmio,
                                      &s->io_ioport, 0, BCM2838_PCIE_NUM_IRQS,
                                      TYPE_PCIE_BUS);
+    pci_bus_drop_master_abort(pci->bus);
     qdev_realize(DEVICE(&s->root_port), BUS(pci->bus), &error_fatal);
 }
 

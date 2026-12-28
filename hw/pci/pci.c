@@ -760,12 +760,17 @@ static void pci_root_bus_internal_init(PCIBus *bus, DeviceState *parent,
     pci_host_bus_register(parent);
 }
 
-static void pci_bus_uninit(PCIBus *bus)
+void pci_bus_drop_master_abort(PCIBus *bus)
 {
     if (memory_region_is_mapped(&bus->master_abort_mem)) {
         memory_region_del_subregion(bus->address_space_mem,
                                     &bus->master_abort_mem);
     }
+}
+
+static void pci_bus_uninit(PCIBus *bus)
+{
+    pci_bus_drop_master_abort(bus);
     pci_host_bus_unregister(BUS(bus)->parent);
 }
 

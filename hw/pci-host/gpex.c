@@ -153,6 +153,9 @@ static void gpex_host_realize(DeviceState *dev, Error **errp)
                                      s, &s->io_mmio, &s->io_ioport, 0,
                                      s->num_irqs, TYPE_PCIE_BUS);
 
+    if (s->allow_unmapped_accesses) {
+        pci_bus_drop_master_abort(pci->bus);
+    }
     pci_bus_set_route_irq_fn(pci->bus, gpex_route_intx_pin_to_irq);
     qdev_realize(DEVICE(&s->gpex_root), BUS(pci->bus), &error_fatal);
 }
