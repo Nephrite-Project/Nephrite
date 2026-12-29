@@ -367,10 +367,9 @@ static int process_cq_ring(AioContext *ctx, AioHandlerList *ready_list)
     return num_ready;
 }
 
-/* This is where SQEs are submitted in the glib event loop */
-static void fdmon_io_uring_gsource_prepare(AioContext *ctx)
+/* Submit pending sqes without waiting for cqes */
+static void submit_sqes(AioContext *ctx)
 {
-    fill_sq_ring(ctx);
     if (io_uring_sq_ready(&ctx->fdmon_io_uring)) {
         int ret;
         do {
@@ -378,6 +377,13 @@ static void fdmon_io_uring_gsource_prepare(AioContext *ctx)
             ret = io_uring_submit(&ctx->fdmon_io_uring);
         } while (ret == -EINTR); /* Keep trying if syscall was interrupted */
     }
+}
+
+/* This is where SQEs are submitted in the glib event loop */
+static void fdmon_io_uring_gsource_prepare(AioContext *ctx)
+{
+    fill_sq_ring(ctx);
+    submit_sqes(ctx);
 }
 
 static bool fdmon_io_uring_gsource_check(AioContext *ctx)
@@ -436,6 +442,7 @@ static int fdmon_io_uring_wait(AioContext *ctx, AioHandlerList *ready_list,
 {
     struct __kernel_timespec ts;
     unsigned wait_nr = 1; /* block until at least one cqe is ready */
+    int num_ready;
     int ret;
 
     if (timeout == 0) {
@@ -470,7 +477,20 @@ static int fdmon_io_uring_wait(AioContext *ctx, AioHandlerList *ready_list,
 
     assert(ret >= 0);
 
-    return process_cq_ring(ctx, ready_list);
+    num_ready = process_cq_ring(ctx, ready_list);
+
+    /*
+     * If this is a thread that took the BQL while the main loop sleeps in
+     * poll(), such as a vCPU thread, then the main loop has already submitted
+     * its sqes and does not know that process_cq_ring() has consumed cqes.
+     * Submit the sqes that re-arm the file descriptors now.  ctx->notifier is
+     * one of them, without which aio_notify() cannot wake up the main loop.
+     */
+    if (qatomic_read(&ctx->notify_me) & 1) {
+        submit_sqes(ctx);
+    }
+
+    return num_ready;
 }
 
 static bool fdmon_io_uring_need_wait(AioContext *ctx)
