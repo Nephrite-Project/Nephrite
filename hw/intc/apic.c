@@ -460,6 +460,11 @@ bool is_x2apic_mode(APICCommonState *s)
 
 static int apic_set_base_check(APICCommonState *s, uint64_t val)
 {
+    /* The base ends at MAXPHYADDR (Intel SDM 325462-093 Vol. 3A, 13.4.4). */
+    if (val >> s->cpu->phys_bits) {
+        return -1;
+    }
+
     /*
      * An APIC that firmware locked in x2APIC mode stays in it (Intel SDM
      * 325462-093 Vol. 4, Table 2-2, IA32_XAPIC_DISABLE_STATUS).

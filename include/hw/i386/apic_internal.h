@@ -177,7 +177,10 @@ struct APICCommonState {
      * for all others.
      */
     uint8_t vmpl;
-    uint32_t apicbase;
+    uint64_t apicbase;
+    /* Its halves, for migration alone, the high one in a subsection */
+    uint32_t apicbase_low;
+    uint32_t apicbase_high;
     uint8_t id; /* legacy APIC ID */
     uint32_t initial_apic_id;
     uint8_t version;

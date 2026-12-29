@@ -525,7 +525,7 @@ typedef enum X86Seg {
 #define MSR_IA32_APICBASE_BSP           (1<<8)
 #define MSR_IA32_APICBASE_ENABLE        (1<<11)
 #define MSR_IA32_APICBASE_EXTD          (1 << 10)
-#define MSR_IA32_APICBASE_BASE          (0xfffffU<<12)
+#define MSR_IA32_APICBASE_BASE          MAKE_64BIT_MASK(12, 40)
 #define MSR_IA32_APICBASE_RESERVED \
         (~(uint64_t)(MSR_IA32_APICBASE_BSP | MSR_IA32_APICBASE_ENABLE \
                      | MSR_IA32_APICBASE_EXTD | MSR_IA32_APICBASE_BASE))

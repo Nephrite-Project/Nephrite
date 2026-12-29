@@ -532,7 +532,9 @@ Processor emulation (TCG):
   guests' page tables hold guest-physical addresses.
 * TCG's processors can move their local APIC's registers to another base
   address, after which their accesses to the default base no longer reach
-  them.
+  them. It can be anywhere in the physical address space (SDM Vol. 3A,
+  13.4.4); above 4 GiB, QEMU raises #GP on TCG, and cuts the base of a KVM
+  guest short where it migrates or sets the guest's registers.
 * The processor acknowledges the 8259 for its interrupts only where LINT0
   takes them in ExtINT mode, or as the INTR pin of a globally disabled local
   APIC; in fixed mode, LINT0 delivers its own vector instead of the 8259's

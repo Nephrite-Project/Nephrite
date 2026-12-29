@@ -381,7 +381,7 @@ static void dump_apic_interrupt(const char *name, uint32_t *ireg_tab,
 /* The APIC base and the mode it sets, which firmware may have locked. */
 static void dump_apic_base(APICCommonState *s)
 {
-    qemu_printf("BASE\t 0x%08x %s%s\n", s->apicbase,
+    qemu_printf("BASE\t 0x%08" PRIx64 " %s%s\n", s->apicbase,
                 !(s->apicbase & MSR_IA32_APICBASE_ENABLE) ? "disabled" :
                 s->apicbase & MSR_IA32_APICBASE_EXTD ? "x2APIC" : "xAPIC",
                 s->cpu->x2apic_locked ? ", locked" : "");
