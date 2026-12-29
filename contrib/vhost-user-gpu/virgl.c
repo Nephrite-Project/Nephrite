@@ -22,16 +22,24 @@ void
 vg_virgl_update_cursor_data(VuGpu *g, uint32_t resource_id,
                             gpointer data)
 {
-    uint32_t width, height;
-    uint32_t *cursor;
+    struct virgl_renderer_resource_info info = { };
+    struct virtio_gpu_box box = { .w = 64, .h = 64, .d = 1 };
+    struct iovec iov = {
+        .iov_base = data,
+        .iov_len = 64 * 64 * sizeof(uint32_t),
+    };
 
-    cursor = virgl_renderer_get_cursor_data(resource_id, &width, &height);
-    g_return_if_fail(cursor != NULL);
-    g_return_if_fail(width == 64);
-    g_return_if_fail(height == 64);
+    g_return_if_fail(virgl_renderer_resource_get_info(resource_id, &info) == 0);
+    g_return_if_fail(info.width == 64);
+    g_return_if_fail(info.height == 64);
 
-    memcpy(data, cursor, 64 * 64 * sizeof(uint32_t));
-    free(cursor);
+    /*
+     * virgl_renderer_get_cursor_data() returns the resources that have their
+     * first row at the top upside down.  Read the cursor as the guest would.
+     */
+    virgl_renderer_force_ctx_0();
+    virgl_renderer_transfer_read_iov(resource_id, 0, 0, 64 * sizeof(uint32_t),
+                                     0, (struct virgl_box *)&box, 0, &iov, 1);
 }
 
 static void
