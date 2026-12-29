@@ -767,6 +767,9 @@ Devices:
   device's decoding (PCI Local Bus Specification 3.0, 6.2.2). They
   answered there with both clear, so that another VGA on the same bus that
   an OS routed the ranges to did not get them.
+* ``virtio-gpu-gl``, ``virtio-vga-gl``, and ``vhost-user-gpu`` show the pointer
+  of guests that draw it with the virtual GPU the right way up. Those guests'
+  compositors, such as labwc and Sway, had it upside down.
 * Port 92h is 00h after a reset, its A20 gate included, which it kept.
 * A20 is masked only while both port 92h's FAST_A20 and the keyboard
   controller's A20GATE are 0, as the chipset combines them, and for every

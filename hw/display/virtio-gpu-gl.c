@@ -31,27 +31,35 @@ static void virtio_gpu_gl_update_cursor_data(VirtIOGPU *g,
                                              uint32_t resource_id)
 {
     VirtIOGPUGL *gl = VIRTIO_GPU_GL(g);
-    uint32_t width, height;
-    uint32_t pixels, *data;
+    QEMUCursor *cursor = s->current_cursor;
+    struct virgl_renderer_resource_info info = { };
+    struct virtio_gpu_box box = {
+        .w = cursor->width,
+        .h = cursor->height,
+        .d = 1,
+    };
+    uint32_t stride = cursor->width * sizeof(uint32_t);
+    struct iovec iov = {
+        .iov_base = cursor->data,
+        .iov_len = stride * cursor->height,
+    };
 
     if (gl->renderer_state != RS_INITED) {
         return;
     }
 
-    data = virgl_renderer_get_cursor_data(resource_id, &width, &height);
-    if (!data) {
+    if (virgl_renderer_resource_get_info(resource_id, &info) ||
+        info.width != cursor->width || info.height != cursor->height) {
         return;
     }
 
-    if (width != s->current_cursor->width ||
-        height != s->current_cursor->height) {
-        free(data);
-        return;
-    }
-
-    pixels = s->current_cursor->width * s->current_cursor->height;
-    memcpy(s->current_cursor->data, data, pixels * sizeof(uint32_t));
-    free(data);
+    /*
+     * virgl_renderer_get_cursor_data() returns the resources that have their
+     * first row at the top upside down.  Read the cursor as the guest would.
+     */
+    virgl_renderer_force_ctx_0();
+    virgl_renderer_transfer_read_iov(resource_id, 0, 0, stride, 0,
+                                     (struct virgl_box *)&box, 0, &iov, 1);
 }
 
 static void virtio_gpu_gl_flushed(VirtIOGPUBase *b)
