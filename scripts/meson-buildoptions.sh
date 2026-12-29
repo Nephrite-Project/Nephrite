@@ -132,6 +132,7 @@ meson_options_help() {
   printf "%s\n" '  gio             use libgio for D-Bus support'
   printf "%s\n" '  gnutls          GNUTLS cryptography support'
   printf "%s\n" '  gtk             GTK+ user interface'
+  printf "%s\n" '  gtk-wayland     pointer lock on Wayland for the gtk UI'
   printf "%s\n" '  guest-agent     Build Nephrite Guest Agent'
   printf "%s\n" '  guest-agent-msi Build MSI package for the Nephrite Guest Agent'
   printf "%s\n" '  hmp             HMP monitor support'
@@ -350,6 +351,8 @@ _meson_option_parse() {
     --disable-gnutls) printf "%s" -Dgnutls=disabled ;;
     --enable-gtk) printf "%s" -Dgtk=enabled ;;
     --disable-gtk) printf "%s" -Dgtk=disabled ;;
+    --enable-gtk-wayland) printf "%s" -Dgtk_wayland=enabled ;;
+    --disable-gtk-wayland) printf "%s" -Dgtk_wayland=disabled ;;
     --enable-guest-agent) printf "%s" -Dguest_agent=enabled ;;
     --disable-guest-agent) printf "%s" -Dguest_agent=disabled ;;
     --enable-guest-agent-msi) printf "%s" -Dguest_agent_msi=enabled ;;

@@ -1973,6 +1973,29 @@ if get_option('gtk') \
   endif
 endif
 
+gtk_wayland = not_found
+if get_option('gtk_wayland') \
+             .disable_auto_if(host_os != 'linux') \
+             .require(gtk.found(),
+                      error_message: 'cannot enable gtk_wayland if GTK is not available') \
+             .allowed()
+  gdk_wayland = dependency('gdk-wayland-3.0', version: '>=3.22.0',
+                           method: 'pkg-config',
+                           required: get_option('gtk_wayland'))
+  wayland_client = dependency('wayland-client',
+                              method: 'pkg-config',
+                              required: get_option('gtk_wayland'))
+  wayland_protocols = dependency('wayland-protocols', version: '>=1.1',
+                                 method: 'pkg-config',
+                                 required: get_option('gtk_wayland'))
+  wayland_scanner = find_program('wayland-scanner', native: true,
+                                 required: get_option('gtk_wayland'))
+  if gdk_wayland.found() and wayland_client.found() and \
+     wayland_protocols.found() and wayland_scanner.found()
+    gtk_wayland = declare_dependency(dependencies: [gdk_wayland, wayland_client])
+  endif
+endif
+
 x11 = dependency('x11', method: 'pkg-config', required: gtkx11.found())
 
 png = not_found
@@ -2491,6 +2514,7 @@ config_host_data.set('CONFIG_CURSES', curses.found())
 config_host_data.set('CONFIG_GBM', gbm.found())
 config_host_data.set('CONFIG_GIO', gio.found())
 config_host_data.set('CONFIG_GTK', gtk.found())
+config_host_data.set('CONFIG_GTK_WAYLAND', gtk_wayland.found())
 config_host_data.set('CONFIG_VTE', vte.found())
 config_host_data.set('CONFIG_HEXAGON_IDEF_PARSER', get_option('hexagon_idef_parser'))
 config_host_data.set('CONFIG_LIBATTR', have_old_libattr)
@@ -4996,6 +5020,7 @@ summary_info += {'D-Bus display':     dbus_display}
 summary_info += {'SDL support':       sdl}
 summary_info += {'SDL image support': sdl_image}
 summary_info += {'GTK support':       gtk}
+summary_info += {'GTK pointer lock on Wayland': gtk_wayland.found()}
 summary_info += {'pixman':            pixman}
 summary_info += {'VTE support':       vte}
 summary_info += {'PNG support':       png}

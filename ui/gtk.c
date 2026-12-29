@@ -146,6 +146,14 @@ static void gd_rebuild_vc_menu(GtkDisplayState *s);
 
 /** Utility Functions **/
 
+/* To be called when s->ptr_owner or its mouse mode changes */
+static void gd_update_pointer_lock(GtkDisplayState *s)
+{
+#ifdef CONFIG_GTK_WAYLAND
+    gd_wayland_update_lock(s);
+#endif
+}
+
 static VirtualConsole *gd_vc_find_by_menu(GtkDisplayState *s)
 {
     VirtualConsole *vc;
@@ -741,6 +749,7 @@ static void gd_mouse_mode_change(Notifier *notify, void *data)
             gd_ungrab_pointer(s);
         }
     }
+    gd_update_pointer_lock(s);
     for (i = 0; i < s->vcs->len; i++) {
         VirtualConsole *vc = g_ptr_array_index(s->vcs, i);
         gd_update_cursor(vc);
@@ -1547,6 +1556,10 @@ static gboolean gd_tab_window_close(GtkWidget *widget, GdkEvent *event,
     GtkDisplayState *s = vc->s;
     int page;
 
+    if (s->ptr_owner == vc) {
+        gd_ungrab_pointer(s);
+    }
+
     g_object_ref(vc->tab_item);
     gtk_container_remove(GTK_CONTAINER(vc->window), vc->tab_item);
     page = gd_vc_notebook_pos(s, vc);
@@ -1860,6 +1873,7 @@ static void gd_grab_pointer(VirtualConsole *vc, const char *reason)
     gdk_device_get_position(gd_get_pointer(display),
                             NULL, &vc->s->grab_x_root, &vc->s->grab_y_root);
     vc->s->ptr_owner = vc;
+    gd_update_pointer_lock(vc->s);
     gd_update_caption(vc->s);
     trace_gd_grab(vc->label, "ptr", reason);
 }
@@ -1873,6 +1887,7 @@ static void gd_ungrab_pointer(GtkDisplayState *s)
         return;
     }
     s->ptr_owner = NULL;
+    gd_update_pointer_lock(s);
 
     display = gtk_widget_get_display(vc->gfx.drawing_area);
     gd_grab_update(vc, vc->s->kbd_owner == vc, false);
@@ -2876,6 +2891,10 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
                                                     GDK_BLANK_CURSOR);
     }
 
+#ifdef CONFIG_GTK_WAYLAND
+    gd_wayland_init(s, window_display);
+#endif
+
     s->mouse_mode_notifier.notify = gd_mouse_mode_change;
     qemu_add_mouse_mode_change_notifier(&s->mouse_mode_notifier);
     s->vmse = qemu_add_vm_change_state_handler(gd_change_runstate, s);
@@ -3010,6 +3029,9 @@ static void gtk_display_cleanup(void)
     qemu_console_remove_notifier(&s->console_notifier);
     qemu_remove_mouse_mode_change_notifier(&s->mouse_mode_notifier);
     gd_clipboard_cleanup(s);
+#ifdef CONFIG_GTK_WAYLAND
+    gd_wayland_cleanup(s);
+#endif
     g_signal_handlers_disconnect_by_func(s->notebook,
                                          G_CALLBACK(gd_change_page), s);
     g_clear_pointer(&s->vcs, g_ptr_array_unref);

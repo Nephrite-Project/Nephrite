@@ -32,6 +32,7 @@
 #define MAX_VCS 10
 
 typedef struct GtkDisplayState GtkDisplayState;
+typedef struct GdWayland GdWayland;
 
 typedef struct VirtualGfxConsole {
     GtkWidget *drawing_area;
@@ -137,6 +138,9 @@ struct GtkDisplayState {
     int grab_y_root;
     VirtualConsole *kbd_owner;
     VirtualConsole *ptr_owner;
+#ifdef CONFIG_GTK_WAYLAND
+    GdWayland *wayland;
+#endif
 
     gboolean full_screen;
 
@@ -232,6 +236,13 @@ void gd_gl_area_scanout_flush(DisplayChangeListener *dcl,
 void gtk_gl_area_init(void);
 int gd_gl_area_make_current(DisplayGLCtx *dgc,
                             QEMUGLContext ctx);
+
+#ifdef CONFIG_GTK_WAYLAND
+/* ui/gtk-wayland.c */
+void gd_wayland_init(GtkDisplayState *s, GdkDisplay *display);
+void gd_wayland_cleanup(GtkDisplayState *s);
+void gd_wayland_update_lock(GtkDisplayState *s);
+#endif
 
 /* gtk-clipboard.c */
 void gd_clipboard_init(GtkDisplayState *gd);
