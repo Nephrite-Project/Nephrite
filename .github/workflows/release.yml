@@ -101,7 +101,7 @@ jobs:
 
     steps:
       - name: Install dependencies
-        run: pacman --noconfirm -Syu && pacman --needed --noconfirm -S base-devel cargo-c cbindgen git ninja nodejs python rust alsa-lib attr curl dtc glib2 glib2-devel gnutls gtk3 keyutils libaio libcacard libcap-ng libepoxy libpng libpulse libseccomp libslirp libssh liburing libusb mesa ncurses numactl pipewire pipewire-jack pixman sdl2-compat sdl2_image spice spice-protocol usbredir virglrenderer vte3 zlib zstd
+        run: pacman --noconfirm -Syu && pacman --needed --noconfirm -S base-devel cargo-c cbindgen git ninja nodejs python rust alsa-lib attr curl dtc glib2 glib2-devel gnutls gtk3 keyutils libaio libcacard libcap-ng libepoxy libpng libpulse libseccomp libslirp libssh liburing libusb mesa ncurses numactl pipewire pipewire-jack pixman sdl2-compat sdl2_image spice spice-protocol usbredir virglrenderer vte3 wayland wayland-protocols zlib zstd
 
       - name: Download the source tarball
         uses: actions/download-artifact@v8

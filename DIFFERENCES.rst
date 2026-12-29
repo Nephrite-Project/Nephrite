@@ -820,6 +820,13 @@ User interface:
 * Grabbing the input of a GTK window with ``gl=on`` on Wayland leaves the mouse
   working. The grab went to the window around the guest's picture, so that the
   picture got no more of the mouse's events.
+* GTK's captured relative mouse works on Wayland: the pointer is locked in
+  place, and the guest gets the mouse's own movements. It stopped at the edges
+  of the window, as Wayland lets no program move the pointer. Mice that report
+  positions, as a virtual machine's do, work as before. This needs
+  wayland-protocols and wayland-scanner at build time (configure's
+  ``--enable-gtk-wayland``), and a compositor with the pointer-constraints and
+  relative-pointer protocols.
 * Looking up a device's console, as ``input-send-event`` and the ``display``
   properties of input devices do, passes over text consoles. QEMU aborted
   at the first text console when the device named had no graphic console

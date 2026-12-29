@@ -222,6 +222,8 @@ option('rdma', type : 'feature', value : 'auto',
        description: 'Enable RDMA-based migration')
 option('gtk', type : 'feature', value : 'auto',
        description: 'GTK+ user interface')
+option('gtk_wayland', type : 'feature', value : 'auto',
+       description: 'pointer lock on Wayland for the gtk UI')
 option('sdl', type : 'feature', value : 'auto',
        description: 'SDL user interface')
 option('sdl_image', type : 'feature', value : 'auto',

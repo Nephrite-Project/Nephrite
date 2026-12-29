@@ -157,6 +157,23 @@ if gtk.found()
   gtk_ss = ss.source_set()
   gtk_ss.add(gtk, vte, pixman, files('gtk.c'))
   gtk_ss.add(files('gtk-clipboard.c'))
+  if gtk_wayland.found()
+    gtk_ss.add(gtk_wayland, files('gtk-wayland.c'))
+    foreach p : ['pointer-constraints', 'relative-pointer']
+      xml = wayland_protocols.get_variable('pkgdatadir') / \
+            'unstable' / p / p + '-unstable-v1.xml'
+      gtk_ss.add(custom_target(p + ' header',
+                               input: xml,
+                               output: p + '-unstable-v1-client-protocol.h',
+                               command: [wayland_scanner, 'client-header',
+                                         '@INPUT@', '@OUTPUT@']))
+      gtk_ss.add(custom_target(p + ' code',
+                               input: xml,
+                               output: p + '-unstable-v1-protocol.c',
+                               command: [wayland_scanner, 'private-code',
+                                         '@INPUT@', '@OUTPUT@']))
+    endforeach
+  endif
   gtk_ss.add(when: x11, if_true: files('x_keymap.c'))
   gtk_ss.add(when: opengl, if_true: files('gtk-gl-area.c'))
   gtk_ss.add(when: [x11, opengl], if_true: files('gtk-egl.c'))
