@@ -56,7 +56,7 @@ with iotests.VM() as vm:
 
     # server is down. An IO moves it to the connecting-wait state
     iotests.log(
-        vm.qmp('x-qemu-io', qdev='dev0', command='aio_write -P 0x5a 0 64k'))
+        vm.qmp('x-nephrite-io', qdev='dev0', command='aio_write -P 0x5a 0 64k'))
     wait_for_state(vm, 'connecting-wait', 'running')
 
     # when reconnect delay is reached, we get to connecting-nowait
@@ -69,7 +69,7 @@ with iotests.VM() as vm:
 
         # new request is successful and the client is back in connected
         iotests.log(
-            vm.qmp('x-qemu-io', qdev='dev0', command='write -P 0x5a 0 64k'))
+            vm.qmp('x-nephrite-io', qdev='dev0', command='write -P 0x5a 0 64k'))
         iotests.log(vm.qmp('x-debug-query-nbd-client', node_name=node_name))
 
         # yanking the NBD node moves the client to the quit state
