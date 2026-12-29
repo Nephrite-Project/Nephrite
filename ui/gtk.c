@@ -1765,11 +1765,34 @@ static void gd_menu_zoom_fit(GtkMenuItem *item, void *opaque)
     gd_update_full_redraw(vc);
 }
 
+/*
+ * A GtkGLArea has no window to draw in, and gtk_widget_get_window() returns
+ * its parent's.  Its events come through an input-only child of that.
+ */
+static GdkWindow *gd_get_event_window(GtkWidget *widget)
+{
+    GdkWindow *window = gtk_widget_get_window(widget);
+    GList *child;
+
+    if (gtk_widget_get_has_window(widget)) {
+        return window;
+    }
+    for (child = gdk_window_peek_children(window); child; child = child->next) {
+        gpointer owner;
+
+        gdk_window_get_user_data(child->data, &owner);
+        if (owner == widget) {
+            return child->data;
+        }
+    }
+    return window;
+}
+
 static void gd_grab_update(VirtualConsole *vc, bool kbd, bool ptr)
 {
     GdkDisplay *display = gtk_widget_get_display(vc->gfx.drawing_area);
     GdkSeat *seat = gdk_display_get_default_seat(display);
-    GdkWindow *window = gtk_widget_get_window(vc->gfx.drawing_area);
+    GdkWindow *window = gd_get_event_window(vc->gfx.drawing_area);
     GdkSeatCapabilities caps = 0;
     GdkCursor *cursor = NULL;
 

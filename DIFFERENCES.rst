@@ -817,6 +817,9 @@ User interface:
   when checking for screen edges. A window spanning multiple monitors no
   longer causes spurious pointer warps when the pointer is on a different
   monitor from most of the window.
+* Grabbing the input of a GTK window with ``gl=on`` on Wayland leaves the mouse
+  working. The grab went to the window around the guest's picture, so that the
+  picture got no more of the mouse's events.
 * Looking up a device's console, as ``input-send-event`` and the ``display``
   properties of input devices do, passes over text consoles. QEMU aborted
   at the first text console when the device named had no graphic console
