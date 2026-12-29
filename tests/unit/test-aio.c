@@ -830,6 +830,132 @@ static void test_worker_thread_co_enter(void)
     g_assert(!aio_poll(ctx, false));
 }
 
+/*
+ * A thread that holds the BQL may call aio_poll() for the main loop's context
+ * between the main loop's release of the BQL and its poll(), as a vCPU thread
+ * does whose guest writes to flash.  The main loop has to notice what is
+ * scheduled after that.
+ */
+typedef struct {
+    QemuMutex lock;             /* stands in for the BQL */
+    QemuSemaphore unlocked;
+    QemuSemaphore polled;
+    QEMUBH *wake_bh;
+    QEMUBH *main_bh;
+    bool woken;
+    bool noticed;
+    bool timed_out;
+} OtherThreadPollData;
+
+static OtherThreadPollData *other_thread_poll_data;
+
+static void set_flag_cb(void *opaque)
+{
+    bool *flag = opaque;
+
+    *flag = true;
+}
+
+static gboolean set_flag_timeout_cb(gpointer opaque)
+{
+    set_flag_cb(opaque);
+    return G_SOURCE_REMOVE;
+}
+
+static gint other_thread_polls_first(GPollFD *fds, guint nfds, gint timeout)
+{
+    OtherThreadPollData *data = other_thread_poll_data;
+    gint ret;
+
+    qemu_mutex_unlock(&data->lock);
+    if (!data->woken) {
+        qemu_sem_post(&data->unlocked);
+        qemu_sem_wait(&data->polled);
+    }
+    ret = g_poll(fds, nfds, timeout);
+    qemu_mutex_lock(&data->lock);
+    return ret;
+}
+
+static void *wake_other_thread(void *opaque)
+{
+    OtherThreadPollData *data = opaque;
+
+    /* Let aio_poll() block first */
+    g_usleep(20 * 1000);
+    qemu_bh_schedule(data->wake_bh);
+    return NULL;
+}
+
+static void *poll_in_other_thread(void *opaque)
+{
+    OtherThreadPollData *data = opaque;
+    QemuThread waker;
+
+    qemu_set_current_aio_context(ctx);
+
+    qemu_sem_wait(&data->unlocked);
+    qemu_mutex_lock(&data->lock);
+    qemu_thread_create(&waker, "test_aio_waker", wake_other_thread, data,
+                       QEMU_THREAD_JOINABLE);
+    while (!data->woken) {
+        aio_poll(ctx, true);
+    }
+    qemu_mutex_unlock(&data->lock);
+    qemu_thread_join(&waker);
+    qemu_sem_post(&data->polled);
+
+    /* Let the main loop block first */
+    g_usleep(20 * 1000);
+    qemu_bh_schedule(data->main_bh);
+    return NULL;
+}
+
+static void test_source_other_thread_poll(void)
+{
+    GPollFunc old_poll = g_main_context_get_poll_func(NULL);
+    int i;
+
+    for (i = 0; i < 10; i++) {
+        OtherThreadPollData data = { };
+        QemuThread thread;
+        guint timeout;
+
+        qemu_mutex_init(&data.lock);
+        qemu_sem_init(&data.unlocked, 0);
+        qemu_sem_init(&data.polled, 0);
+        data.wake_bh = aio_bh_new(ctx, set_flag_cb, &data.woken);
+        data.main_bh = aio_bh_new(ctx, set_flag_cb, &data.noticed);
+        timeout = g_timeout_add(5000, set_flag_timeout_cb, &data.timed_out);
+
+        /* Leave nothing to do, so that the main loop blocks */
+        while (g_main_context_iteration(NULL, false)) {
+        }
+
+        other_thread_poll_data = &data;
+        g_main_context_set_poll_func(NULL, other_thread_polls_first);
+        qemu_thread_create(&thread, "test_aio_poll", poll_in_other_thread,
+                           &data, QEMU_THREAD_JOINABLE);
+
+        qemu_mutex_lock(&data.lock);
+        while (!data.noticed && !data.timed_out) {
+            g_main_context_iteration(NULL, true);
+        }
+        qemu_mutex_unlock(&data.lock);
+
+        qemu_thread_join(&thread);
+        g_main_context_set_poll_func(NULL, old_poll);
+        g_assert_false(data.timed_out);
+
+        g_source_remove(timeout);
+        qemu_bh_delete(data.main_bh);
+        qemu_bh_delete(data.wake_bh);
+        qemu_sem_destroy(&data.polled);
+        qemu_sem_destroy(&data.unlocked);
+        qemu_mutex_destroy(&data.lock);
+    }
+}
+
 /* End of tests.  */
 
 int main(int argc, char **argv)
@@ -869,5 +995,7 @@ int main(int argc, char **argv)
     g_test_add_func("/aio-gsource/event/wait/no-flush-cb",  test_source_wait_event_notifier_noflush);
     g_test_add_func("/aio-gsource/event/flush",             test_source_flush_event_notifier);
     g_test_add_func("/aio-gsource/timer/schedule",          test_source_timer_schedule);
+    g_test_add_func("/aio-gsource/other-thread-poll",
+                    test_source_other_thread_poll);
     return g_test_run();
 }

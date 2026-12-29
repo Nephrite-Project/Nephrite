@@ -798,6 +798,14 @@ Memory and KVM:
 * The memory that an IGVM file brings goes at a reset, so that another file,
   from the ``vm-launch-update`` device, can be loaded; that aborted.
 
+Event loop:
+
+* The main loop no longer sleeps through what a vCPU thread asks of it after a
+  write to flash, or another access to a disk image that the thread waits for:
+  a timer, a reset, or a request for a device's backend. Where it lost such a
+  wake-up, guests stalled until something else woke it, which could take a
+  minute. QEMU has this fault from 10.2 on, on hosts with io_uring.
+
 Tools:
 
 * The guest agent's help names its default configuration file once, where
