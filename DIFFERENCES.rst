@@ -857,6 +857,8 @@ User interface:
 * A menu that is opened by its key while a GTK window has grabbed the input
   gives the grab back when it closes. The input was no longer grabbed then,
   though the window's title said so.
+* Opening a menu of a GTK window by Alt and its key does not leave the guest
+  with Alt held down.
 * Looking up a device's console, as ``input-send-event`` and the ``display``
   properties of input devices do, passes over text consoles. QEMU aborted
   at the first text console when the device named had no graphic console
