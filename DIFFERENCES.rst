@@ -854,6 +854,9 @@ User interface:
   wayland-protocols and wayland-scanner at build time (configure's
   ``--enable-gtk-wayland``), and a compositor with the pointer-constraints and
   relative-pointer protocols.
+* A menu that is opened by its key while a GTK window has grabbed the input
+  gives the grab back when it closes. The input was no longer grabbed then,
+  though the window's title said so.
 * Looking up a device's console, as ``input-send-event`` and the ``display``
   properties of input devices do, passes over text consoles. QEMU aborted
   at the first text console when the device named had no graphic console

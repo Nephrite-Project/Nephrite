@@ -78,7 +78,8 @@ void gd_wayland_update_lock(GtkDisplayState *s)
     if (!w) {
         return;
     }
-    if (vc && (!w->pointer || qemu_input_is_absolute(vc->gfx.dcl.con))) {
+    if (vc && (!w->pointer || s->menu_open ||
+               qemu_input_is_absolute(vc->gfx.dcl.con))) {
         vc = NULL;
     }
 
