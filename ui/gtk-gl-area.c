@@ -117,7 +117,7 @@ void gd_gl_area_draw(VirtualConsole *vc)
         glBlitFramebuffer(0, y1, vc->gfx.w, y2,
                           wx_offset * gs, wy_offset * gs,
                           (ww - wx_offset) * gs, (wh - wy_offset) * gs,
-                          GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
 #ifdef CONFIG_GBM
         if (dmabuf) {
             sync = egl_create_sync();
