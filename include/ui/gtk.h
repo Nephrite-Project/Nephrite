@@ -139,6 +139,7 @@ struct GtkDisplayState {
     int grab_y_root;
     VirtualConsole *kbd_owner;
     VirtualConsole *ptr_owner;
+    bool menu_open; /* and has the grab of these two */
 #ifdef CONFIG_GTK_WAYLAND
     GdWayland *wayland;
 #endif

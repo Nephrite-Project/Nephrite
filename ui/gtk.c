@@ -146,7 +146,7 @@ static void gd_rebuild_vc_menu(GtkDisplayState *s);
 
 /** Utility Functions **/
 
-/* To be called when s->ptr_owner or its mouse mode changes */
+/* To be called when s->ptr_owner, its mouse mode, or s->menu_open changes */
 static void gd_update_pointer_lock(GtkDisplayState *s)
 {
 #ifdef CONFIG_GTK_WAYLAND
@@ -2394,8 +2394,39 @@ static void gd_connect_vc_gfx_signals(VirtualConsole *vc)
     }
 }
 
+/* Keys open menus while there is a grab, too */
+static void gd_menu_map(GtkWidget *menu, void *opaque)
+{
+    GtkDisplayState *s = opaque;
+
+    s->menu_open = true;
+    gd_update_pointer_lock(s);
+}
+
+static void gd_menu_bar_deactivate(GtkMenuShell *menu_bar, void *opaque)
+{
+    GtkDisplayState *s = opaque;
+    VirtualConsole *vc = s->ptr_owner ?: s->kbd_owner;
+
+    if (!s->menu_open) {
+        return;
+    }
+    s->menu_open = false;
+    /* The next motion is no movement from where the pointer was before */
+    s->last_set = FALSE;
+    if (vc) {
+        gd_grab_update(vc, s->kbd_owner == vc, s->ptr_owner == vc);
+    }
+    gd_update_pointer_lock(s);
+}
+
 static void gd_connect_signals(GtkDisplayState *s)
 {
+    g_signal_connect(s->machine_menu, "map", G_CALLBACK(gd_menu_map), s);
+    g_signal_connect(s->view_menu, "map", G_CALLBACK(gd_menu_map), s);
+    g_signal_connect(s->menu_bar, "deactivate",
+                     G_CALLBACK(gd_menu_bar_deactivate), s);
+
     g_signal_connect(s->show_tabs_item, "activate",
                      G_CALLBACK(gd_menu_show_tabs), s);
     g_signal_connect(s->untabify_item, "activate",
