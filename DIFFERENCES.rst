@@ -842,6 +842,9 @@ User interface:
 * Grabbing the input of a GTK window with ``gl=on`` on Wayland leaves the mouse
   working. The grab went to the window around the guest's picture, so that the
   picture got no more of the mouse's events.
+* The pointer that a guest sets, or none, shows over the guest's picture alone
+  in a GTK window with ``gl=on`` on Wayland, where the menu bar had it as well.
+  It also stays with the picture when a tab is detached or put back.
 * GTK's captured relative mouse works on Wayland: the pointer is locked in
   place, and the guest gets the mouse's own movements. It stopped at the edges
   of the window, as Wayland lets no program move the pointer. Mice that report

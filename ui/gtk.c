@@ -233,25 +233,36 @@ static GdkWindow *gd_get_event_window(GtkWidget *widget)
     return window;
 }
 
+/* The picture gets another window when its tab is detached, or put back */
+static void gd_set_cursor(VirtualConsole *vc, GdkCursor *cursor)
+{
+    g_set_object(&vc->gfx.cursor, cursor);
+    if (gtk_widget_get_realized(vc->gfx.drawing_area)) {
+        gdk_window_set_cursor(gd_get_event_window(vc->gfx.drawing_area),
+                              cursor);
+    }
+}
+
+static void gd_realize(GtkWidget *widget, void *opaque)
+{
+    VirtualConsole *vc = opaque;
+
+    gdk_window_set_cursor(gd_get_event_window(widget), vc->gfx.cursor);
+}
+
 static void gd_update_cursor(VirtualConsole *vc)
 {
     GtkDisplayState *s = vc->s;
-    GdkWindow *window;
 
     if (vc->type != GD_VC_GFX ||
         !qemu_console_is_graphic(vc->gfx.dcl.con)) {
         return;
     }
 
-    if (!gtk_widget_get_realized(vc->gfx.drawing_area)) {
-        return;
-    }
-
-    window = gtk_widget_get_window(GTK_WIDGET(vc->gfx.drawing_area));
     if (s->full_screen || qemu_input_is_absolute(vc->gfx.dcl.con) || s->ptr_owner == vc) {
-        gdk_window_set_cursor(window, s->null_cursor);
+        gd_set_cursor(vc, s->null_cursor);
     } else {
-        gdk_window_set_cursor(window, NULL);
+        gd_set_cursor(vc, NULL);
     }
 }
 
@@ -515,10 +526,6 @@ static void gd_cursor_define(DisplayChangeListener *dcl,
     GdkPixbuf *pixbuf;
     GdkCursor *cursor;
 
-    if (!gtk_widget_get_realized(vc->gfx.drawing_area)) {
-        return;
-    }
-
     pixbuf = gdk_pixbuf_new_from_data((guchar *)(c->data),
                                       GDK_COLORSPACE_RGB, true, 8,
                                       c->width, c->height, c->width * 4,
@@ -526,7 +533,7 @@ static void gd_cursor_define(DisplayChangeListener *dcl,
     cursor = gdk_cursor_new_from_pixbuf
         (gtk_widget_get_display(vc->gfx.drawing_area),
          pixbuf, c->hot_x, c->hot_y);
-    gdk_window_set_cursor(gtk_widget_get_window(vc->gfx.drawing_area), cursor);
+    gd_set_cursor(vc, cursor);
     g_object_unref(pixbuf);
     g_object_unref(cursor);
 }
@@ -2352,6 +2359,8 @@ static void gd_connect_vc_gfx_signals(VirtualConsole *vc)
     }
 #endif
     if (qemu_console_is_graphic(vc->gfx.dcl.con)) {
+        g_signal_connect(vc->gfx.drawing_area, "realize",
+                         G_CALLBACK(gd_realize), vc);
         g_signal_connect(vc->gfx.drawing_area, "event",
                          G_CALLBACK(gd_event), vc);
         g_signal_connect(vc->gfx.drawing_area, "button-press-event",
@@ -2809,6 +2818,7 @@ static void gd_vc_free(void *p)
         }
 #endif
         qkbd_state_free(vc->gfx.kbd);
+        g_clear_object(&vc->gfx.cursor);
         if (vc->gfx.surface) {
             cairo_surface_destroy(vc->gfx.surface);
         }

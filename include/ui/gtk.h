@@ -36,6 +36,7 @@ typedef struct GdWayland GdWayland;
 
 typedef struct VirtualGfxConsole {
     GtkWidget *drawing_area;
+    GdkCursor *cursor;
     DisplayGLCtx dgc;
     DisplayChangeListener dcl;
     QKbdState *kbd;
