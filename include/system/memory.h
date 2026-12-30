@@ -2745,9 +2745,12 @@ hwaddr memory_region_guard_run(const MemoryRegion *mr, hwaddr addr, hwaddr len,
 /**
  * memory_region_guarded: whether an access to RAM meets guarded pages
  *
- * Returns whether the first page of an access of @len bytes at @addr of @mr,
- * which is RAM or ROM, is guarded from an access with @attrs.
+ * Returns whether the first page of the access is guarded from it.
  *
+ * @mr: the memory region being accessed, which is RAM or ROM
+ * @addr: address within that region
+ * @len: length of the access
+ * @attrs: memory transaction attributes
  * @run: where not NULL, the bytes of the access that this holds for
  */
 static inline bool memory_region_guarded(const MemoryRegion *mr, hwaddr addr,
