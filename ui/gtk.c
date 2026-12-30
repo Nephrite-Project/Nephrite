@@ -2399,6 +2399,8 @@ static void gd_menu_map(GtkWidget *menu, void *opaque)
 {
     GtkDisplayState *s = opaque;
 
+    /* The menu gets the release of the keys that opened it */
+    gtk_release_modifiers(s);
     s->menu_open = true;
     gd_update_pointer_lock(s);
 }
