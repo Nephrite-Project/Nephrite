@@ -828,6 +828,8 @@ User interface:
 * The pointer that a guest sets, or none, shows over the guest's picture alone
   in a GTK window with ``gl=on`` on Wayland, where the menu bar had it as well.
   It also stays with the picture when a tab is detached or put back.
+* A GTK window with ``gl=on`` on Wayland smooths the picture of a guest that
+  uses the GPU where it is not shown at its own size, as it does on X11.
 * GTK's captured relative mouse works on Wayland: the pointer is locked in
   place, and the guest gets the mouse's own movements. It stopped at the edges
   of the window, as Wayland lets no program move the pointer. Mice that report
