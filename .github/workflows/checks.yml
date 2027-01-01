@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+name: Checks
+
+on:
+  push:
+    branches:
+      - 'qemu-*'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  patchset:
+    name: Check the patchset
+    runs-on: ubuntu-latest
+
+    steps:
+      # The whole history, but the files of its end alone.
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Fetch the release of QEMU
+        run: git fetch --no-tags https://gitlab.com/qemu-project/qemu.git "refs/tags/v$(cat VERSION):refs/qemu/release"
+
+      - name: Check that the branch is that release with Nephrite's changes on top
+        run: scripts/check-patchset.py --base refs/qemu/release
+
+      - name: Look for QEMU's name where Nephrite's belongs
+        if: ${{ !cancelled() }}
+        run: scripts/nephrite-names.py

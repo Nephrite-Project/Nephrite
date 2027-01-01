@@ -72,6 +72,10 @@ Names and packaging
 * QEMU's CI is gone: its GitLab pipelines and the Cirrus CI and
   custom-runner jobs that they started, its Travis and Coverity Scan
   configurations, and the GitHub workflow that closed every pull request.
+* Nephrite's GitHub workflows check the commits and names of each branch and
+  pull request. Pushing a version tag releases it, with its source tarball
+  and programs for Linux on x86-64, which run from wherever they are
+  unpacked.
 * QEMU's Read the Docs configuration is gone, as is the release container
   (``scripts/build_release_container.sh``), which built QEMU's releases
   from QEMU's repository.
