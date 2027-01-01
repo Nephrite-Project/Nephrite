@@ -1073,6 +1073,20 @@ static gboolean gd_motion_event(GtkWidget *widget, GdkEventMotion *motion,
     trace_gd_motion_event(ww_widget, wh_widget,
                           gtk_widget_get_scale_factor(widget), fbx, fby);
 
+    /* In a picture of another size, the last place was another one */
+    if (ww_widget != s->last_ww_widget || wh_widget != s->last_wh_widget ||
+        wx_offset != s->last_wx_offset || wy_offset != s->last_wy_offset ||
+        vc->gfx.scale_x != s->last_scale_x ||
+        vc->gfx.scale_y != s->last_scale_y) {
+        s->last_set = FALSE;
+        s->last_ww_widget = ww_widget;
+        s->last_wh_widget = wh_widget;
+        s->last_wx_offset = wx_offset;
+        s->last_wy_offset = wy_offset;
+        s->last_scale_x = vc->gfx.scale_x;
+        s->last_scale_y = vc->gfx.scale_y;
+    }
+
     if (qemu_input_is_absolute(vc->gfx.dcl.con)) {
         if (fbx < 0 || fby < 0 ||
             fbx >= surface_width(vc->gfx.ds) ||

@@ -859,6 +859,8 @@ User interface:
   though the window's title said so.
 * Opening a menu of a GTK window by Alt and its key does not leave the guest
   with Alt held down.
+* The guest's pointer does not jump when the size of the picture in a GTK
+  window changes, such as by zooming, while the mouse is grabbed.
 * Looking up a device's console, as ``input-send-event`` and the ``display``
   properties of input devices do, passes over text consoles. QEMU aborted
   at the first text console when the device named had no graphic console

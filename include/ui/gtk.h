@@ -135,6 +135,13 @@ struct GtkDisplayState {
     gboolean last_set;
     int last_x;
     int last_y;
+    /* How last_x and last_y came from the widget's coordinates */
+    int last_ww_widget;
+    int last_wh_widget;
+    int last_wx_offset;
+    int last_wy_offset;
+    double last_scale_x;
+    double last_scale_y;
     int grab_x_root;
     int grab_y_root;
     VirtualConsole *kbd_owner;
