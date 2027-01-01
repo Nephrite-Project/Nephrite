@@ -42,6 +42,10 @@ Names and packaging
   both ("Nephrite emulator version 0.8.0, based on QEMU 11.2.0"), and
   QMP's version member is ``nephrite``, with Nephrite's version, where
   QEMU's is ``qemu``. The machine types keep QEMU's versions.
+* Each release of QEMU that Nephrite is based on has a branch, such as
+  ``qemu-11.2.0``, with Nephrite's commits on top of QEMU's, and the newest
+  is the default one (``docs/devel/branches.rst``).
+  ``scripts/check-patchset.py`` checks that a branch is like this.
 * Nephrite has its own logo, a green chip, in its icons, windows,
   documentation, and installers.
 * Version and help texts, window titles and menus, the names that VNC,
